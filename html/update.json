@@ -1,17 +1,16 @@
 {
-  "version": "1.0.4",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.4/",
+  "version": "1.0.5",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.5/",
   "releaseNotes": [
-    "macOS 与 Windows 支持应用内更新，显示下载进度并在安装后自动重启。",
-    "下载失败可在弹窗内重试；Windows 用户安装版改用 ZIP 更新包。",
-    "修复 macOS 更新重启后自定义数据目录丢失的问题。"
+    "更新官网功能介绍，补充 MCP、自动化测试、网络配置与加密备份说明。",
+    "新增使用说明，明确本地凭据存储、导入格式及协议支持边界。"
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.4-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.4-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.4-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.4-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.4-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.4-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.5-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.5-darwin-amd64.dmg",
+    "windows-amd64-zip": "apix-1.0.5-windows-amd64.zip",
+    "windows-arm64-zip": "apix-1.0.5-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.5-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.5-linux-arm64.tar.gz"
   }
 }

@@ -15,7 +15,7 @@
 html { scroll-behavior: smooth; scroll-padding-top: 28px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
-a:focus-visible, label:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px; }
+a:focus-visible, label:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px; }
 h1, h2, h3, p { margin: 0; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .wrap { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
@@ -49,6 +49,7 @@ h1 span { color: var(--blue); }
 .platforms { display: flex; align-items: center; justify-content: center; gap: 13px; flex-wrap: wrap; margin-top: 18px; color: var(--muted); font-size: 12px; }
 .platforms span { color: #8999af; }
 .platform-divider { margin-inline: 3px; }
+.native-note { margin-top: 12px; color: var(--muted); font-size: 12px; }
 .preview-stage { margin-top: 48px; }
 .preview { position: relative; min-width: 0; margin: 0; border: 1px solid #ccdaee; border-radius: 12px; background: white; box-shadow: 0 24px 60px -24px #295da342, 0 4px 12px #31599208; overflow: hidden; text-align: left; }
 .preview-top { display: flex; gap: 18px; min-height: 43px; align-items: center; padding-inline: 17px; background: #f9fbfe; border-bottom: 1px solid var(--line); }
@@ -126,6 +127,17 @@ h2 { font-size: clamp(28px, 3vw, 36px); font-weight: 650; line-height: 1.35; let
 .feature-mark svg { width: 23px; height: 23px; }
 .feature h3 { margin-block: 17px 8px; font-size: 17px; font-weight: 600; }
 .feature p { color: var(--muted); font-size: 14px; line-height: 1.85; }
+.guide-section { display: grid; grid-template-columns: 0.85fr 1.5fr; gap: 64px; padding-block: 48px 80px; border-top: 1px solid var(--line); }
+.guide-heading .section-intro { line-height: 1.85; }
+.guide-list { min-width: 0; }
+.guide-list details { border-bottom: 1px solid var(--line); }
+.guide-list details:first-child { border-top: 1px solid var(--line); }
+.guide-list summary { padding: 19px 4px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.guide-list summary::marker { color: var(--blue); }
+.guide-list summary:hover { color: var(--blue); }
+.guide-list details[open] summary { color: var(--blue); }
+.guide-list details p { padding: 0 4px 22px; color: var(--muted); font-size: 14px; line-height: 1.9; }
+.guide-list code { padding: 2px 4px; border-radius: 4px; color: var(--ink); background: var(--surface); font: 0.9em var(--mono); overflow-wrap: anywhere; }
 .release-section { padding-bottom: 80px; }
 .release-card { display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: center; padding: 36px 42px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .release-card h2 { font-size: 28px; }
@@ -180,12 +192,18 @@ h2 { font-size: clamp(28px, 3vw, 36px); font-weight: 650; line-height: 1.35; let
   .demo-main { min-height: 415px; }
   .section { padding-block: 56px; }
   .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 32px; gap: 28px; }
+  .guide-section { grid-template-columns: 1fr; gap: 28px; padding-block: 36px 56px; }
   .release-section { padding-bottom: 56px; }
   .release-card { grid-template-columns: 1fr; gap: 20px; padding: 28px; }
   .download-grid { grid-template-columns: 1fr; max-width: 440px; margin-inline: auto; gap: 16px; }
   .download-card { padding: 24px; }
   .download-card-heading { margin-bottom: 18px; }
   .arch-note { display: inline; }
+}
+@media (max-width: 600px) {
+  .header-inner { flex-wrap: wrap; padding-block: 14px; gap: 14px; }
+  nav { width: 100%; justify-content: space-between; gap: 12px; }
+  .native-note { max-width: 290px; margin-inline: auto; font-size: 11px; }
 }
 @media (max-width: 440px) {
   .wrap { width: calc(100% - 32px); }
