@@ -1,0 +1,1187 @@
+package gui
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/apix/apix/internal/format"
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/i18n"
+	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
+)
+
+const (
+	responseDisplayLimit = 2 * 1024 * 1024
+	responseSortLimit    = 500 * 1024
+)
+
+var responseSections = []responseSection{responseBody, responseHeaders, responseTests, responseNetlog, responseTimeline, responseCookies, responseLifecycle}
+
+// responseMetricsWidth reserves the status, duration and size columns so the
+// tabs keep their positions when a response arrives.
+const responseMetricsWidth = Space6 * 12
+
+// responseTabMinWidth keeps the longest label and its count badge readable.
+const responseTabMinWidth = Space6 * 2
+
+var responseStreamSections = []responseSection{responseEvents, responseBody, responseHeaders, responseTests, responseNetlog, responseTimeline, responseCookies}
+var responseModes = []responseMode{responsePretty, responseRaw, responsePreview}
+var responseJSONModes = []responseMode{responsePretty, responseCompact, responseRaw, responsePreview}
+
+type responseSection int
+
+const (
+	responseBody responseSection = iota
+	responseHeaders
+	responseCookies
+	responseNetlog
+	responseTimeline
+	responseTests
+	responseEvents
+	responseLifecycle
+)
+
+type responseMode int
+
+const (
+	responsePretty responseMode = iota
+	responseRaw
+	responsePreview
+	responseCompact
+)
+
+// responseView keeps each request tab's selection and most recent immutable
+// response. Repainting, switching sections or visiting another tab reuses it.
+type responseView struct {
+	section                         responseSection
+	mode                            responseMode
+	source                          *model.Response
+	displayLimit, jsonIndent        int
+	raw, pretty, duration, size     string
+	rawLimited, prettyLimited       bool
+	json, xml, completeJSON         bool
+	compact                         string
+	compactTokens                   [][]format.Token
+	compactLimited                  bool
+	testsCount                      int
+	testsPattern, testsLabel        string
+	rawTokens, prettyTokens         [][]format.Token
+	sortKeys, sortLimited           bool
+	sortedReady, sortedLimited      bool
+	sorted                          string
+	sortedTokens                    [][]format.Token
+	displayMode                     responseMode
+	code                            responseCodeView
+	wrap, find                      bool
+	query, searched, searchBody     string
+	findOptions, searchedOptions    responseFindOptions
+	invalidRegex                    bool
+	matches                         []text.Span
+	match                           int
+	count, countPattern             string
+	countIndex, countTotal          int
+	findKey                         func(gfx.KeyEvent) gfx.EventResult
+	previewText                     string
+	previewHTML                     bool
+	previewImage                    gfx.Bitmap
+	cookieExpires                   []string
+	headerRows, cookieRows          ui.TableRows
+	headerTable, cookieTable        ui.TableState
+	netlogTab                       int
+	netlogReqTable, netlogRespTable ui.TableState
+}
+
+// responseState is the response viewer's UI state. Owned by the response PR.
+type responseState struct {
+	views map[int]*responseView
+}
+
+// prepare runs only when the shell installs a new response pointer.
+func (v *responseView) prepare(r *model.Response, limit, indent int) {
+	if v.source == r && v.displayLimit == limit && v.jsonIndent == indent {
+		return
+	}
+	v.source, v.displayLimit, v.jsonIndent = r, limit, indent
+	v.completeJSON = false
+	v.compact, v.compactTokens, v.compactLimited = "", nil, false
+	v.sortLimited = len(r.Body) > responseSortLimit
+	v.sortedReady, v.sortedLimited = false, false
+	v.sorted, v.sortedTokens = "", nil
+	body := r.Body
+	v.rawLimited = len(body) > limit
+	if v.rawLimited {
+		end := limit
+		for end > 0 && !utf8.RuneStart(body[end]) {
+			end--
+		}
+		body = body[:end]
+	}
+	v.raw = string(body)
+	v.pretty, v.prettyLimited = v.raw, v.rawLimited
+	// Format the received body before limiting its display, so a large valid
+	// JSON or XML response still shows an indented prefix in Pretty mode.
+	// Invalid or incomplete payloads fall back to the original text.
+	v.json = format.IsJSON(r.Header("Content-Type"), r.Body)
+	v.xml = !v.json && format.IsXML(r.Header("Content-Type"), r.Body)
+	v.duration, v.size = format.Duration(r.Duration), format.ByteSize(r.Size)
+	switch {
+	case v.json:
+		if pretty, err := format.PrettyJSON(r.Body, strings.Repeat(" ", indent)); err == nil {
+			v.completeJSON = !r.Truncated
+			v.pretty, v.prettyLimited = responseDisplayText(pretty, limit)
+		}
+		v.rawTokens = format.TokenizeJSON(v.raw)
+		v.prettyTokens = v.rawTokens
+		if v.pretty != v.raw {
+			v.prettyTokens = format.TokenizeJSON(v.pretty)
+		}
+	case v.xml:
+		if pretty, err := format.PrettyXML(r.Body); err == nil {
+			v.pretty, v.prettyLimited = responseDisplayText(pretty, limit)
+		}
+		if v.rawLimited && format.ValidXML(r.Body) {
+			v.rawTokens = format.TokenizeXMLDraft(v.raw)
+		} else {
+			v.rawTokens = format.TokenizeXML(v.raw)
+		}
+		v.prettyTokens = v.rawTokens
+		if v.pretty != v.raw {
+			if v.prettyLimited {
+				v.prettyTokens = format.TokenizeXMLDraft(v.pretty)
+			} else {
+				v.prettyTokens = format.TokenizeXML(v.pretty)
+			}
+		}
+	default:
+		v.rawTokens = nil
+		v.prettyTokens = nil
+	}
+	if v.mode == responseCompact && !v.completeJSON {
+		v.mode = responsePretty
+	}
+	v.code = responseCodeView{}
+	v.searchBody = ""
+	v.searched = ""
+	v.matches = nil
+	v.match = 0
+	v.previewText, v.previewImage = "", gfx.Bitmap{}
+	contentType := strings.ToLower(r.Header("Content-Type"))
+	v.previewHTML = strings.HasPrefix(contentType, "text/html")
+	if v.previewHTML {
+		v.previewText = format.HTMLText(v.raw)
+	} else if strings.HasPrefix(contentType, "image/") {
+		v.previewImage = responseImage(r.Body)
+	}
+	v.cookieExpires = make([]string, len(r.Cookies))
+	for i, cookie := range r.Cookies {
+		if !cookie.Expires.IsZero() {
+			v.cookieExpires[i] = cookie.Expires.UTC().Format(time.RFC3339)
+		}
+	}
+	v.headerRows = make(ui.TableRows, len(r.Headers))
+	for i, header := range r.Headers {
+		v.headerRows[i] = []string{header.Key, header.Value}
+	}
+	if v.findKey == nil {
+		v.findKey = v.onFindKey
+	}
+}
+
+// Sorted text is cached separately to keep received bytes and their order intact.
+func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
+	if v.mode == responseRaw {
+		return v.raw, v.rawTokens, v.rawLimited
+	}
+	if v.mode == responseCompact {
+		if v.compact == "" {
+			var buf bytes.Buffer
+			if err := json.Compact(&buf, v.source.Body); err != nil {
+				return v.raw, v.rawTokens, v.rawLimited
+			}
+			v.compact, v.compactLimited = responseDisplayText(buf.String(), v.displayLimit)
+			v.compactTokens = format.TokenizeJSON(v.compact)
+		}
+		return v.compact, v.compactTokens, v.compactLimited
+	}
+	if v.mode != responsePretty || !v.json || !v.sortKeys || v.sortLimited {
+		return v.pretty, v.prettyTokens, v.prettyLimited
+	}
+	if !v.sortedReady {
+		v.sortedReady = true
+		v.sorted, v.sortedTokens, v.sortedLimited = v.pretty, v.prettyTokens, v.prettyLimited
+		if sorted, err := format.SortedJSON(v.source.Body, strings.Repeat(" ", v.jsonIndent)); err == nil {
+			v.sorted, v.sortedLimited = responseDisplayText(sorted, v.displayLimit)
+			v.sortedTokens = format.TokenizeJSON(v.sorted)
+		}
+	}
+	return v.sorted, v.sortedTokens, v.sortedLimited
+}
+
+// responseImage converts standard-library image formats to Viva's immutable
+// premultiplied BGRA bitmap once. Bound decoded dimensions before allocating.
+func responseImage(body []byte) gfx.Bitmap {
+	config, _, err := image.DecodeConfig(bytes.NewReader(body))
+	if err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > 16*1024*1024 {
+		return gfx.Bitmap{}
+	}
+	source, _, err := image.Decode(bytes.NewReader(body))
+	if err != nil {
+		return gfx.Bitmap{}
+	}
+	w, h := config.Width, config.Height
+	pixels := make([]byte, w*h*4)
+	bounds := source.Bounds()
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r, g, b, a := source.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			i := (y*w + x) * 4
+			pixels[i], pixels[i+1], pixels[i+2], pixels[i+3] = byte(b>>8), byte(g>>8), byte(r>>8), byte(a>>8)
+		}
+	}
+	return gfx.Bitmap{Pix: pixels, Width: w, Height: h, Stride: w * 4}
+}
+
+func responseDisplayKB(limit int) int {
+	if limit <= 0 {
+		return responseDisplayLimit / 1024
+	}
+	return min(limit, maxResponseDisplayKB)
+}
+
+func responseDisplayText(value string, limit int) (string, bool) {
+	if len(value) <= limit {
+		return value, false
+	}
+	end := limit
+	for end > 0 && !utf8.RuneStart(value[end]) {
+		end--
+	}
+	return strings.Clone(value[:end]), true
+}
+
+func (a *App) pruneResponseViews() {
+	for id := range a.response.views {
+		open := false
+		for _, tab := range a.tabs {
+			if tab.ID == id {
+				open = true
+				break
+			}
+		}
+		if !open {
+			delete(a.response.views, id)
+		}
+	}
+}
+
+func (a *App) responsePending(c ui.C, t *Tab) {
+	if t.Response == nil && !t.Sending && (len(t.Tests) > 0 || len(a.scriptTab(t).logs) > 0) {
+		a.scriptFailurePane(c, t)
+		return
+	}
+	ui.Column(c).Fill().Pad(Space3).Gap(Space2).Children(func() {
+		switch {
+		case t.sse != nil && t.sse.status != 0:
+			a.responseSSE(c, t)
+		case t.Sending:
+			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Spinner(c)
+				ui.Text(c, a.S.Response.Sending).Muted()
+			})
+		case t.Err == context.Canceled.Error():
+			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Icon(c, icons.Ban).Size(Space4, Space4).Color(c.Theme().MutedForeground)
+				ui.Text(c, a.S.Response.Canceled).Muted()
+			})
+		case t.Err != "":
+			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Icon(c, icons.CircleX).Size(Space4, Space4).Color(c.Theme().Danger)
+				ui.Text(c, a.S.Response.ErrorTitle).Bold().Color(c.Theme().Danger)
+			})
+			ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
+				ui.Column(c).FillWidth().Gap(Space3).Children(func() {
+					message := t.Err
+					if t.failedRedirects != nil {
+						message = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
+					}
+					ui.Paragraph(c, message, 0).Color(c.Theme().Danger)
+					if t.failedRedirects != nil {
+						a.responseRedirects(c.Key("failed-redirects"), t.failedRedirects)
+					}
+				})
+			})
+		default:
+			ui.Column(c).Fill().Center().Gap(Space3).Children(func() {
+				theme := c.Theme()
+				ui.Row(c).Size(Space6*2, Space6*2).Radius(theme.Metrics.RadiusSurface).Background(theme.Muted).
+					Center().Children(func() { ui.Icon(c, icons.Send).Size(Space6, Space6).Color(theme.MutedForeground) })
+				shortcut := "Ctrl+Enter"
+				if a.Platform == "darwin" {
+					shortcut = "⌘+Enter"
+				}
+				ui.Paragraph(c, fmt.Sprintf(a.S.Response.EmptyHint, shortcut), 0).Muted()
+			})
+		}
+	})
+}
+
+func (a *App) responsePane(c ui.C, t *Tab) {
+	streaming := t.sse != nil && t.sse.status != 0
+	ready := t.Response != nil && (streaming || !t.Sending && t.Err == "")
+	if a.response.views == nil {
+		a.response.views = make(map[int]*responseView)
+	}
+	v := a.response.views[t.ID]
+	if v == nil {
+		v = &responseView{}
+		a.response.views[t.ID] = v
+	}
+	sections := responseSections
+	if streaming {
+		sections = responseStreamSections
+		if v.source != t.Response || v.section == responseLifecycle {
+			v.section = responseEvents
+		}
+	} else if v.section == responseEvents {
+		v.section = responseBody
+	}
+	if ready {
+		settings := a.Svc.Settings.Get()
+		kb := t.Request.Options.ResponseDisplayKB
+		if kb == 0 {
+			kb = settings.ResponseDisplayKB
+		}
+		v.prepare(t.Response, responseDisplayKB(kb)*1024, settings.JSONIndentWidth())
+	}
+	if v.testsPattern != a.S.Response.TestsCount || v.testsCount != len(t.Tests) {
+		v.testsPattern, v.testsCount = a.S.Response.TestsCount, len(t.Tests)
+		v.testsLabel = fmt.Sprintf(v.testsPattern, v.testsCount)
+	}
+	theme := c.Theme()
+	labels := &a.S.Response
+	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space2).Items(ui.Center).
+		Background(theme.Card).Children(func() {
+		a.responseTabs(c, v, sections, ready)
+		ui.Row(c).Width(responseMetricsWidth).Shrink(0).Justify(ui.End).Gap(Space2).Items(ui.Center).Children(func() {
+			a.responseMetrics(c, t, v, ready)
+		})
+	})
+	if !ready && v.section != responseTests && v.section != responseNetlog {
+		a.responsePending(c, t)
+		return
+	}
+	if ready && t.Response.Truncated {
+		ui.Paragraph(c, labels.Truncated, 0).Pad(Space2).Color(a.palette.Warning)
+	}
+	if v.section == responseBody {
+		a.responseBodyView(c, t, v)
+		return
+	}
+	ui.Column(c).FillWidth().Grow(1).MinWidth(0).Pad(Space3).Gap(Space2).Children(func() {
+		switch v.section {
+		case responseEvents:
+			a.responseSSE(c, t)
+		case responseHeaders:
+			ui.Column(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
+				a.responseHeaderTable(c, v)
+			})
+		case responseCookies:
+			a.responseCookieTable(c, v)
+		case responseNetlog:
+			a.responseNetlogView(c, t, v)
+		case responseTimeline:
+			a.responseTimelineChart(c, v)
+		case responseLifecycle:
+			a.responseLifecycleView(c, t)
+		case responseTests:
+			a.testsSection(c, t)
+		}
+	})
+}
+
+func responseSectionCount(v *responseView, section responseSection) int {
+	if v.source == nil {
+		return 0
+	}
+	switch section {
+	case responseHeaders:
+		return len(v.source.Headers)
+	case responseCookies:
+		return len(v.source.Cookies)
+	}
+	return 0
+}
+
+func (a *App) responseMetrics(c ui.C, t *Tab, v *responseView, ready bool) {
+	if !ready {
+		return
+	}
+	if t.Response.StatusCode > 0 {
+		a.responseStatusHover(c, t.Response)
+		ui.Divider(c).Vertical().Height(Space3)
+	}
+	a.responseDurationHover(c, v, t.Response.Timeline)
+	ui.Divider(c).Vertical().Height(Space3)
+	a.responseSizeHover(c, t.Response, v.size)
+	ui.Divider(c).Vertical().Height(Space3)
+	a.responseNetworkHover(c, t.Response)
+}
+
+func (a *App) responseStatusHover(c ui.C, response *model.Response) {
+	theme, canvas := c.Theme(), c.Canvas()
+	size := theme.Metrics.FontSizeS
+	code := response.StatusCode
+	status := response.Status
+	if status == "" {
+		status = strings.TrimSpace(fmt.Sprintf("%d %s", code, http.StatusText(code)))
+	}
+	color := a.palette.StatusColor(theme, code)
+	badge := ui.Text(c, status).FontSize(size).Color(color).
+		MaxWidth(Space6 * 8).PadX(Space2).Radius(gfx.RadiusFull).
+		Background(color.WithAlpha(0.12)).Ellipsis().Shrink(0)
+	currentDesc := i18n.HTTPStatusDescription(a.S.Lang, code)
+	otherTitle := a.S.Response.OtherStatusCodes
+	otherCodes := [...]int{200, 301, 400, 404, 500}
+	var otherDescs [len(otherCodes)]string
+	width := max(
+		canvas.TextWidthWeight(status, size, gfx.WeightBold),
+		canvas.TextWidth(currentDesc, size),
+		canvas.TextWidthWeight(otherTitle, size, gfx.WeightBold),
+	)
+	for i, other := range otherCodes {
+		if other == code {
+			continue
+		}
+		otherDescs[i] = i18n.HTTPStatusDescription(a.S.Lang, other)
+		rowWidth := canvas.TextWidthStyle(strconv.Itoa(other), gfx.TextStyle{Size: size, Mono: true}) +
+			Space2 + canvas.TextWidth(otherDescs[i], size)
+		width = max(width, rowWidth)
+	}
+	width = min(width, Space6*11) + 2*Space2 + Space1
+	a.responseHoverCard(c, badge, "status", status, width, func() {
+		ui.Wrap(c, currentDesc).FontSize(size).Muted().FillWidth()
+		ui.Divider(c)
+		ui.Text(c, otherTitle).FontSize(size).Bold()
+		for i, other := range otherCodes {
+			if other == code {
+				continue
+			}
+			ui.Row(c.KeyInt(other)).FillWidth().Gap(Space2).Items(ui.Start).Children(func() {
+				ui.Text(c, strconv.Itoa(other)).FontSize(size).Mono().Shrink(0).
+					Color(a.palette.StatusColor(theme, other))
+				ui.Wrap(c, otherDescs[i]).FontSize(size).Muted().Grow(1).MinWidth(0)
+			})
+		}
+	})
+}
+
+func (a *App) responseSizeHover(c ui.C, response *model.Response, value string) {
+	labels, canvas := &a.S.Response, c.Canvas()
+	size := c.Theme().Metrics.FontSizeS
+	var headerBytes int64
+	for _, header := range response.Headers {
+		headerBytes += int64(len(header.Key) + len(header.Value) + len(": \r\n"))
+	}
+	rows := [3]struct{ label, value string }{
+		{labels.HeaderSizeEstimate, format.ByteSize(headerBytes)},
+		{labels.BodySize, value},
+		{labels.KeptBody, format.ByteSize(int64(len(response.Body)))},
+	}
+	count := 2
+	if response.Truncated {
+		count++
+	}
+	var labelWidth, valueWidth float32
+	for _, row := range rows[:count] {
+		labelWidth = max(labelWidth, canvas.TextWidth(row.label, size))
+		valueWidth = max(valueWidth, canvas.TextWidthStyle(row.value, gfx.TextStyle{Size: size, Mono: true}))
+	}
+	width := max(canvas.TextWidthWeight(labels.Size, size, gfx.WeightBold), labelWidth+Space2+valueWidth)
+	a.responseMetricHover(c, "size", labels.Size, value, icons.HardDrive, width+2*Space2+Space1, func() {
+		for i, row := range rows[:count] {
+			a.responseMetricRow(c.KeyInt(i), row.label, row.value)
+		}
+	})
+}
+
+func (a *App) responseNetworkHover(c ui.C, response *model.Response) {
+	theme, canvas := c.Theme(), c.Canvas()
+	size := theme.Metrics.FontSizeS
+	label := a.S.Response.ConnOverview
+	facts := a.responseConnFacts(response)
+	var labelWidth, valueWidth float32
+	for _, fact := range facts {
+		labelWidth = max(labelWidth, canvas.TextWidth(fact.label, size))
+		valueWidth = max(valueWidth, canvas.TextWidth(fact.value, size))
+	}
+	labelWidth += Space1 / 2
+	width := max(canvas.TextWidthWeight(label, size, gfx.WeightBold), labelWidth+Space2+min(valueWidth, size*14))
+	a.responseMetricHover(c, "network", label, "", icons.Globe, width+2*Space2+Space1, func() {
+		for i, fact := range facts {
+			if i == 3 || i == 5 {
+				ui.Divider(c)
+			}
+			ui.Row(c.KeyInt(i)).FillWidth().Gap(Space2).Items(ui.Start).Children(func() {
+				ui.Text(c, fact.label).Width(labelWidth).Shrink(0).FontSize(size).Muted()
+				ui.Wrap(c, fact.value).Grow(1).MinWidth(0).FontSize(size).Color(theme.PopoverForeground)
+			})
+		}
+	})
+}
+
+func (a *App) responseDurationHover(c ui.C, v *responseView, phases []model.Phase) {
+	labels, canvas := a.S.Response, c.Canvas()
+	size := c.Theme().Metrics.FontSizeS
+	width := canvas.TextWidthWeight(labels.Duration, size, gfx.WeightBold)
+	if len(phases) == 0 {
+		width = max(width, canvas.TextWidth(labels.NoTimeline, size))
+	}
+	var nameWidth, valueWidth float32
+	for _, phase := range phases {
+		nameWidth = max(nameWidth, canvas.TextWidth(a.responsePhaseLabel(phase.Kind), size))
+		valueWidth = max(valueWidth, canvas.TextWidthStyle(formatNetDuration(phase.Duration), gfx.TextStyle{Size: size, Mono: true}))
+	}
+	if len(phases) > 0 {
+		width = max(width, nameWidth+Space2+valueWidth)
+	}
+	a.responseMetricHover(c, "duration", labels.Duration, v.duration, icons.Clock, width+2*Space2+Space1, func() {
+		if len(phases) == 0 {
+			ui.Wrap(c, labels.NoTimeline).FontSize(size).Muted()
+		}
+		for i, phase := range phases {
+			a.responseMetricRow(c.KeyInt(i), a.responsePhaseLabel(phase.Kind), formatNetDuration(phase.Duration))
+		}
+	})
+}
+
+type responseMetricHoverState struct {
+	anchor  gfx.Rect
+	since   time.Duration
+	hovered bool
+}
+
+func (a *App) responseMetricHover(c ui.C, key, label, value string, icon gfx.Icon, width float32, details func()) {
+	theme := c.Theme()
+	anchor := ui.Row(c).Shrink(0).Gap(Space1).Items(ui.Center).Children(func() {
+		ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
+		if value != "" {
+			ui.Text(c, value).FontSize(theme.Metrics.FontSizeS).Muted()
+		}
+	})
+	a.responseHoverCard(c, anchor, key, label, width, details)
+}
+
+func (a *App) responseHoverCard(c ui.C, anchor ui.Box, key, label string, width float32, details func()) {
+	theme, canvas := c.Theme(), c.Canvas()
+	id := ui.ID(c.Key(key))
+	state := ui.State[responseMetricHoverState](c, key)
+	anchor.HitWith(id, label, gfx.HitOptions{SkipFocus: true}).Draw(func(d *ui.DrawContext) { state.anchor = d.Rect })
+	if !c.GetPage().GetPointerIn() || canvas.Hovered() != id {
+		state.hovered = false
+		return
+	}
+	now := canvas.Now()
+	if !state.hovered {
+		state.hovered, state.since = true, now
+	}
+	if wait := 180*time.Millisecond - (now - state.since); wait > 0 {
+		canvas.RequestFrameIn(wait)
+		return
+	}
+	c.GetF().Popup().Above(state.anchor, Space1, ui.End).Within(c.Bounds().Inset(gfx.All(Space2))).
+		Width(width).Pad(Space2).Gap(Space1).Background(theme.Popover).
+		Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
+		ui.Text(c, label).FontSize(theme.Metrics.FontSizeS).Bold().Color(theme.PopoverForeground)
+		ui.Divider(c)
+		details()
+	})
+}
+
+func (a *App) responseMetricRow(c ui.C, label, value string) {
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Grow(1).MinWidth(0).FontSize(c.Theme().Metrics.FontSizeS).Ellipsis().Muted()
+		ui.Text(c, value).Mono().Shrink(0).FontSize(c.Theme().Metrics.FontSizeS).Color(c.Theme().PopoverForeground)
+	})
+}
+
+func (a *App) responseSectionTabLabel(section responseSection) string {
+	labels := &a.S.Response
+	switch section {
+	case responseEvents:
+		return labels.SSEEvents
+	case responseHeaders:
+		return labels.Headers
+	case responseCookies:
+		return labels.Cookies
+	case responseNetlog:
+		return labels.Netlog.Title
+	case responseTimeline:
+		return labels.Timeline
+	case responseLifecycle:
+		return labels.Events
+	case responseTests:
+		return labels.Tests
+	}
+	return labels.Body
+}
+
+func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, ready bool) {
+	theme, canvas := c.Theme(), c.Canvas()
+	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
+		for _, section := range sections {
+			label := a.responseSectionTabLabel(section)
+			accessibleLabel := label
+			if section == responseTests && v.testsCount > 0 {
+				accessibleLabel = v.testsLabel
+			}
+			count := 0
+			if section == responseTests {
+				count = v.testsCount
+			} else if ready && (section == responseHeaders || section == responseCookies) {
+				count = responseSectionCount(v, section)
+			}
+			fg := theme.MutedForeground
+			if v.section == section {
+				fg = theme.AccentForeground
+			}
+			tabWidth := canvas.TextWidthWeight(label, theme.Metrics.FontSizeM, gfx.WeightBold) + 2*Space1
+			if section == responseHeaders || section == responseTests || section == responseCookies {
+				tabWidth += 2*Space1 + canvas.TextWidth("00", theme.Metrics.FontSizeS)
+			}
+			tab := ui.TabBase(c.KeyInt(int(section)), &v.section, section, accessibleLabel).
+				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center).
+				Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+			if v.section == section {
+				tab.Background(theme.Accent)
+			}
+			tab.Radius(theme.Metrics.RadiusControl)
+			tab.Children(func() {
+				title := ui.Text(c, label).Color(fg)
+				if v.section == section {
+					title.Bold()
+					ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(Space1 / 2).Background(theme.Primary)
+				}
+				if count > 0 {
+					ui.Text(c, strconv.Itoa(count)).FontSize(theme.Metrics.FontSizeS).Color(fg).Background(theme.Muted).
+						PadX(Space1 / 2).Radius(gfx.RadiusFull).Shrink(0)
+				}
+			})
+		}
+	})
+}
+
+func (a *App) responseCopy(c ui.C, body string) {
+	c.After(func() {
+		if err := app.SetClipboardText(body); err != nil {
+			a.Toast(a.S.Response.CopyError, err.Error(), ui.ToastError)
+			return
+		}
+		a.Toast(a.S.Response.Netlog.Copied, "", ui.ToastSuccess)
+	})
+}
+
+func responseToolButton(c ui.C, label string, icon gfx.Icon) ui.Box {
+	return ui.Button(c, label).Icon(icon).IconOnly().Ghost().Height(c.Theme().Metrics.ControlHeight - Space1).Tooltip(label)
+}
+
+func (a *App) responseBodyView(c ui.C, t *Tab, v *responseView) {
+	pane := ui.Column(c).FillWidth().Grow(1)
+	if pane.Shortcut(ui.Primary, "f") && v.mode != responsePreview {
+		v.find = true
+	}
+	if pane.Shortcut(ui.Primary, "a") && v.mode != responsePreview && v.code.editor != nil {
+		v.code.editor.SetSelection(text.Range{End: v.code.editor.RuneCount()})
+	}
+	if pane.Shortcut(ui.Primary, "c") && v.mode != responsePreview && v.code.editor != nil {
+		if selected := v.code.selectedText(); selected != "" {
+			a.responseCopy(c, selected)
+		}
+	}
+	pane.Children(func() { a.responseBodyContent(c, t, v) })
+}
+
+func (a *App) responseModeLabel(mode responseMode) string {
+	switch mode {
+	case responseCompact:
+		return a.S.Response.CompactView
+	case responseRaw:
+		return a.S.Response.Raw
+	case responsePreview:
+		return a.S.Response.Preview
+	default:
+		return a.S.Response.Pretty
+	}
+}
+
+func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
+	theme := c.Theme()
+	body, tokens, limited := v.pretty, v.prettyTokens, v.prettyLimited
+	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space1).Items(ui.Center).
+		Background(theme.Card).Children(func() {
+		labels := &a.S.Response
+		modes := responseModes
+		if v.completeJSON {
+			modes = responseJSONModes
+		}
+		ui.Select(c.Key("response-mode"), &v.mode, modes, func(mode responseMode) string {
+			if mode == responsePretty {
+				switch {
+				case v.json:
+					return "JSON"
+				case v.xml:
+					return "XML"
+				}
+			}
+			return a.responseModeLabel(mode)
+		}).Label(a.S.Response.ViewMode).Small().Width(Space6 * 4).Shrink(0)
+		if v.completeJSON {
+			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
+				v.mode = responseCompact
+			}
+			if responseToolButton(c.Key("format-json"), labels.FormatJSON, icons.Braces).Clicked() {
+				v.mode = responsePretty
+			}
+		}
+		if v.json && v.mode == responsePretty {
+			label := a.S.Response.SortKeys
+			if v.sortLimited {
+				// Viva skips disabled controls when hovering. Give their wrapper
+				// a tooltip identity so the size-limit explanation remains visible.
+				hint := a.S.Response.SortKeysLimit
+				ui.Row(c.Key("sort-limit")).Shrink(0).Hit(ui.ID(c.Part("sort-limit-tip")), hint).Tooltip(hint).Children(func() {
+					responseToolButton(c.Key("sort-keys"), label, icons.ArrowDownAZ).Tooltip(hint).Disabled(true)
+				})
+			} else {
+				sortBg := theme.Card.WithAlpha(0)
+				if v.sortKeys {
+					sortBg = theme.Secondary
+				}
+				if responseToolButton(c.Key("sort-keys"), label, icons.ArrowDownAZ).Background(sortBg).Clicked() {
+					v.sortKeys = !v.sortKeys
+					v.code.structure = jsonCodeState{}
+				}
+			}
+		}
+		body, tokens, limited = v.displayedBody()
+		if v.displayMode != v.mode {
+			v.displayMode = v.mode
+			v.code.structure = jsonCodeState{}
+		}
+		v.code.set(body, tokens)
+		v.code.json = v.json
+		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
+		if v.json {
+			v.code.structure.update(body)
+		}
+		ui.Spacer(c)
+		if v.mode != responsePreview {
+			if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
+				v.find = !v.find
+			}
+			if v.json {
+				a.codeFoldButton(c.Key("fold"), &v.code.structure, func() { v.code.editor.MoveTo(0, false) })
+			}
+			wrapBg := theme.Card.WithAlpha(0)
+			if v.wrap {
+				wrapBg = theme.Secondary
+			}
+			if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
+				v.wrap = !v.wrap
+			}
+		}
+		if responseToolButton(c.Key("copy"), labels.Copy, icons.Copy).Clicked() {
+			a.responseCopy(c, string(t.Response.Body))
+		}
+		if responseToolButton(c.Key("download"), labels.Download, icons.Download).Clicked() {
+			c.After(func() {
+				if state := a.request.tabs[t.ID]; state != nil && t.job != nil {
+					state.downloadJob, state.downloadPath = t.job, ""
+				}
+			})
+		}
+	})
+	if v.mode == responsePreview {
+		ui.Column(c).FillWidth().Grow(1).Pad(Space3).Children(func() { a.responsePreviewView(c, v) })
+		return
+	}
+	if limited {
+		ui.Paragraph(c, a.S.Response.DisplayLimit, 0).Pad(Space2).Muted()
+	}
+	v.updateSearch(body)
+	var marks []text.Span
+	if v.find {
+		marks = v.matches
+	}
+	v.code.flat = true
+	ui.Column(c.Key("response-editor")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+		v.code.declare(c, a.S.Response.CodeBody, a.palette, v.wrap, marks)
+		if v.find {
+			a.responseFindBar(c.Key("find-overlay"), v)
+		}
+	})
+}
+
+type responseFindOptions struct {
+	caseSensitive, wholeWord, regex bool
+}
+
+func (v *responseView) updateSearch(body string) {
+	options := v.findOptions
+	if v.searched == v.query && v.searchBody == body && v.searchedOptions == options {
+		return
+	}
+	v.searched, v.searchBody, v.match = v.query, body, 0
+	v.searchedOptions, v.invalidRegex = options, false
+	v.matches = v.matches[:0]
+	if v.query == "" {
+		return
+	}
+	pattern := v.query
+	if !options.regex {
+		pattern = regexp.QuoteMeta(pattern)
+	}
+	if !options.caseSensitive {
+		pattern = "(?i)" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		v.invalidRegex = true
+		return
+	}
+	for _, match := range re.FindAllStringIndex(body, -1) {
+		start, end := match[0], match[1]
+		if start == end {
+			continue
+		}
+		if options.wholeWord {
+			before, _ := utf8.DecodeLastRuneInString(body[:start])
+			after, _ := utf8.DecodeRuneInString(body[end:])
+			if isWordRune(before) || isWordRune(after) {
+				continue
+			}
+		}
+		v.matches = append(v.matches, text.Span{Start: start, End: end})
+	}
+	if len(v.matches) > 0 {
+		v.code.selectMatch(v.matches[0])
+	}
+}
+
+func (v *responseView) stepMatch(delta int) {
+	if len(v.matches) == 0 {
+		return
+	}
+	v.match = (v.match + delta + len(v.matches)) % len(v.matches)
+	v.code.selectMatch(v.matches[v.match])
+}
+
+func (v *responseView) onFindKey(event gfx.KeyEvent) gfx.EventResult {
+	command, ok := components.FindBarCommandForKey(event, true)
+	if !ok {
+		return gfx.EventResult{}
+	}
+	switch command {
+	case components.FindBarNext:
+		v.stepMatch(1)
+	case components.FindBarPrevious:
+		v.stepMatch(-1)
+	case components.FindBarCloseCommand:
+		v.find = false
+	default:
+		return gfx.EventResult{}
+	}
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+func (a *App) responseFindBar(c ui.C, v *responseView) {
+	theme, labels := c.Theme(), &a.S.Response
+	ui.Row(c).Width(Space6*19).Absolute().Top(Space2).Right(Space2).
+		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).
+		Pad(Space1).Gap(Space1).Items(ui.Center).Children(func() {
+		ui.TextField(c, &v.query, a.S.Response.SearchHint, a.S.Response.SearchHint).Icon(icons.Search).Grow(1).MinWidth(0).AutoFocus().OnKey(v.findKey)
+		a.editorFindToggle(c, "Aa", a.S.P3.EditorCase, v.findOptions.caseSensitive, func() { v.findOptions.caseSensitive = !v.findOptions.caseSensitive })
+		a.editorFindToggle(c, "ab", a.S.P3.EditorWord, v.findOptions.wholeWord, func() { v.findOptions.wholeWord = !v.findOptions.wholeWord })
+		a.editorFindToggle(c, ".*", labels.SearchRegex, v.findOptions.regex, func() { v.findOptions.regex = !v.findOptions.regex })
+		v.updateSearch(v.code.snapshot.Value)
+
+		if ui.Button(c, a.S.Response.PreviousMatch).Icon(icons.ChevronUp).IconOnly().Ghost().Disabled(len(v.matches) == 0).Clicked() {
+			v.stepMatch(-1)
+		}
+		if ui.Button(c, a.S.Response.NextMatch).Icon(icons.ChevronDown).IconOnly().Ghost().Disabled(len(v.matches) == 0).Clicked() {
+			v.stepMatch(1)
+		}
+		if v.invalidRegex {
+			ui.Text(c, labels.InvalidSearchRegex).FontSize(theme.Metrics.FontSizeS).Color(theme.Danger).Shrink(0)
+		} else if len(v.matches) == 0 {
+			ui.Text(c, labels.NoMatches).FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
+		} else {
+			if v.countPattern != a.S.Response.MatchCount || v.countIndex != v.match || v.countTotal != len(v.matches) {
+				v.countPattern, v.countIndex, v.countTotal = a.S.Response.MatchCount, v.match, len(v.matches)
+				v.count = fmt.Sprintf(v.countPattern, v.match+1, len(v.matches))
+			}
+			ui.Text(c, v.count).FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
+		}
+		if ui.Button(c, a.S.Response.CloseSearch).Icon(icons.X).IconOnly().Ghost().Clicked() {
+			v.find = false
+		}
+	})
+}
+
+func (a *App) responsePreviewView(c ui.C, v *responseView) {
+	ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
+		switch {
+		case v.previewHTML:
+			if v.previewText == "" {
+				ui.Text(c, a.S.Response.EmptyPreview).Muted()
+			} else {
+				ui.Paragraph(c, v.previewText, 0).FillWidth()
+			}
+		case len(v.previewImage.Pix) > 0:
+			width := min(float32(v.previewImage.Width), c.Bounds().Width-Space6*2)
+			ui.Image(c, v.previewImage).Size(width, width*float32(v.previewImage.Height)/float32(v.previewImage.Width))
+		default:
+			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Icon(c, icons.Eye).Size(Space4, Space4).Color(c.Theme().MutedForeground)
+				ui.Text(c, a.S.Response.PreviewUnavailable).Muted()
+			})
+		}
+	})
+}
+
+func (a *App) responseHeaderTable(c ui.C, v *responseView) {
+	if len(v.headerRows) == 0 {
+		a.responseEmpty(c, icons.ListFilter, a.S.Response.NoHeaders)
+		return
+	}
+	theme := c.Theme()
+	table := ui.Table(c, &v.headerTable, ui.TableSpec{
+		Rows:           ui.ID(c.Part("header-rows")).Scope(),
+		Headers:        []string{a.S.Response.HeaderName, a.S.Response.HeaderValue},
+		Columns:        []components.TableColumn{{Width: Space6 * 10}, {}},
+		Source:         &v.headerRows,
+		RowHeight:      theme.Metrics.ControlHeight,
+		FontSize:       theme.Metrics.FontSizeS,
+		CellPadding:    Space2,
+		FitHeadings:    true,
+		Scrollbar:      ui.ID(c.Part("header-scroll")),
+		ScrollbarLabel: a.S.Response.Headers,
+	}).Absolute().Top(0).Bottom(0).Left(0).Right(0).Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Clip()
+	if row, ok := table.RowClicked(); ok {
+		v.headerTable.Select(row)
+	}
+	a.responseTableCopyMenu(c, table, &v.headerTable, v.headerRows)
+}
+
+func (a *App) responseCookieTable(c ui.C, v *responseView) {
+	if len(v.source.Cookies) == 0 {
+		a.responseEmpty(c, icons.Cookie, a.S.Response.NoCookies)
+		return
+	}
+	v.cookieRows = make(ui.TableRows, len(v.source.Cookies))
+	for i, cookie := range v.source.Cookies {
+		expires := v.cookieExpires[i]
+		if expires == "" {
+			expires = a.S.Response.SessionCookie
+		}
+		v.cookieRows[i] = []string{cookie.Name, cookie.Value, cookie.Domain, cookie.Path, expires, a.responseBool(cookie.HTTPOnly), a.responseBool(cookie.Secure)}
+	}
+	theme := c.Theme()
+	table := ui.Table(c, &v.cookieTable, ui.TableSpec{
+		Rows: ui.ID(c.Part("cookie-rows")).Scope(),
+		Headers: []string{a.S.Response.HeaderName, a.S.Response.HeaderValue, a.S.Response.CookieDomain,
+			a.S.Response.CookiePath, a.S.Response.CookieExpires, a.S.Response.CookieHTTPOnly, a.S.Response.CookieSecure},
+		Columns: []components.TableColumn{
+			{Width: Space6 * 5}, {Width: Space6 * 7}, {Width: Space6 * 5}, {Width: Space6 * 4},
+			{Width: Space6 * 9}, {Width: Space6 * 4}, {},
+		},
+		Source:      &v.cookieRows,
+		RowHeight:   theme.Metrics.ControlHeight,
+		FontSize:    theme.Metrics.FontSizeS,
+		CellPadding: Space2,
+		FitHeadings: true,
+	}).FillWidth().Grow(1).MinHeight(0).Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Clip()
+	if row, ok := table.RowClicked(); ok {
+		v.cookieTable.Select(row)
+	}
+	a.responseTableCopyMenu(c, table, &v.cookieTable, v.cookieRows)
+}
+
+// responseTableCopyMenu copies the selected row's cells from a context menu.
+func (a *App) responseTableCopyMenu(c ui.C, table ui.Box, state *ui.TableState, rows ui.TableRows) {
+	table = table.Hit(ui.ID(c.Part("copy-menu")), a.S.Response.Netlog.CopyRow)
+	ui.ContextMenu(c, table, func(menu *ui.MenuItems) {
+		row := state.Selected()
+		if row < 0 || row >= len(rows) {
+			menu.Item(a.S.Response.Netlog.CopyRow).Disabled(true)
+			return
+		}
+		cells := rows[row]
+		if menu.Item(a.S.Response.Netlog.CopyName).Clicked() {
+			a.responseCopy(c, cells[0])
+		}
+		if len(cells) > 1 && menu.Item(a.S.Response.Netlog.CopyValue).Clicked() {
+			a.responseCopy(c, cells[1])
+		}
+		if menu.Item(a.S.Response.Netlog.CopyRow).Clicked() {
+			a.responseCopy(c, strings.Join(cells, ": "))
+		}
+	})
+}
+
+func (a *App) responseBool(value bool) string {
+	if value {
+		return a.S.Response.Yes
+	}
+	return a.S.Response.No
+}
+
+func (a *App) responseEmpty(c ui.C, icon gfx.Icon, label string) {
+	ui.Row(c).FillWidth().Gap(Space2).Pad(Space3).Items(ui.Center).Children(func() {
+		ui.Icon(c, icon).Size(Space6, Space6).Color(c.Theme().MutedForeground)
+		ui.Text(c, label).Muted()
+	})
+}
+
+func (a *App) responseTimelineChart(c ui.C, v *responseView) {
+	if len(v.source.Timeline) == 0 && len(v.source.Redirects) == 0 {
+		a.responseEmpty(c, icons.Activity, a.S.Response.NoTimeline)
+		return
+	}
+	ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
+		ui.Column(c).FillWidth().Gap(Space3).Pad(Space2).Children(func() {
+			a.responseConnPanel(c, v)
+			if len(v.source.Redirects) != 0 {
+				a.responseRedirects(c.Key("redirects"), v.source)
+				if len(v.source.Timeline) == 0 {
+					return
+				}
+				ui.Divider(c)
+			}
+			if len(v.source.Timeline) == 0 {
+				return
+			}
+			if v.source.Conn.Reused {
+				ui.Text(c, a.S.Response.Netlog.Reused).Muted().FontSize(c.Theme().Metrics.FontSizeS)
+			}
+			a.phaseWaterfall(c, standardTimeline(v.source.Timeline), timelineSpan(v.source.Timeline, v.source.Duration))
+		})
+	})
+}
+
+// responseLifecycleView lists the send's lifecycle events, the same renderer
+// the history detail uses.
+func (a *App) responseLifecycleView(c ui.C, t *Tab) {
+	r := t.Response
+	ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
+		ui.Column(c).FillWidth().Pad(Space2).Children(func() {
+			a.lifecycleEvents(c, lifecycleInput{
+				Start:      r.StartedAt,
+				Method:     t.Request.Method,
+				URL:        t.Request.URL,
+				StatusCode: r.StatusCode,
+				Status:     r.Status,
+				Duration:   r.Duration,
+				Error:      t.Err,
+				Timeline:   r.Timeline,
+			})
+		})
+	})
+}
+
+func (a *App) responseConnFacts(r *model.Response) [8]struct{ label, value string } {
+	l, conn := &a.S.Response, r.Conn
+	facts := [8]struct{ label, value string }{
+		{l.ConnHTTP, r.Proto}, {l.ConnLocal, conn.LocalAddr}, {l.ConnRemote, conn.RemoteAddr},
+		{l.ConnTLS, conn.TLSVersion}, {l.ConnCipher, conn.TLSCipher},
+		{l.ConnCert, conn.CertCN}, {l.ConnIssuer, conn.CertIssuer}, {l.ConnExpiry, ""},
+	}
+	if !conn.CertNotAfter.IsZero() {
+		facts[7].value = conn.CertNotAfter.Format("2006-01-02 15:04:05 MST")
+	}
+	for i := range facts {
+		if facts[i].value == "" {
+			facts[i].value = l.ConnNone
+		}
+	}
+	return facts
+}
+
+func (a *App) responseConnPanel(c ui.C, v *responseView) {
+	theme, facts := c.Theme(), a.responseConnFacts(v.source)
+	ui.Column(c).FillWidth().Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).
+		Background(theme.Card).Pad(Space3).Children(func() {
+		ui.Row(c).FillWidth().Gap(Space6).Children(func() {
+			for column, indices := range [2][4]int{{0, 1, 4, 6}, {3, 2, 5, 7}} {
+				ui.Column(c.KeyInt(column)).Grow(1).MinWidth(0).Gap(Space2).Children(func() {
+					for _, i := range indices {
+						a.responseConnFact(c.KeyInt(i), facts[i].label, facts[i].value)
+					}
+				})
+			}
+		})
+	})
+}
+
+func (a *App) responseConnFact(c ui.C, label, value string) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Width(Space6 * 4).Shrink(0).Bold().FontSize(theme.Metrics.FontSizeS)
+		ui.Text(c, value).Grow(1).MinWidth(0).Mono().FontSize(theme.Metrics.FontSizeS).Ellipsis().
+			Hit(ui.ID(c.Key("fact")), value).Tooltip(value)
+	})
+}
+
+func (a *App) phaseColor(kind model.PhaseKind) ui.Color {
+	switch kind {
+	case model.PhaseDNS:
+		return a.palette.CodeNumber
+	case model.PhaseConnect:
+		return a.palette.Get
+	case model.PhaseTLS:
+		return a.palette.CodeKey
+	case model.PhaseSend:
+		return a.palette.Post
+	case model.PhaseWait:
+		return a.palette.Warning
+	case model.PhaseDownload:
+		return a.palette.CodeString
+	default:
+		return a.palette.CodePunct
+	}
+}
+
+func (a *App) responsePhaseLabel(kind model.PhaseKind) string {
+	switch kind {
+	case model.PhaseDNS:
+		return a.S.Response.PhaseDNS
+	case model.PhaseConnect:
+		return a.S.Response.PhaseConnect
+	case model.PhaseTLS:
+		return a.S.Response.PhaseTLS
+	case model.PhaseSend:
+		return a.S.Response.PhaseSend
+	case model.PhaseWait:
+		return a.S.Response.PhaseWait
+	case model.PhaseDownload:
+		return a.S.Response.PhaseDownload
+	default:
+		return a.S.Response.PhaseOther
+	}
+}

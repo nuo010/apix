@@ -1,0 +1,1209 @@
+package gui
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/apix/apix/internal/auth"
+	"github.com/apix/apix/internal/format"
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/importer"
+	"github.com/apix/apix/internal/model"
+	requestservice "github.com/apix/apix/internal/service/request"
+	"github.com/apix/apix/internal/vars"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
+)
+
+type requestSection uint8
+
+const (
+	requestParams requestSection = iota
+	requestHeaders
+	requestBody
+	requestAuth
+	requestScripts
+	requestSettings
+	requestNotes
+)
+
+var requestSections = []requestSection{requestParams, requestHeaders, requestBody, requestAuth, requestScripts, requestSettings, requestNotes}
+
+var requestBodyModes = []model.BodyMode{model.BodyNone, model.BodyFormData, model.BodyURLEncoded, model.BodyRaw, model.BodyBinary}
+var requestBodyFormats = []string{"JSON", "XML", "text"}
+var requestFileModes = []bool{false, true}
+var requestAPIKeyLocations = []model.APIKeyIn{model.APIKeyInHeader, model.APIKeyInQuery}
+
+// requestState keeps section selection and table identities separately per tab.
+type requestState struct {
+	tabs    map[int]*requestTabState
+	cookies manualCookieState
+}
+
+type requestTabState struct {
+	previewOpen                                bool
+	auth                                       authEditorState
+	section                                    requestSection
+	params, headers, encoded, form             kvTableState
+	jsonBody                                   requestJSONEditor
+	rawBody                                    requestJSONEditor
+	rawXMLContentType, rawXMLText              string
+	rawXMLChecked, rawIsXML                    bool
+	url                                        string
+	urlField                                   varFieldState
+	requestID                                  string
+	downloadJob                                *sendJob
+	downloadPath                               string
+	pickJob                                    *requestDownloadPick
+	pick                                       *ui.EffectState[string, *requestDownloadPick]
+	writeJob                                   *requestDownload
+	write                                      *ui.EffectState[struct{}, *requestDownload]
+	timeout, responseDisplay, responseDownload requestNumberSetting
+	httpVersion                                model.HTTPVersion
+	graphQLBody, graphQLQuery                  string
+	graphQLVariables                           string
+	graphQLRaw, graphQLError                   bool
+	graphQLSchema                              graphQLSchemaState
+	editorEnhance                              EditorEnhanceState
+	captions                                   [requestNotes + 1]requestSectionCaption
+}
+
+type requestSectionCaption struct {
+	label, accessible, countLabel string
+	count                         int
+}
+
+type requestDownload struct {
+	path string
+	body []byte
+}
+
+type requestDownloadPick struct {
+	options app.SaveFileOptions
+	body    []byte
+}
+
+func (a *App) requestTab(t *Tab) *requestTabState {
+	if a.request.tabs == nil {
+		a.request.tabs = make(map[int]*requestTabState)
+	}
+	s := a.request.tabs[t.ID]
+	// OpenRequest can replace the request in an existing empty tab. Preserve
+	// its authored URL and Params: sending merges them after expansion, where
+	// raw placeholders may become equal or introduce URL delimiters. Parsing
+	// or materializing query rows here could silently change that behavior.
+	// Only explicit URL/table edits synchronize the two representations.
+	if s == nil || s.requestID != t.Request.ID {
+		s = &requestTabState{url: t.Request.URL, requestID: t.Request.ID}
+		if version, _ := soapBodyInfo(&t.Request); version != soapNone {
+			s.section = requestBody
+		}
+		s.headers.headers = true
+		s.params.zebra, s.headers.zebra, s.encoded.zebra = true, true, true
+		s.params.highlightVars = true
+		s.headers.highlightVars = true
+		s.encoded.highlightVars = true
+		s.pick = ui.NewEffectKeyed(func(_ context.Context, job *requestDownloadPick) (string, error) {
+			return app.SaveFile(job.options)
+		})
+		s.write = ui.NewEffectKeyed(func(_ context.Context, job *requestDownload) (struct{}, error) {
+			return struct{}{}, os.WriteFile(job.path, job.body, 0600)
+		})
+		a.request.tabs[t.ID] = s
+	}
+	// Closing a tab releases its editor state on the next declaration.
+	for id := range a.request.tabs {
+		if !slices.ContainsFunc(a.tabs, func(tab *Tab) bool { return tab.ID == id }) {
+			delete(a.request.tabs, id)
+		}
+	}
+	return s
+}
+
+func (a *App) requestPane(c ui.C, t *Tab) {
+	s := a.requestTab(t)
+	a.requestDownloads(c)
+	if a.requestPreviewOpen() {
+		a.requestPreview(c, t, s)
+		return
+	}
+	pastedCurl := false
+	if s.url != t.Request.URL {
+		if a.tryImportPastedCurl(t, s) {
+			pastedCurl = true
+		} else {
+			requestParamsFromURL(&t.Request)
+			s.url = t.Request.URL
+		}
+	}
+	if s.params.syncRows(&t.Request.Params) {
+		t.Dirty = true
+		requestURLFromParams(&t.Request)
+		s.url = t.Request.URL
+	}
+	ui.Column(c).Fill().Pad(Space3).Gap(Space1).Children(func() {
+		a.requestURLBar(c, t, s, pastedCurl)
+		a.requestSectionTabs(c, t, s)
+		body := &t.Request.Body
+		fullHeightBody := s.section == requestBody &&
+			(body.Mode == model.BodyRaw || body.Mode == model.BodyJSON && body.ContentType != graphQLBodyTag)
+		if fullHeightBody {
+			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() { a.requestBodySection(c, t, s) })
+			return
+		}
+		if s.section == requestScripts {
+			ui.Column(c).FillWidth().Grow(1).MinHeight(0).PadTop(Space1).Children(func() { a.scriptsSection(c, t) })
+			return
+		}
+		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlwaysScrollbars().Children(func() {
+			ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+				switch s.section {
+				case requestParams:
+					labels := a.S.Request
+					if a.kvTableWithLabels(c, &s.params, &t.Request.Params, labels.QueryParameters, labels.ParamName, labels.ParamValue, labels.Description, labels.AddParam) {
+						t.Dirty = true
+						requestURLFromParams(&t.Request)
+						s.url = t.Request.URL
+						c.After(func() {
+							t.Dirty = true
+							requestURLFromParams(&t.Request)
+							s.url = t.Request.URL
+						})
+					}
+				case requestHeaders:
+					labels := a.S.Request
+					s.headers.foldDefaultHeaders = true
+					s.headers.defaults = requestDefaultHeaders(&t.Request)
+					if a.kvTableWithLabels(c, &s.headers, &t.Request.Headers, labels.Headers, labels.HeaderName, labels.HeaderValue, labels.Description, labels.AddHeader,
+						func(c ui.C) { a.requestDefaultHeadersButton(c, &s.headers) }) {
+						t.Dirty = true
+					}
+				case requestBody:
+					a.requestBodySection(c, t, s)
+				case requestAuth:
+					a.requestAuthSection(c, t)
+				case requestSettings:
+					a.requestSettingsSection(c, t, s)
+				case requestNotes:
+					a.requestNotesSection(c, t)
+				}
+			})
+		})
+	})
+	if ui.Shortcut(c, ui.Primary, "enter") && !t.Sending && !s.graphQLError {
+		a.Send(t)
+	}
+	if ui.Shortcut(c, ui.Primary, "s") {
+		c.After(func() { a.RequestSave(t) })
+	}
+}
+
+func (a *App) requestNotesSection(c ui.C, t *Tab) {
+	labels := a.S.Common
+	if ui.TextArea(c, &t.Request.Notes, labels.Notes, labels.NotesPlaceholder).FillWidth().Height(6 * Space6).Changed() {
+		t.Dirty = true
+	}
+}
+
+func requestMethodLabel(m model.Method) string { return string(m) }
+
+func (a *App) requestSectionLabel(section requestSection) string {
+	s := &a.S.Request
+	switch section {
+	case requestParams:
+		return s.Params
+	case requestHeaders:
+		return s.Headers
+	case requestBody:
+		return s.Body
+	case requestAuth:
+		return s.Auth
+	case requestSettings:
+		return s.Settings
+	case requestNotes:
+		return a.S.Common.Notes
+	default:
+		return s.Scripts
+	}
+}
+
+func (a *App) requestBodyModeLabel(mode model.BodyMode) string {
+	s := &a.S.Request
+	switch mode {
+	case model.BodyJSON:
+		return "JSON"
+	case model.BodyRaw:
+		return "raw"
+	case model.BodyFormData:
+		return s.FormData
+	case model.BodyURLEncoded:
+		return s.URLEncoded
+	case model.BodyBinary:
+		return s.Binary
+	default:
+		return s.None
+	}
+}
+
+func (a *App) bodyModeRadiosFit(c ui.C) bool {
+	width := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - Space2 - 2*Space3
+	if a.workbenchPanelsFit(c) {
+		switch {
+		case a.varPanelOpen:
+			width -= varPanelWidth
+		case a.snippetsOpen || a.showRequestInspector || a.inspectorOverlay:
+			width -= studioInspectorWidth
+		}
+	}
+	return width >= Space6*33+max(0, c.Theme().Metrics.FontSizeM-13)*Space6
+}
+
+func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
+	b := &t.Request.Body
+	theme := c.Theme()
+	ui.Row(c.Key("body-toolbar")).FillWidth().Height(TabBarHeight).Shrink(0).Gap(Space1).Items(ui.Center).Children(func() {
+		mode := b.Mode
+		switch mode {
+		case model.BodyJSON:
+			mode = model.BodyRaw
+		case "":
+			mode = model.BodyNone
+		}
+		initial := mode
+		if a.bodyModeRadiosFit(c) {
+			rc := c.Key("modes")
+			ui.Row(rc).Gap(Space1).Items(ui.Center).Shrink(0).FocusGroup(ui.FocusHorizontal).Children(func() {
+				for _, option := range requestBodyModes {
+					ui.Radio(rc.Key(string(option)), &mode, option, a.requestBodyModeLabel(option))
+				}
+			})
+		} else {
+			ui.Select(c.Key("mode"), &mode, requestBodyModes, a.requestBodyModeLabel).
+				Label(a.S.Request.BodyMode).Small().Width(Space6 * 5).ListMaxWidth(Space6 * 7).ListMaxHeight(Space6 * 9).Shrink(0).Background(theme.Muted).Changed()
+		}
+		if mode != initial {
+			b.Mode, t.Dirty = mode, true
+			if mode == model.BodyRaw {
+				b.Mode, b.ContentType = model.BodyJSON, ""
+			} else if b.ContentType == graphQLBodyTag {
+				b.ContentType = ""
+			}
+		}
+		if b.Mode != model.BodyJSON && b.Mode != model.BodyRaw {
+			return
+		}
+		graphQL := b.Mode == model.BodyJSON && b.ContentType == graphQLBodyTag
+		bodyFormat := "text"
+		if b.Mode == model.BodyJSON {
+			bodyFormat = "JSON"
+		} else if format.IsXML(b.ContentType, nil) {
+			bodyFormat = "XML"
+		}
+		if ui.Select(c.Key("format"), &bodyFormat, requestBodyFormats, func(value string) string {
+			if graphQL {
+				return "GraphQL"
+			}
+			if value == "text" {
+				return a.S.Request.Text
+			}
+			return value
+		}).Label(a.S.Request.BodyFormat).Small().Width(Space6 * 4).ListMaxWidth(Space6 * 6).Shrink(0).Background(theme.Muted).Disabled(graphQL).Changed() {
+			t.Dirty = true
+			switch bodyFormat {
+			case "JSON":
+				b.Mode, b.ContentType = model.BodyJSON, ""
+			case "XML":
+				b.Mode, b.ContentType = model.BodyRaw, "application/xml"
+			default:
+				b.Mode, b.ContentType = model.BodyRaw, ""
+			}
+		}
+		if b.Mode == model.BodyRaw {
+			if ui.TextField(c.Key("content-type"), &b.ContentType, a.S.Request.ContentType, "text/plain").
+				Width(Space6 * 8).MinWidth(Space6 * 4).Height(theme.Metrics.ControlHeight - Space1).Background(theme.Card).Changed() {
+				t.Dirty = true
+			}
+			if !s.rawXMLChecked || s.rawXMLContentType != b.ContentType || s.rawXMLText != b.Text {
+				s.rawXMLChecked = true
+				s.rawXMLContentType, s.rawXMLText = b.ContentType, b.Text
+				s.rawIsXML = format.IsXML(b.ContentType, []byte(b.Text))
+			}
+		}
+		a.editorEnhanceButtons(c.Key("body-enhance"), &s.editorEnhance)
+		if !graphQL && (b.Mode == model.BodyJSON || s.rawIsXML && b.Mode == model.BodyRaw) {
+			if ui.Button(c.Key("pretty"), a.S.Request.Format).Icon(icons.Braces).IconOnly().Ghost().
+				Size(theme.Metrics.ControlHeight-Space1, theme.Metrics.ControlHeight-Space1).Tooltip(a.S.Request.Format).Clicked() {
+				if b.Mode == model.BodyJSON {
+					var out bytes.Buffer
+					if err := json.Indent(&out, []byte(b.Text), "", "  "); err != nil {
+						a.Toast(a.S.Request.InvalidJSON, err.Error(), ui.ToastError)
+					} else if text := out.String(); text != b.Text {
+						b.Text, t.Dirty = text, true
+					}
+				} else if pretty, err := format.PrettyXML([]byte(b.Text)); err != nil {
+					a.Toast(a.S.Request.InvalidXML, err.Error(), ui.ToastError)
+				} else if pretty != b.Text {
+					b.Text, t.Dirty = pretty, true
+				}
+			}
+		}
+		if b.Mode == model.BodyJSON && !graphQL {
+			if ui.Button(c.Key("compact"), a.S.Request.Compact).Icon(icons.Minimize2).IconOnly().Ghost().
+				Size(theme.Metrics.ControlHeight-Space1, theme.Metrics.ControlHeight-Space1).Tooltip(a.S.Request.Compact).Clicked() {
+				if compact, err := format.CompactJSON([]byte(b.Text)); err != nil {
+					a.Toast(a.S.Request.InvalidJSON, err.Error(), ui.ToastError)
+				} else if compact != b.Text {
+					b.Text, t.Dirty = compact, true
+				}
+			}
+		}
+		if b.Mode == model.BodyJSON && !graphQL {
+			s.jsonBody.structure.update(b.Text)
+			a.codeFoldButton(c.Key("body-fold"), &s.jsonBody.structure, func() { s.jsonBody.native.Editor.MoveTo(0, false) })
+		}
+	})
+	a.requestContentTypeWarning(c.Key("content-type-conflict"), t)
+	switch b.Mode {
+	case model.BodyJSON:
+		if b.ContentType == graphQLBodyTag && a.graphQLBodySection(c, t, s) {
+			return
+		}
+		ui.Column(c).FillWidth().Grow(1).MinHeight(Space6 * 4).Clip().Children(func() {
+			if s.jsonBody.declare(c, a, t, &b.Text, a.S.Request.BodyText, a.palette) {
+				t.Dirty = true
+			}
+			a.editorEnhanceFindPanel(c, &s.editorEnhance, &b.Text, func() { t.Dirty = true }, true)
+		})
+	case model.BodyRaw:
+		a.soapBodyControls(c, t)
+		ui.Column(c).FillWidth().Grow(1).MinHeight(Space6 * 4).Clip().Children(func() {
+			if s.rawBody.declareRaw(c, a, t, &b.Text, a.S.Request.BodyText, a.palette, s.rawIsXML) {
+				t.Dirty = true
+			}
+			a.editorEnhanceFindPanel(c, &s.editorEnhance, &b.Text, func() { t.Dirty = true }, true)
+		})
+	default:
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			switch b.Mode {
+			case model.BodyURLEncoded:
+				if a.kvTable(c, &s.encoded, &b.URLEncoded) {
+					t.Dirty = true
+				}
+			case model.BodyFormData:
+				a.requestFileDropBar(c.Key("form-drop"), t)
+				a.requestFormSection(c, t, &s.form)
+			case model.BodyBinary:
+				a.requestFileDropBar(c.Key("bin-drop"), t)
+				a.requestFileField(c, t, &b.FilePath)
+			}
+		})
+	}
+}
+
+// requestContentTypeConflict finds an enabled explicit Content-Type header
+// whose media type disagrees with the body format. Sending keeps the header.
+func requestContentTypeConflict(req *model.Request) (int, string) {
+	b := req.Body
+	expected := ""
+	switch {
+	case b.Mode == model.BodyJSON:
+		expected = "application/json"
+	case b.Mode == model.BodyRaw && strings.TrimSpace(b.ContentType) != "":
+		expected = strings.TrimSpace(b.ContentType)
+	default:
+		return -1, ""
+	}
+	for i, header := range req.Headers {
+		if header.Disabled || !strings.EqualFold(strings.TrimSpace(header.Key), "Content-Type") {
+			continue
+		}
+		if strings.Contains(header.Value, "{{") || contentTypeCompatible(header.Value, expected) {
+			return -1, ""
+		}
+		return i, expected
+	}
+	return -1, ""
+}
+
+func contentTypeCompatible(header, expected string) bool {
+	got, _, errGot := mime.ParseMediaType(header)
+	want, _, errWant := mime.ParseMediaType(expected)
+	if errGot != nil || errWant != nil {
+		return strings.EqualFold(strings.TrimSpace(header), strings.TrimSpace(expected))
+	}
+	family := func(media string) string {
+		switch {
+		case media == "application/json" || media == "text/json" || strings.HasSuffix(media, "+json"):
+			return "json"
+		case strings.HasSuffix(media, "/xml") || strings.HasSuffix(media, "+xml"):
+			return "xml"
+		}
+		return media
+	}
+	return family(got) == family(want)
+}
+
+func (a *App) requestContentTypeWarning(c ui.C, t *Tab) {
+	index, expected := requestContentTypeConflict(&t.Request)
+	if index < 0 {
+		return
+	}
+	theme, labels := c.Theme(), &a.S.Request
+	ui.Row(c).FillWidth().Shrink(0).PadX(Space2).PadY(Space1).Gap(Space2).Items(ui.Center).
+		Background(a.palette.Warning.WithAlpha(0.1)).Radius(theme.Metrics.RadiusControl).Children(func() {
+		ui.Icon(c, icons.TriangleAlert).Size(compactIconSize, compactIconSize).Color(a.palette.Warning).Shrink(0)
+		ui.Text(c, fmt.Sprintf(labels.ContentTypeConflict, t.Request.Headers[index].Value)).
+			FontSize(theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
+		if ui.Button(c, fmt.Sprintf(labels.ContentTypeUse, expected)).Small().Outline().Shrink(0).Clicked() {
+			t.Request.Headers[index].Value, t.Dirty = expected, true
+		}
+	})
+}
+
+func (a *App) requestFileModeLabel(file bool) string {
+	if file {
+		return a.S.Request.File
+	}
+	return a.S.Request.Text
+}
+
+func (a *App) requestFormSection(c ui.C, t *Tab, s *kvTableState) {
+	rows := &t.Request.Body.Form
+	display := *rows
+	if len(display) == 0 || display[len(display)-1] != (model.FormField{}) {
+		display = append(slices.Clone(display), model.FormField{})
+	}
+	s.resize(len(display))
+	for i := range display {
+		r, state := &display[i], s.rows[i]
+		if i < len(*rows) {
+			r = &(*rows)[i]
+		}
+		state.enabled = !r.Disabled
+		ui.Row(c.KeyInt(state.id)).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+			if ui.Checkbox(c, &state.enabled, "").Label(a.S.Request.Enabled).Disabled(i >= len(*rows)).Changed() {
+				r.Disabled, t.Dirty = !state.enabled, true
+			}
+			if a.varTextField(c.Part("form-key"), t, &state.varKey, &r.Key, a.S.Common.Key, a.S.Common.Key, varFieldStyle{
+				height: c.Theme().Metrics.ControlHeight, padX: Space3, radius: c.Theme().Metrics.RadiusControl,
+				borderWidth: 1, borderColor: c.Theme().Input, bgColor: c.Theme().Background, grow: 1,
+			}).Changed() {
+				t.Dirty = true
+			}
+			if ui.Choice(c, &r.File, requestFileModes, a.requestFileModeLabel).Changed() {
+				t.Dirty = true
+			}
+			if r.File {
+				a.requestFileField(c, t, &r.Value)
+			} else if a.varTextField(c.Part("form-val"), t, &state.varValue, &r.Value, a.S.Common.Value, a.S.Common.Value, varFieldStyle{
+				height: c.Theme().Metrics.ControlHeight, padX: Space3, radius: c.Theme().Metrics.RadiusControl,
+				borderWidth: 1, borderColor: c.Theme().Input, bgColor: c.Theme().Background, grow: 1,
+			}).Changed() {
+				t.Dirty = true
+			}
+			if i < len(*rows) && ui.Button(c, a.S.Common.Delete).Icon(icons.Trash2).IconOnly().Ghost().Clicked() {
+				c.After(func() {
+					*rows = slices.Delete(*rows, i, i+1)
+					s.rows = slices.Delete(s.rows, i, i+1)
+					t.Dirty = true
+				})
+			}
+		})
+		if i == len(*rows) && *r != (model.FormField{}) {
+			newRow := *r
+			c.After(func() { *rows = append(*rows, newRow); t.Dirty = true })
+		}
+	}
+}
+
+func (a *App) requestFileField(c ui.C, t *Tab, path *string) {
+	ui.Row(c).FillWidth().Grow(1).Gap(Space2).Children(func() {
+		if ui.TextField(c, path, a.S.Request.FilePath, "").Grow(1).Changed() {
+			t.Dirty = true
+		}
+		if ui.Button(c, a.S.Request.Browse).Clicked() {
+			c.After(func() {
+				paths, err := app.OpenFiles(app.OpenFileOptions{Title: a.S.Request.Browse})
+				if err != nil && !errors.Is(err, app.ErrCanceled) {
+					a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+				} else if len(paths) > 0 && paths[0] != *path {
+					*path, t.Dirty = paths[0], true
+				}
+			})
+		}
+	})
+}
+
+func (a *App) requestAuthTypeLabel(kind model.AuthType) string {
+	s := &a.S.Request
+	switch kind {
+	case model.AuthInherit:
+		return s.AuthInherit
+	case model.AuthBearer:
+		return s.Bearer
+	case model.AuthBasic:
+		return s.Basic
+	case model.AuthAPIKey:
+		return s.APIKey
+	case model.AuthDigest:
+		return s.Digest
+	case "", model.AuthNone:
+		return s.None
+	default:
+		return s.AuthUnsupported
+	}
+}
+
+func (a *App) requestAPIKeyInLabel(in model.APIKeyIn) string {
+	if in == model.APIKeyInQuery {
+		return a.S.Request.InQuery
+	}
+	return a.S.Request.InHeader
+}
+
+func (a *App) requestAuthSection(c ui.C, t *Tab) {
+	s := &a.requestTab(t).auth
+	if a.authEditor(c, &t.Request.Auth, s, true, false) {
+		t.Dirty = true
+	}
+	if t.Request.Auth.Type == model.AuthInherit {
+		col, _ := a.Svc.Collections.Get(t.CollectionID)
+		a.authPreview(c, s, col, t.Request.ID)
+	}
+}
+
+// Split the raw URL before parsing its query: url.Parse rejects variable hosts
+// such as https://{{host}}. The path and fragment retain their exact spelling.
+func requestURLParts(raw string) (base, query, fragment string) {
+	base, fragment, hasFragment := strings.Cut(raw, "#")
+	if hasFragment {
+		fragment = "#" + fragment
+	}
+	base, query, _ = strings.Cut(base, "?")
+	return base, query, fragment
+}
+
+func requestParamsFromURL(req *model.Request) {
+	_, query, _ := requestURLParts(req.URL)
+	var rows []model.KV
+	used := make([]bool, len(req.Params))
+	for part := range strings.SplitSeq(query, "&") {
+		if part == "" {
+			continue
+		}
+		key, value, _ := strings.Cut(part, "=")
+		key, err := url.QueryUnescape(key)
+		if err != nil {
+			return
+		} // Keep rows while an escape is still being typed.
+		value, err = url.QueryUnescape(value)
+		if err != nil {
+			return
+		}
+		row := model.KV{Key: key, Value: value}
+		for i, old := range req.Params {
+			if !used[i] && !old.Disabled && old.Key == key {
+				row.Description, used[i] = old.Description, true
+				break
+			}
+		}
+		rows = append(rows, row)
+	}
+	for _, row := range req.Params {
+		if row.Disabled || row.Key == "" {
+			rows = append(rows, row)
+		}
+	}
+	req.Params = rows
+}
+
+func requestQueryEscape(value string) string {
+	// Escape literal text, but leave whole variable tokens byte-for-byte intact.
+	var out strings.Builder
+	for {
+		start := strings.Index(value, "{{")
+		if start < 0 {
+			out.WriteString(url.QueryEscape(value))
+			break
+		}
+		end := strings.Index(value[start+2:], "}}")
+		if end < 0 {
+			out.WriteString(url.QueryEscape(value))
+			break
+		}
+		end += start + 4
+		out.WriteString(url.QueryEscape(value[:start]))
+		out.WriteString(value[start:end])
+		value = value[end:]
+	}
+	return out.String()
+}
+
+func requestURLFromParams(req *model.Request) {
+	base, _, fragment := requestURLParts(req.URL)
+	var query strings.Builder
+	for _, row := range req.Params {
+		if row.Disabled || row.Key == "" {
+			continue
+		}
+		if query.Len() > 0 {
+			query.WriteByte('&')
+		}
+		query.WriteString(requestQueryEscape(row.Key))
+		query.WriteByte('=')
+		query.WriteString(requestQueryEscape(row.Value))
+	}
+	if query.Len() > 0 {
+		base += "?" + query.String()
+	}
+	req.URL = base + fragment
+}
+
+func (a *App) tryImportPastedCurl(t *Tab, s *requestTabState) bool {
+	pasted := t.Request.URL
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.url)), "curl") || importer.Detect(pasted) != importer.KindCurl {
+		return false
+	}
+	// The single-line editor folds line continuations before exposing the edit.
+	if raw, err := readClipboardText(); err == nil && raw != pasted && text.SingleLine(raw) == pasted {
+		pasted = raw
+	}
+	if _, err := importer.Curl(pasted); err != nil {
+		return false
+	}
+	t.Request.URL = s.url
+	a.openImportCurl(pasted)
+	return true
+}
+
+func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool) {
+	theme, labels := c.Theme(), &a.S.Request
+	height := theme.Metrics.ControlHeight + Space1
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		method := ui.Select(c, &t.Request.Method, model.Methods, requestMethodLabel).Label(labels.Method).
+			Width(Space6 * 3).Height(height).Shrink(0)
+		color := a.palette.MethodColor(t.Request.Method)
+		method.Color(color).Background(color.WithAlpha(0.08))
+		if method.Changed() {
+			t.Dirty = true
+		}
+		field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
+			height:      height,
+			padX:        Space3,
+			radius:      theme.Metrics.RadiusControl,
+			borderWidth: 1,
+			borderColor: theme.Input,
+			bgColor:     theme.Muted,
+			minWidth:    Space6 * 4,
+			grow:        1,
+		})
+		if field.Changed() && !pastedCurl {
+			if !a.tryImportPastedCurl(t, s) {
+				t.Dirty = true
+				requestParamsFromURL(&t.Request)
+				s.url = t.Request.URL
+			}
+		}
+		if field.Submitted() && !t.Sending && !s.graphQLError {
+			a.Send(t)
+		}
+		if t.Sending {
+			if ui.Button(c, labels.Cancel).Icon(icons.X).Height(height).Clicked() {
+				a.Cancel(t)
+			}
+		} else if ui.Button(c, labels.Send).Icon(icons.Send).Height(height).Disabled(s.graphQLError).Clicked() {
+			a.Send(t)
+		}
+		save := ui.Button(c, labels.Save).Icon(icons.Save).Outline().Height(height).Shrink(0).Tooltip(labels.Save)
+		if c.Bounds().Width-a.sideSplit.Pos-RailWidth < Space6*27 {
+			save.IconOnly()
+		}
+		if save.Clicked() {
+			c.After(func() { a.RequestSave(t) })
+		}
+	})
+}
+
+func (a *App) requestSectionTabs(c ui.C, t *Tab, s *requestTabState) {
+	ui.Row(c).FillWidth().Height(c.Theme().Metrics.ControlHeight + Space1).Shrink(0).Items(ui.Center).Children(func() {
+		ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Sideways().Children(func() {
+			a.requestSectionTabList(c, t, s)
+		})
+		a.requestPreviewButton(c, s)
+	})
+	ui.Divider(c)
+}
+
+func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
+	theme, canvas := c.Theme(), c.Canvas()
+	counts := make([]int, len(requestSections))
+	var tabWidth float32
+	for i, section := range requestSections {
+		count := 0
+		var rows []model.KV
+		switch section {
+		case requestParams:
+			rows = t.Request.Params
+		case requestHeaders:
+			rows = t.Request.Headers
+		case requestBody:
+			if t.Request.Body.Mode == model.BodyURLEncoded {
+				rows = t.Request.Body.URLEncoded
+			}
+			if t.Request.Body.Mode == model.BodyFormData {
+				for _, row := range t.Request.Body.Form {
+					if !row.Disabled && row.Key != "" {
+						count++
+					}
+				}
+			}
+		}
+		for _, row := range rows {
+			if !row.Disabled && row.Key != "" {
+				count++
+			}
+		}
+		if section == requestHeaders && !isWebSocket(t.Request) {
+			count += len(requestDefaultHeaders(&t.Request))
+		}
+		counts[i] = count
+		width := canvas.TextWidthWeight(a.requestSectionLabel(section), theme.Metrics.FontSizeM, gfx.WeightBold)
+		if count > 0 {
+			width += canvas.TextWidth(strconv.Itoa(count), theme.Metrics.FontSizeS) + 2*Space1
+		}
+		tabWidth = max(tabWidth, width+2*Space1)
+	}
+	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
+		for i, section := range requestSections {
+			label := a.requestSectionLabel(section)
+			caption := &s.captions[section]
+			if caption.label != label || caption.count != counts[i] {
+				caption.label, caption.count, caption.accessible = label, counts[i], label
+				if counts[i] > 0 {
+					caption.countLabel = strconv.Itoa(counts[i])
+					caption.accessible += " " + caption.countLabel
+				}
+			}
+			fg := theme.MutedForeground
+			if s.section == section {
+				fg = theme.AccentForeground
+			}
+			tab := ui.TabBase(c.KeyInt(int(section)), &s.section, section, caption.accessible).
+				Width(tabWidth).Shrink(0).Height(theme.Metrics.ControlHeight + Space1).PadX(Space1).Gap(Space1).
+				Items(ui.Center).Justify(ui.Center).
+				Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+			tab.Radius(theme.Metrics.RadiusControl)
+			tab.Children(func() {
+				title := ui.Text(c, label).Color(fg).FontSize(theme.Metrics.FontSizeM)
+				if s.section == section {
+					title.Bold()
+				}
+				if counts[i] > 0 {
+					ui.Text(c, caption.countLabel).Color(fg).Background(theme.Accent).FontSize(theme.Metrics.FontSizeS).
+						PadX(Space1 / 2).Radius(theme.Metrics.RadiusControl)
+				}
+				if s.section == section {
+					ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(Space1 / 2).Background(theme.Primary)
+				}
+			})
+		}
+	})
+}
+
+func requestDefaultHeaders(req *model.Request) []model.KV {
+	var defaults []model.KV
+	has := func(key string) bool {
+		return slices.ContainsFunc(req.Headers, func(row model.KV) bool {
+			return !row.Disabled && strings.EqualFold(row.Key, key)
+		})
+	}
+	if !has("User-Agent") {
+		defaults = append(defaults, model.KV{Key: "User-Agent", Value: "apix/0.1"})
+	}
+	if req.Method != model.MethodHead && !has("Accept-Encoding") && !has("Range") {
+		defaults = append(defaults, model.KV{Key: "Accept-Encoding", Value: "gzip"})
+	}
+	contentType := ""
+	switch req.Body.Mode {
+	case model.BodyJSON:
+		contentType = "application/json"
+	case model.BodyRaw:
+		contentType = req.Body.ContentType
+		if contentType == "" {
+			contentType = "text/plain"
+		}
+	case model.BodyFormData:
+		contentType = "multipart/form-data"
+	case model.BodyURLEncoded:
+		contentType = "application/x-www-form-urlencoded"
+	case model.BodyBinary:
+		contentType = "application/octet-stream"
+	}
+	if contentType != "" && !has("Content-Type") {
+		defaults = append(defaults, model.KV{Key: "Content-Type", Value: contentType})
+	}
+	return defaults
+}
+
+func (a *App) requestDefaultHeadersButton(c ui.C, state *kvTableState) {
+	label, icon := a.S.Request.ShowDefaultHeaders, icons.Eye
+	if state.defaultOpen {
+		label, icon = a.S.Request.HideDefaultHeaders, icons.EyeOff
+	}
+	if ui.Button(c, label).Icon(icon).IconOnly().Ghost().Size(c.Theme().Metrics.ControlHeight, c.Theme().Metrics.ControlHeight).
+		Tooltip(label).Shrink(0).Clicked() {
+		state.defaultOpen = !state.defaultOpen
+	}
+}
+
+func (a *App) requestPreviewButton(c ui.C, state *requestTabState) {
+	label := a.S.Request.Preview
+	if ui.Button(c, label).Icon(icons.Eye).IconOnly().Ghost().Size(c.Theme().Metrics.ControlHeight, c.Theme().Metrics.ControlHeight).Tooltip(label).Shrink(0).Clicked() {
+		c.After(func() { state.previewOpen = true })
+	}
+}
+
+var requestToggles = []model.Toggle{model.ToggleInherit, model.ToggleOn, model.ToggleOff}
+
+func (a *App) requestToggleLabel(toggle model.Toggle) string {
+	switch toggle {
+	case model.ToggleOn:
+		return a.S.Request.On
+	case model.ToggleOff:
+		return a.S.Request.Off
+	default:
+		return a.S.Request.Inherit
+	}
+}
+
+func (a *App) requestSettingsSection(c ui.C, t *Tab, s *requestTabState) {
+	labels, options := &a.S.Request, &t.Request.Options
+	inherited := (model.RequestOptions{}).Resolve(a.Svc.Settings.Get())
+	placeholder := strconv.Itoa(inherited.TimeoutMs)
+	if inherited.TimeoutMs == model.NoTimeout {
+		placeholder = a.S.Settings.NoTimeout
+	}
+	ui.Column(c).FillWidth().MaxWidth(Space6 * 23).Gap(Space3).PadRight(Space2).Children(func() {
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Text(c, labels.ConnectionGroup).Bold()
+			a.requestNumberField(c.Key("timeout"), t, labels.Timeout, placeholder, &s.timeout, &options.TimeoutMs, 9223372036854, true)
+			ui.Wrap(c, labels.TimeoutHelp).Muted().FillWidth()
+			a.requestSettingToggle(c, t, labels.FollowRedirects, &options.FollowRedirects)
+			s.httpVersion = options.HTTPVersion.Effective()
+			ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Text(c, labels.HTTPVersion).Grow(1)
+				versions := []model.HTTPVersion{model.HTTPVersionAuto, model.HTTPVersion11, model.HTTPVersion2}
+				if ui.Choice(c, &s.httpVersion, versions, func(v model.HTTPVersion) string {
+					switch v {
+					case model.HTTPVersion11:
+						return labels.HTTPVersion11
+					case model.HTTPVersion2:
+						return labels.HTTPVersion2
+					default:
+						return labels.HTTPVersionAuto
+					}
+				}).Label(labels.HTTPVersion).Changed() {
+					options.HTTPVersion, t.Dirty = s.httpVersion, true
+				}
+			})
+			if s.httpVersion == model.HTTPVersion2 {
+				ui.Wrap(c, labels.HTTPVersion2Help).Muted().FillWidth()
+			}
+		})
+		ui.Divider(c)
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Text(c, labels.SecurityGroup).Bold()
+			a.requestSettingToggle(c, t, labels.VerifyTLS, &options.VerifyTLS)
+		})
+		ui.Divider(c)
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Text(c, a.S.Response.Title).Bold()
+			a.requestNumberField(c.Key("response-display"), t, labels.ResponseDisplayKB, strconv.Itoa(responseDisplayKB(inherited.ResponseDisplayKB)), &s.responseDisplay, &options.ResponseDisplayKB, uint64(maxResponseDisplayKB), false)
+			a.requestNumberField(c.Key("response-download"), t, labels.ResponseDownloadMB, responseDownloadPlaceholder(inherited.ResponseDownloadMB), &s.responseDownload, &options.ResponseDownloadMB, maxResponseDownloadMB, true)
+			ui.Wrap(c, labels.ResponseLimitsHelp).Muted().FillWidth()
+		})
+		ui.Divider(c)
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Text(c, labels.CookiesGroup).Bold()
+			a.requestCookieControls(c)
+		})
+		ui.Divider(c)
+		ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Text(c, labels.CaptureGroup).Bold()
+			a.requestSettingToggle(c, t, labels.CaptureNetlog, &options.CaptureNetlog)
+			ui.Wrap(c, labels.CaptureNetlogHelp).Muted().FillWidth()
+			a.requestSettingToggle(c, t, labels.CaptureHistory, &options.CaptureHistory)
+			ui.Wrap(c, labels.CaptureHistoryHelp).Muted().FillWidth()
+		})
+		a.requestProxyControls(c, t)
+	})
+}
+
+const (
+	maxResponseDisplayKB  = int(^uint(0)>>1) / 1024
+	maxResponseDownloadMB = (1<<63 - 1) >> 20
+)
+
+func responseDownloadPlaceholder(limit int) string {
+	if limit == -1 {
+		return "0"
+	}
+	if limit == 0 {
+		limit = requestservice.DefaultMaxBodyBytes >> 20
+	}
+	return strconv.Itoa(limit)
+}
+
+type requestNumberSetting struct {
+	text  string
+	value int
+}
+
+func (a *App) requestNumberField(c ui.C, t *Tab, label, placeholder string, state *requestNumberSetting, value *int, maxValue uint64, zeroUnlimited bool) {
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Grow(1)
+		if next, changed := state.input(c, label, placeholder, *value, maxValue, zeroUnlimited); changed {
+			*value, t.Dirty = next, true
+		}
+	})
+}
+
+func (state *requestNumberSetting) input(c ui.C, label, placeholder string, value int, maxValue uint64, zeroUnlimited bool) (int, bool) {
+	if state.value != value {
+		state.value, state.text = value, ""
+		if value > 0 {
+			state.text = strconv.Itoa(value)
+		} else if value < 0 && zeroUnlimited {
+			state.text = "0"
+		}
+	}
+	if !ui.TextField(c, &state.text, label, placeholder).Width(Space6 * 8).Changed() {
+		return value, false
+	}
+	input := strings.TrimSpace(state.text)
+	if input == "" {
+		return 0, value != 0
+	}
+	next, err := strconv.Atoi(input)
+	if err != nil || next < 0 || uint64(next) > maxValue || next == 0 && !zeroUnlimited {
+		return value, false
+	}
+	if next == 0 {
+		next = -1
+	}
+	return next, value != next
+}
+
+func (a *App) requestSettingToggle(c ui.C, t *Tab, label string, value *model.Toggle) {
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Grow(1)
+		if ui.Choice(c, value, requestToggles, a.requestToggleLabel).Label(label).Changed() {
+			t.Dirty = true
+		}
+	})
+}
+
+// This is declared with the editor, and uses completed sends from the shell.
+// Visiting another request tab still finishes any pending download.
+func (a *App) requestDownloads(c ui.C) {
+	for _, tab := range a.tabs {
+		state := a.request.tabs[tab.ID]
+		if state == nil {
+			continue
+		}
+		if state.downloadJob != nil {
+			if tab.job != state.downloadJob {
+				state.downloadJob = nil
+			} else if !tab.Sending {
+				state.downloadJob = nil
+				if tab.Response != nil && tab.Response.Truncated {
+					a.Toast(a.S.Common.Error, a.S.Request.DownloadTruncated, ui.ToastError)
+				} else if tab.Response != nil && tab.Err == "" {
+					if state.downloadPath != "" {
+						state.writeJob = &requestDownload{path: state.downloadPath, body: tab.Response.Body}
+					} else {
+						opts := requestDownloadSaveOptions(a.S.Response.Download, a.S.Request.DownloadName, a.S.Request.DownloadAllFiles, tab.Response, tab.Request.URL)
+						state.pickJob = &requestDownloadPick{options: opts, body: tab.Response.Body}
+					}
+				}
+			}
+		}
+		if state.pickJob != nil {
+			ui.Effect(c.Part("download-pick"), state.pick, state.pickJob)
+			if path, err, ok := state.pick.Take(); ok {
+				body := state.pickJob.body
+				state.pickJob = nil
+				if errors.Is(err, app.ErrCanceled) {
+					continue
+				}
+				if err != nil {
+					a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+					continue
+				}
+				if path != "" {
+					state.downloadPath = path
+					state.writeJob = &requestDownload{path: path, body: body}
+				}
+			}
+		}
+		if state.writeJob != nil {
+			ui.Effect(c, state.write, state.writeJob)
+			if _, err, ok := state.write.Take(); ok {
+				state.writeJob = nil
+				if err != nil {
+					a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+				}
+			}
+		}
+	}
+}
+
+// requestCURL receives an already resolved copy, leaving the stored request
+// untouched. Arguments use POSIX shell quoting, including embedded apostrophes.
+func requestCURL(req model.Request) string {
+	command, _ := requestCURLChecked(req)
+	return command
+}
+
+func (a *App) copyRequestCURL(t *Tab) {
+	command, err := a.requestCURLFor(t)
+	if err != nil {
+		return
+	}
+	a.ignoreClipboardCurl(command)
+	if err := app.SetClipboardText(command); err != nil {
+		a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+	}
+}
+
+func (a *App) requestCURLFor(t *Tab) (string, error) {
+	req := t.Request.Clone()
+	cfg, _, err := a.effectiveAuth(t)
+	if err != nil {
+		return "", a.authFailure(t, true)
+	}
+	req.Auth = cfg
+	req = vars.Apply(req, a.VarsFor(t))
+	if err := auth.Validate(req.Auth); err != nil {
+		return "", a.authFailure(t, false)
+	}
+	command, err := requestCURLChecked(req)
+	if err != nil {
+		t.Err = a.S.Request.CURLFailed
+		a.Toast(a.S.Common.Error, t.Err, ui.ToastError)
+		return "", errors.New(t.Err)
+	}
+	return command, nil
+}
+
+func requestCURLChecked(req model.Request) (string, error) {
+	base, rawQuery, fragment := requestURLParts(req.URL)
+	u := url.URL{RawQuery: rawQuery, ForceQuery: strings.Contains(strings.TrimSuffix(req.URL, fragment), "?")}
+	if err := requestservice.MergeQuery(&u, req.Params, req.Auth); err != nil {
+		return "", err
+	}
+	req.URL = base
+	if u.RawQuery != "" || u.ForceQuery {
+		req.URL += "?" + u.RawQuery
+	}
+	req.URL += fragment
+	headers := make(http.Header)
+	for _, row := range req.Headers {
+		if !row.Disabled && row.Key != "" {
+			headers.Add(row.Key, row.Value)
+		}
+	}
+	if err := auth.ApplyHeaders(headers, req.Auth); err != nil {
+		return "", err
+	}
+	// Digest credentials travel as curl's -u plus --digest; a static
+	// Authorization header would be wrong because the exchange is challenge-based.
+	digestCredentials := ""
+	if req.Auth.Type == model.AuthDigest && headers.Get("Authorization") == "" {
+		digestCredentials = req.Auth.Username + ":" + req.Auth.Password
+	}
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+	var out strings.Builder
+	out.WriteString("curl -X ")
+	out.WriteString(quote(string(req.Method)))
+	if digestCredentials != "" {
+		out.WriteString(" --digest -u ")
+		out.WriteString(quote(digestCredentials))
+	}
+	header := func(key, value string) { out.WriteString(" -H "); out.WriteString(quote(key + ": " + value)) }
+	hasContentType := false
+	keys := make([]string, 0, len(headers))
+	for key := range headers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		for _, value := range headers[key] {
+			if value == "" {
+				// curl's semicolon form sends an explicitly empty header.
+				out.WriteString(" -H ")
+				out.WriteString(quote(key + ";"))
+			} else {
+				header(key, value)
+			}
+		}
+		hasContentType = hasContentType || strings.EqualFold(key, "Content-Type")
+	}
+	out.WriteByte(' ')
+	out.WriteString(quote(req.URL))
+	body := req.Body
+	data := func(flag, value string) {
+		out.WriteByte(' ')
+		out.WriteString(flag)
+		out.WriteByte(' ')
+		out.WriteString(quote(value))
+	}
+	switch body.Mode {
+	case model.BodyJSON, model.BodyRaw:
+		if !hasContentType {
+			contentType := body.ContentType
+			if body.Mode == model.BodyJSON {
+				contentType = "application/json"
+			} else if contentType == "" {
+				contentType = "text/plain"
+			}
+			header("Content-Type", contentType)
+		}
+		data("--data-raw", body.Text)
+	case model.BodyBinary:
+		if !hasContentType {
+			header("Content-Type", "application/octet-stream")
+		}
+		data("--data-binary", "@"+body.FilePath)
+	case model.BodyURLEncoded:
+		if !hasContentType {
+			header("Content-Type", "application/x-www-form-urlencoded")
+		}
+		data("--data-raw", requestservice.EncodeForm(body.URLEncoded))
+	case model.BodyFormData:
+		for _, row := range body.Form {
+			if row.Disabled || strings.TrimSpace(row.Key) == "" {
+				continue
+			}
+			if row.File {
+				data("--form", row.Key+"=@"+row.Value)
+			} else {
+				data("--form-string", row.Key+"="+row.Value)
+			}
+		}
+	}
+	return out.String(), nil
+}

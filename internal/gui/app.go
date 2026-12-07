@@ -1,0 +1,648 @@
+// Package gui is apix's user interface, written with Viva.
+//
+// The App owns the window layout and the send pipeline. Every feature lives
+// in its own file and owns its own state struct and draw functions:
+//
+//	request.go      request editor (method, URL, params, headers, body, auth)
+//	response.go     response viewer (status, time, size, headers, body)
+//	history.go      history sidebar pane
+//	collections.go  collections sidebar pane and "save request" dialog
+//	env.go          environment selector, editor and Vars()
+//	importer.go     import (Postman / curl) button and dialog
+//	settings.go     settings button and dialog (theme, language, history limit)
+//	tabs.go         request tab bar and OpenRequest
+//	scripts.go      pre-request / test script hooks
+//
+// A feature PR edits its own file(s) and does not change app.go; if it needs
+// a new hook from the shell, it says so in its PR description.
+package gui
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"runtime"
+	"time"
+
+	"github.com/apix/apix/internal/execution"
+	"github.com/apix/apix/internal/gui/themes"
+	"github.com/apix/apix/internal/i18n"
+	"github.com/apix/apix/internal/model"
+	"github.com/apix/apix/internal/mtls"
+	"github.com/apix/apix/internal/service"
+	"github.com/apix/apix/internal/service/request"
+	"github.com/apix/apix/internal/storage"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
+)
+
+type tabKind uint8
+
+const (
+	requestTabKind tabKind = iota
+	collectionSettingsTabKind
+)
+
+// Tab is a request with its latest result, or a collection/folder configuration.
+type Tab struct {
+	ID       int
+	Kind     tabKind
+	TargetID string // folder ID for configuration; empty means collection root
+	Request  model.Request
+	Response *model.Response
+	// Err is the transport error of the last send, if any.
+	Err     string
+	Sending bool
+	// CollectionID is the collection the request was opened from or saved
+	// to; empty for an unsaved request.
+	CollectionID string
+	// Dirty is set by editors when the request changes after load/save.
+	Dirty bool
+	// Tests are the results of the last test script run (scripts.go).
+	Tests []TestResult
+
+	job             *sendJob
+	send            *ui.EffectState[sendResult, sendKey]
+	sse             *sseState
+	failedRedirects *model.Response
+	netlogID        string
+}
+
+// TestResult is one assertion reported by a test script.
+type TestResult struct {
+	Name   string
+	Passed bool
+	Error  string
+}
+
+type sendJob struct {
+	req           model.Request
+	vars          []model.KV
+	plan          *execution.Plan
+	cookieSession *request.CookieSession
+	persistentJar http.CookieJar
+	certs         []mtls.CertEntry
+	writeBack     bool
+	environmentID string
+	localEnvOwner string
+}
+
+type sendKey struct {
+	job    *sendJob
+	stream *sseMailbox
+}
+
+type sendResult struct {
+	job    *sendJob
+	result execution.Result
+}
+
+// Section is what the left rail selects: the list shown in the sidebar.
+type Section int
+
+const (
+	SectionAPIs         Section = iota // collections tree, the default
+	SectionEnvironments                // environment list and editor
+	SectionSettings                    // settings page
+)
+
+// Sections lists the rail items in display order.
+var Sections = []Section{SectionAPIs, SectionEnvironments, SectionSettings}
+
+// MainPage is what the titlebar navigation selects: the main area's content.
+type MainPage int
+
+const (
+	PageWorkbench  MainPage = iota // sidebar + request tabs + editor + response
+	PageHistory                    // full-width history
+	PageSettings                   // full-width settings
+	PageMockServer                 // built-in self-hosted mock server
+	PageFunctional                 // cross-collection functional tests
+	PageLoadTest                   // JMeter-style load test workbench
+)
+
+// Pages lists the titlebar navigation items in display order.
+var Pages = []MainPage{PageWorkbench, PageHistory, PageSettings, PageMockServer, PageFunctional, PageLoadTest}
+
+// App is the whole application's UI state.
+type App struct {
+	Svc service.Services
+	// S is the active string table; replace it to switch language.
+	S                    *i18n.Strings
+	theme                ui.Theme
+	palette              Palette
+	themeMode            string
+	fontSize             string
+	showRequestInspector bool
+	inspectorOverlay     bool
+	snippetsOpen         bool
+	snippetLang          string
+	varPanelOpen         bool
+	varPanel             varPanelState
+	hiddenRail           model.RailHidden
+	themeSynced          bool
+	syncedDark           bool
+	// Platform is the OS the window runs on ("darwin", "windows", "linux");
+	// tests set it to check each platform's titlebar.
+	Platform string
+
+	tabs   []*Tab
+	active int
+	nextID int
+
+	// Section is the rail selection, Main the titlebar selection. Feature
+	// code may set them (e.g. a settings shortcut sets Main = PageSettings).
+	Section Section
+	Main    MainPage
+
+	sideSplit ui.SplitterState
+	mainSplit ui.SplitterState
+	toaster   ui.Toaster
+
+	// Feature state, one struct per feature file.
+	request     requestState
+	response    responseState
+	history     historyState
+	collections collectionsState
+	env         envState
+	importer    importerState
+	settings    settingsState
+	tabBarState tabsState
+	session     sessionState
+	scripts     scriptsState
+	search      searchState
+	websocket   websocketState
+	grpc        grpcState
+	p1          p1State
+	mockserver  mockserverState
+	functional  functionalState
+	loadtest    loadtestState
+}
+
+// New builds the App around svc, applying the stored settings.
+func New(svc service.Services) *App {
+	a := &App{Svc: svc, Platform: runtime.GOOS}
+	a.sideSplit = ui.SplitterState{Pos: SidebarWidth}
+	a.mainSplit = ui.SplitterState{Ratio: 0.5}
+	a.ApplySettings(svc.Settings.Get())
+	a.NewTab()
+	return a
+}
+
+// ApplySettings switches language, theme, and font size to those in s.
+// Theme "system" follows the OS appearance (re-read every paint by syncTheme).
+func (a *App) ApplySettings(s model.Settings) {
+	a.S = i18n.For(i18n.Lang(s.Language))
+	a.themeMode = themes.Mode(s.Theme)
+	a.fontSize = themes.FontSize(s.FontSize)
+	a.showRequestInspector = s.ShowRequestInspector
+	a.hiddenRail = s.HiddenRail
+	a.ensureVisibleMain()
+	a.syncTheme()
+}
+
+// Dark reports whether the App currently paints with the dark theme.
+func (a *App) Dark() bool {
+	switch a.themeMode {
+	case "dark":
+		return true
+	case "system":
+		return app.SystemAppearance() == app.AppearanceDark
+	}
+	return false
+}
+
+func (a *App) syncTheme() {
+	dark := a.Dark()
+	a.syncedDark = dark
+	a.themeSynced = true
+	theme, palette := themes.Resolve(dark)
+	a.theme = themes.ApplyFontSize(theme, a.fontSize)
+	a.palette = palette
+	if dark {
+		app.SetNativeAppearance(app.AppearanceDark)
+	} else {
+		app.SetNativeAppearance(app.AppearanceLight)
+	}
+}
+
+// Config returns the window configuration for the App's page: a custom
+// titlebar the app paints itself (titlebar.go), on every platform.
+func (a *App) Config() app.Config {
+	page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme})
+	return ui.Configure(page, a.windowConfig(app.Config{
+		OnFileDrop: a.handleImportFileDrop,
+		Title:      a.S.Common.AppName, Width: 1440, Height: 900, MinWidth: 960, MinHeight: 600,
+	}))
+}
+
+// Active returns the tab being edited.
+func (a *App) Active() *Tab { return a.tabs[a.active] }
+
+// Tabs returns the open tabs.
+func (a *App) Tabs() []*Tab { return a.tabs }
+
+// NewTab opens an empty request in a new tab and makes it active.
+func (a *App) NewTab() *Tab {
+	a.nextID++
+	t := &Tab{ID: a.nextID, Request: model.NewRequest(storage.NewID())}
+	t.send = ui.NewEffectKeyed(a.run)
+	a.tabs = append(a.tabs, t)
+	a.active = len(a.tabs) - 1
+	return t
+}
+
+// CloseTab closes tab i, keeping at least one tab open.
+func (a *App) CloseTab(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	delete(a.collections.settings, a.tabs[i].ID)
+	a.tabs = append(a.tabs[:i:i], a.tabs[i+1:]...)
+	if len(a.tabs) == 0 {
+		a.NewTab()
+	}
+	if a.active >= len(a.tabs) || a.active > i {
+		a.active = max(0, a.active-1)
+	}
+}
+
+// Send starts sending t's request with the current variables. The result
+// arrives on a later paint; Cancel stops it.
+func (a *App) Send(t *Tab) {
+	if t == nil || t.Kind != requestTabKind {
+		return
+	}
+	if t.Request.Method == model.MethodGRPC {
+		a.invokeGRPC(t, a.grpcTab(t))
+		return
+	}
+	if isWebSocket(t.Request) {
+		s := a.websocketTab(t)
+		if s.conn == nil {
+			a.websocketConnect(t, s)
+		} else {
+			a.websocketSend(s)
+		}
+		return
+	}
+	col, _ := a.Svc.Collections.Get(t.CollectionID)
+	settings := a.Svc.Settings.Get()
+	p1 := a.ensureP1()
+	plan, err := execution.New(execution.Input{
+		Request:    t.Request,
+		Collection: col,
+		Variables:  a.VarsFor(t),
+		Globals:    p1.globals.Enabled(),
+		CookieJar:  p1.cookies,
+		ModuleDir:  a.p1ModuleDir(),
+		Settings:   settings,
+	})
+	if err != nil {
+		a.authFailure(t, true)
+		return
+	}
+	// Preserve immediate feedback and the previous response for script-free
+	// invalid auth. Scripts can change auth variables, so those validate in Run.
+	if !plan.HasPreScript() && plan.ValidateAuth() != nil {
+		a.authFailure(t, false)
+		return
+	}
+	if t.sse != nil {
+		t.sse.release()
+		if t.sse.status != 0 {
+			delete(a.response.views, t.ID)
+		}
+		t.sse = nil
+	}
+	jobReq := plan.Request()
+	var persistentJar http.CookieJar
+	if jobReq.Options.CookieJar == model.ToggleOn {
+		persistentJar = p1.cookies
+	}
+	env, _ := a.activeEnvironment(col)
+	var localOwner string
+	if _, local := col.EnvironmentScope.FindLocal(env.ID); local {
+		localOwner = col.ID
+	}
+	t.job = &sendJob{
+		writeBack:     settings.PersistScriptVars,
+		environmentID: env.ID,
+		localEnvOwner: localOwner,
+		req:           jobReq,
+		vars:          plan.Variables(),
+		plan:          plan,
+		cookieSession: a.manualCookieSessionFor(t),
+		persistentJar: persistentJar,
+		certs:         p1.certs.List(),
+	}
+	t.Sending, t.Err, t.Response, t.Tests = true, "", nil, nil
+	t.failedRedirects = nil
+	a.resetScripts(t)
+}
+
+// Cancel stops t's request in flight.
+func (a *App) Cancel(t *Tab) {
+	if t.Request.Method == model.MethodGRPC {
+		if state := a.grpc.tabs[t.ID]; state != nil && state.job != nil {
+			state.job = nil
+			state.err = context.Canceled
+		}
+		return
+	}
+	if t.Sending {
+		if t.sse != nil {
+			t.sse.release()
+			t.sse.disconnected = true
+		}
+		t.Sending = false
+		t.Err = context.Canceled.Error()
+	}
+}
+
+// Toast shows a short message.
+func (a *App) Toast(title, description string, kind ui.ToastKind) {
+	a.toaster.Show(title, description, kind)
+}
+
+func (a *App) run(ctx context.Context, key sendKey) (sendResult, error) {
+	ctx = request.WithCookieSession(ctx, key.job.cookieSession)
+	ctx = request.WithPersistentCookieJar(ctx, key.job.persistentJar)
+	ctx = request.WithClientCerts(ctx, key.job.certs)
+	if key.stream != nil {
+		if sender, ok := a.Svc.Requests.(sseSender); ok {
+			adapter := &ssePlanSender{sender: sender, stream: key.stream}
+			result := key.job.plan.Run(ctx, adapter)
+			if result.Response == nil {
+				result.Response = adapter.partial
+			}
+			return sendResult{job: key.job, result: result}, nil
+		}
+	}
+	return sendResult{job: key.job, result: key.job.plan.Run(ctx, a.Svc.Requests)}, nil
+}
+
+// declareSends declares each sending tab's effect and applies results.
+func (a *App) declareSends(c ui.C) {
+	a.pruneResponseViews()
+	for _, t := range a.tabs {
+		if !t.Sending {
+			continue
+		}
+		tabContext := c.KeyInt(t.ID)
+		key := sendKey{job: t.job, stream: a.declareSSE(tabContext, t)}
+		ui.Effect(tabContext, t.send, key)
+		res, _, ok := t.send.Take()
+		if !ok || res.job != t.job {
+			continue
+		}
+		t.Sending = false
+		r := res.result
+		if t.sse != nil {
+			t.sse.finish(r.Err)
+			if t.sse.status == 0 {
+				t.sse = nil
+			}
+		}
+		a.applyScripts(t, r)
+		a.applyScriptVarWriteBack(res.job, r)
+		entry := model.HistoryEntry{At: time.Now(), Request: r.HistoryRequest, Duration: r.FailedDuration}
+		if r.SentRequest != nil {
+			sent := r.SentRequest.Clone()
+			entry.SentRequest = &sent
+		}
+		entry.OmitCredentials()
+		// Identical snapshots add nothing; keep only meaningful differences.
+		if entry.SentRequest != nil && bytes.Equal(requestContentJSON(entry.Request), requestContentJSON(*entry.SentRequest)) {
+			entry.SentRequest = nil
+		}
+		if r.Response == nil && (len(r.FailedTimeline) > 0 || r.FailedDuration > 0) {
+			entry.Response = &model.HistoryResponse{Timeline: r.FailedTimeline}
+		}
+		if r.Err != nil {
+			t.Err = r.Err.Error()
+			if len(r.FailedRedirects) != 0 {
+				t.failedRedirects = &model.Response{Redirects: r.FailedRedirects}
+				t.Err = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
+			}
+			if r.Stage == execution.StageValidation {
+				a.authFailure(t, false)
+			}
+			entry.Error = t.Err
+			if res.job.cookieSession != nil && r.TransportStarted {
+				entry.Error = a.S.Request.CookieSessionHistoryError
+			}
+		} else if r.Pre.Err != nil {
+			t.Err = a.S.Scripts.PreScriptError
+		}
+		if r.Response != nil && (r.Err == nil || t.sse != nil) {
+			t.Response = r.Response
+			entry.StatusCode, entry.Duration = r.Response.StatusCode, r.Response.Duration
+			entry.Response = r.Response.HistorySnapshot()
+		}
+		if !r.TransportStarted {
+			continue
+		}
+		t.netlogID = ""
+		if res.job.req.Options.CaptureNetlog != model.ToggleOff {
+			t.netlogID = a.recordNetworkEvent(res.job, r)
+		}
+		if res.job.req.Options.CaptureHistory == model.ToggleOff {
+			continue
+		}
+		if err := a.Svc.History.Add(entry); err != nil {
+			a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+		}
+	}
+}
+
+// requestContentJSON compares what the request sends, ignoring identity and
+// per-send resolved options so an unchanged request is stored only once.
+func requestContentJSON(req model.Request) []byte {
+	req.ID = ""
+	req.Options = model.RequestOptions{}
+	if len(req.Params) == 0 {
+		req.Params = nil
+	}
+	if len(req.Headers) == 0 {
+		req.Headers = nil
+	}
+	if len(req.Body.Form) == 0 {
+		req.Body.Form = nil
+	}
+	if len(req.Body.URLEncoded) == 0 {
+		req.Body.URLEncoded = nil
+	}
+	return mustJSON(req)
+}
+
+// Page declares the whole window:
+//
+//	+----------------------------------------------------------------+
+//	| titlebar: window controls, logo, page nav, search, env, user   |  titlebar.go
+//	+------+-----------------+---------------------------------------+
+//	| rail | sidebar (list)  | main: tabs / request / response       |
+//	|      |                 |   or the History / Settings page      |
+//	+------+-----------------+---------------------------------------+
+func (a *App) Page(c ui.C) {
+	if a.themeMode == "system" && (!a.themeSynced || a.Dark() != a.syncedDark) {
+		a.syncTheme()
+	}
+	a.declareSends(c)
+	a.persistSession()
+	a.declareWebSockets(c)
+	a.declareGRPC(c.Key("grpc"))
+	a.declareCollectionRunner(c)
+	a.declareMockServer(c)
+	a.declareFunctional(c)
+	a.declareLoadTest(c)
+	if a.collections.runner.open {
+		a.collectionRunnerPage(c)
+		return
+	}
+	// Preview hides raw background data without moving asynchronous work
+	// into a different declaration scope or changing independent UI state.
+	previewing := a.requestPreviewOpen()
+	height := c.Bounds().Height - TitlebarHeight
+	ui.Column(c).Fill().Background(a.palette.Surface).Children(func() {
+		a.titlebarStrip(c)
+		ui.Row(c).FillWidth().Height(max(0, height)).Shrink(0).Children(func() {
+			a.studioRail(c)
+			switch a.Main {
+			case PageHistory:
+				ui.Column(c).Grow(1).FillHeight().Children(func() { a.historyPage(c) })
+			case PageSettings:
+				ui.Column(c).Grow(1).FillHeight().Children(func() { a.settingsPage(c) })
+			case PageMockServer:
+				a.mockServerPage(c)
+			case PageFunctional:
+				a.functionalPage(c)
+			case PageLoadTest:
+				a.loadtestPage(c)
+			default:
+				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
+					if !previewing {
+						a.sidebar(c)
+					}
+				})
+				ui.Splitter(c, &a.sideSplit).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
+				a.workbench(c)
+			}
+		})
+	})
+	if !previewing {
+		a.dialogs(c)
+		a.searchPalette(c)
+		ui.Toasts(c, &a.toaster)
+	}
+}
+
+// SelectSection shows section s: the Settings item opens the Settings page,
+// the others the workbench with that section's list in the sidebar.
+func (a *App) SelectSection(s Section) {
+	if s == SectionSettings {
+		a.Main = PageSettings
+		return
+	}
+	a.Section, a.Main = s, PageWorkbench
+}
+
+func (a *App) sectionLabel(s Section) string {
+	switch s {
+	case SectionEnvironments:
+		return a.S.Shell.Environments
+	case SectionSettings:
+		return a.S.Shell.Settings
+	}
+	return a.S.Shell.APIs
+}
+
+// sidebar shows the selected section's list.
+func (a *App) sidebar(c ui.C) {
+	ui.Column(c).Fill().Children(func() {
+		switch a.Section {
+		case SectionEnvironments:
+			a.envSidebar(c)
+		default:
+			a.collectionsPane(c)
+		}
+	})
+}
+
+// workbench is the tab bar over the request editor and the response. While
+// the Environments section is selected, the env PR's editor may take the
+// whole area instead.
+func (a *App) workbench(c ui.C) {
+	previewing := a.requestPreviewOpen()
+	if a.Section == SectionEnvironments && a.envReady() {
+		ui.Column(c).Grow(1).FillHeight().Background(a.palette.Surface).Children(func() { a.envMain(c) })
+		return
+	}
+	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(a.palette.Surface).Children(func() {
+			a.tabBar(c)
+			t := a.Active()
+			if t.Kind == collectionSettingsTabKind {
+				// Continue already authorized request downloads while editing settings.
+				a.requestDownloads(c.KeyInt(t.ID))
+				a.collectionSettingsPane(c.KeyInt(t.ID), t)
+				return
+			}
+			if isWebSocket(t.Request) {
+				a.websocketPane(c.KeyInt(t.ID), t)
+				return
+			}
+			if t.Request.Method == model.MethodGRPC {
+				a.grpcPane(c.KeyInt(t.ID), t)
+				return
+			}
+			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+				workbench := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
+				if !previewing {
+					workbench.Background(c.Theme().Card)
+				}
+				workbench.Children(func() { a.httpWorkbench(c, t, previewing) })
+				if previewing {
+					return
+				}
+				if !a.snippetsOpen && !a.varPanelOpen && (a.showRequestInspector || a.inspectorOverlay) && a.workbenchPanelsFit(c) {
+					a.studioRequestInspector(c, t)
+				}
+				if a.workbenchPanelsFit(c) {
+					if a.snippetsOpen {
+						a.snippetsPanel(c, t)
+					}
+					if a.varPanelOpen {
+						a.varPanelView(c, t)
+					}
+				} else {
+					a.workbenchPanelDrawers(c, t)
+				}
+			})
+		})
+		a.studioRightRail(c)
+	})
+}
+
+func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
+	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos)
+	if !previewing {
+		request.Clip()
+	}
+	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
+	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel)
+	response := ui.Column(c).FillWidth().MinWidth(0).Grow(1)
+	if previewing {
+		return
+	}
+	response.Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
+}
+
+// dialogs declares every feature's modal dialogs; each returns at once when closed.
+func (a *App) dialogs(c ui.C) {
+	a.collectionsDialogs(c)
+	a.envDialog(c)
+	a.importDialog(c)
+	a.settingsDialog(c)
+	a.p1Dialogs(c)
+}

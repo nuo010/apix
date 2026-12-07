@@ -1,0 +1,1160 @@
+package gui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/apix/apix/internal/format"
+	"github.com/apix/apix/internal/i18n"
+	"github.com/apix/apix/internal/model"
+	"github.com/apix/apix/internal/service/fake"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+// A Pump applies only pending effect wakes. Resize explicitly repaints fixture
+// changes made by a test, without requiring any change to the shared harness.
+func responsePaint(h *harness) {
+	h.t.Helper()
+	if err := h.D.Resize(1280, 800); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// Request and response sections can share a translated label. The response
+// pane is declared after the request editor, so its exact match is the last hit.
+func responseClickTab(h *harness, label string) ui.Rect {
+	h.t.Helper()
+	hits := h.D.Snapshot().Hits
+	for i := len(hits) - 1; i >= 0; i-- {
+		if hits[i].Label == label {
+			bounds := hits[i].Bounds
+			if err := h.D.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
+				h.t.Fatal(err)
+			}
+			return bounds
+		}
+	}
+	h.t.Fatalf("no response tab named %q on screen; have %q", label, h.hitLabels())
+	return ui.Rect{}
+}
+
+func responseHarness(t *testing.T, response model.Response, sendErr error) *harness {
+	t.Helper()
+	svc := fake.New()
+	svc.Requests.(*fake.Requests).Fn = func(context.Context, model.Request) (model.Response, error) {
+		return response, sendErr
+	}
+	h := newHarness(t, svc)
+	h.App.S = i18n.For(i18n.En)
+	h.App.Active().Request.URL = "https://example.test/response"
+	responsePaint(h)
+	h.click(h.App.S.Request.Send)
+	h.waitFor("send completion", func() bool { return !h.App.Active().Sending })
+	h.pump()
+	return h
+}
+
+func TestResponseShortcutHintMatchesPlatform(t *testing.T) {
+	for _, language := range []i18n.Lang{i18n.Zh, i18n.En} {
+		for platform, shortcut := range map[string]string{"darwin": "⌘+Enter", "windows": "Ctrl+Enter", "linux": "Ctrl+Enter"} {
+			h := newHarness(t)
+			h.App.Platform = platform
+			h.App.S = i18n.For(language)
+			responsePaint(h)
+			if !h.shows(fmt.Sprintf(h.App.S.Response.EmptyHint, shortcut)) {
+				t.Fatalf("%s/%s: incorrect shortcut hint", language, platform)
+			}
+		}
+	}
+}
+
+func TestResponseTabsStayVisibleThroughSendStates(t *testing.T) {
+	h := newHarness(t)
+	tab := h.App.Active()
+	labels := h.App.S.Response
+	responsePaint(h)
+	initial := responseClickTab(h, labels.Headers)
+	tabLabels := []string{labels.Body, labels.Headers, labels.Tests, labels.Netlog.Title, labels.Timeline, labels.Cookies, labels.Events}
+	initialBounds := make(map[string]gfx.Rect)
+	for _, hit := range h.D.Snapshot().Hits {
+		if slices.Contains(tabLabels, hit.Label) && hit.Bounds.Y == initial.Y {
+			initialBounds[hit.Label] = hit.Bounds
+		}
+	}
+	finish := make(chan struct{})
+	h.Svc.Requests.(*fake.Requests).Fn = func(ctx context.Context, _ model.Request) (model.Response, error) {
+		select {
+		case <-finish:
+			return model.Response{}, fmt.Errorf("connection refused")
+		case <-ctx.Done():
+			return model.Response{}, ctx.Err()
+		}
+	}
+	for _, state := range []struct {
+		name    string
+		sending bool
+		err     string
+		result  *model.Response
+	}{
+		{name: "idle"},
+		{name: "sending", sending: true},
+		{name: "failed", err: "connection refused"},
+		{name: "canceled", err: context.Canceled.Error()},
+		{name: "complete", result: &model.Response{StatusCode: 200, Status: "200 OK", Headers: []model.KV{{Key: "X-Test", Value: "ready"}}}},
+	} {
+		if state.sending {
+			tab.Request.URL = "https://example.test/response"
+			h.App.Send(tab)
+		} else {
+			if tab.Sending {
+				close(finish)
+				h.waitFor("send to fail", func() bool { return !tab.Sending })
+			}
+			tab.Err, tab.Response = state.err, state.result
+		}
+		responsePaint(h)
+		for _, label := range tabLabels {
+			found := false
+			for _, hit := range h.D.Snapshot().Hits {
+				if hit.Label == label && hit.Bounds == initialBounds[label] {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("%s: tab %q missing from the response bar", state.name, label)
+			}
+		}
+		if h.App.response.views[tab.ID].section != responseHeaders {
+			t.Fatalf("%s: selected response tab changed", state.name)
+		}
+	}
+	if !h.shows("X-Test") || !h.shows("200 OK") {
+		t.Fatal("completed response did not populate the selected tab")
+	}
+}
+
+func TestResponseStatusDurationAndSizeAfterSend(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Duration: 12 * time.Millisecond, Size: 1536}, nil)
+	for _, label := range []string{"200 OK", "12 ms", "1.50 KB"} {
+		if !h.shows(label) {
+			t.Errorf("response does not show %q", label)
+		}
+	}
+}
+
+func TestResponseToolbarKeepsStatusAndActionsOnSeparateRows(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: []byte(`{"result":true}`)}, nil)
+	for _, width := range []int{1280, 960} {
+		if err := h.D.Resize(width, 600); err != nil {
+			t.Fatal(err)
+		}
+		snapshot := h.D.Snapshot()
+		hit := func(label string) ui.Rect {
+			for _, hit := range snapshot.Hits {
+				if hit.Label == label {
+					return hit.Bounds
+				}
+			}
+			t.Fatalf("width %d: missing control %q; hits: %v", width, label, snapshot.Hits)
+			return ui.Rect{}
+		}
+		labels := h.App.S.Response
+		mode, search, download := hit(labels.ViewMode), hit(labels.Search), hit(labels.Download)
+		if hit(labels.Body).Y >= mode.Y || mode.X+mode.Width > search.X || search.X >= download.X || download.X+download.Width > float32(width) {
+			t.Fatalf("width %d: response toolbar is clipped or out of order", width)
+		}
+		statusFound := false
+		for _, label := range snapshot.Labels {
+			statusFound = statusFound || label.Value == "200 OK" && label.Bounds.Y < mode.Y && label.Bounds.X > mode.X
+		}
+		if !statusFound {
+			t.Fatalf("width %d: status is not on the upper row", width)
+		}
+		h.click(labels.Wrap)
+		if v := h.App.response.views[h.App.Active().ID]; v.wrap != (width == 1280) {
+			t.Fatal("wrap button did not toggle word wrapping")
+		}
+	}
+}
+
+func TestResponseInspectorKeepsNarrowAndErrorBodiesVisible(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: []byte(`{"result":true}`)}, nil)
+	studioResize(t, h, 1586, 992)
+	h.click(h.App.S.Snippets.InfoPanel)
+	details := h.App.S.Request.Details
+	if !h.shows(details) || !h.shows("200 OK") || !h.shows("JSON") {
+		t.Fatal("wide successful JSON response is missing its status or format")
+	}
+	if err := h.D.Resize(960, 600); err != nil {
+		t.Fatal(err)
+	}
+	if h.shows(details) || !h.shows("result") || !h.shows("200 OK") {
+		t.Fatal("narrow response did not keep its body and status without the side panel")
+	}
+	h.App.Active().Response = &model.Response{StatusCode: 404, Status: "404 Not Found", Body: []byte("missing resource")}
+	responsePaint(h)
+	if !h.shows("missing resource") || !h.shows("404 Not Found") {
+		t.Fatal("error response should show its own status and body, not the success panel")
+	}
+}
+
+func TestResponseStatusColorsInBothThemes(t *testing.T) {
+	h := newHarness(t)
+	for _, theme := range []string{"light", "dark"} {
+		h.App.ApplySettings(model.Settings{Language: "en", Theme: theme})
+		for _, tt := range []struct {
+			code   int
+			status string
+			color  ui.Color
+		}{
+			{200, "200 OK", h.App.theme.Success},
+			{302, "302 Found", h.App.palette.Options},
+			{404, "404 Not Found", h.App.palette.Warning},
+			{500, "500 Internal Server Error", h.App.theme.Danger},
+		} {
+			h.App.Active().Response = &model.Response{StatusCode: tt.code, Status: tt.status, Duration: 1234 * time.Millisecond}
+			responsePaint(h)
+			found := false
+			for _, label := range h.D.Snapshot().Labels {
+				if label.Value == tt.status {
+					found = true
+					if label.Color != tt.color {
+						t.Errorf("%s: %s color = %v, want %v", theme, tt.status, label.Color, tt.color)
+					}
+				}
+			}
+			if !found || !h.shows("1.23 s") {
+				t.Errorf("%s: missing status %q or duration", theme, tt.status)
+			}
+		}
+	}
+}
+
+func TestResponseHeaderTableScrollsInsideFixedViewport(t *testing.T) {
+	headers := make([]model.KV, 30)
+	for i := range headers {
+		headers[i] = model.KV{Key: fmt.Sprintf("X-Header-%02d", i), Value: fmt.Sprintf("value-%02d", i)}
+	}
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Headers: headers}, nil)
+	labels := h.App.S.Response
+	tabBounds := responseClickTab(h, labels.Headers)
+	x, y := tabBounds.X+Space6, tabBounds.Y+tabBounds.Height+3*Space6
+	authMust(t, h.D.Move(x, y))
+	var scrollbar gfx.Rect
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == labels.Headers && hit.Bounds.X > tabBounds.X+tabBounds.Width {
+			scrollbar = hit.Bounds
+		}
+	}
+	if scrollbar.Height == 0 {
+		t.Fatalf("overflowing header table has no scrollbar: tab=%+v, viewport=%v, hits=%v", tabBounds, h.App.response.views[h.App.Active().ID].headerTable.Scroll.Viewport, h.hitLabels())
+	}
+	if !h.shows("X-Header-00") || h.shows("X-Header-29") {
+		t.Fatal("header table did not constrain its visible rows")
+	}
+	authMust(t, h.D.Scroll(gfx.ScrollEvent{X: tabBounds.X + Space6, Y: scrollbar.Y + scrollbar.Height/2, DeltaY: 1200, Precise: true}))
+	if !h.shows("X-Header-29") {
+		t.Fatal("header table did not scroll to the last row")
+	}
+	bodyBounds := responseClickTab(h, labels.Body)
+	if bodyBounds.Y != tabBounds.Y {
+		t.Fatalf("response tabs moved from y=%v to y=%v", tabBounds.Y, bodyBounds.Y)
+	}
+}
+
+func TestResponsePrettyRawAndHeaders(t *testing.T) {
+	body := `{"z":1,"a":2}`
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK", Body: []byte(body),
+		Headers: []model.KV{{Key: "Content-Type", Value: "application/json"}, {Key: "X-Trace", Value: "trace-123"}},
+	}, nil)
+	if !h.shows(`  "z": 1,`) || !h.shows(`  "a": 2`) {
+		t.Fatal("Pretty did not show indented JSON")
+	}
+	if !h.shows("1") || !h.shows("4") {
+		t.Fatal("Pretty is missing line numbers")
+	}
+	h.click("Copy body")
+	if got := h.D.Clipboard(); got != body {
+		t.Fatalf("Copy body = %q, want full original body %q", got, body)
+	}
+	h.click(h.App.S.Response.ViewMode)
+	h.click("Raw")
+	if !h.shows(body) {
+		t.Fatal("Raw did not show compact response")
+	}
+	headersTab := responseClickTab(h, h.App.S.Response.Headers)
+	var foundName, foundValue bool
+	for _, label := range h.D.Snapshot().Labels {
+		if label.Bounds.Y >= headersTab.Y+headersTab.Height {
+			foundName = foundName || label.Value == "X-Trace"
+			foundValue = foundValue || label.Value == "trace-123"
+		}
+	}
+	if !foundName || !foundValue {
+		t.Fatal("Headers did not show name and value")
+	}
+	responseClickTab(h, h.App.S.Response.Body)
+	if !h.shows(body) {
+		t.Fatal("switching sections lost Raw selection")
+	}
+	h.click(h.App.S.Response.ViewMode)
+	h.click("JSON")
+	if !h.shows(`  "z": 1,`) {
+		t.Fatal("switching back to Pretty did not show indentation")
+	}
+}
+
+func TestResponseJSONToolsAndCopyFeedback(t *testing.T) {
+	const original = `{ "n": 9007199254740993, "text": "a  b" }`
+	h := responseHarness(t, model.Response{Body: []byte(original)}, nil)
+	labels := h.App.S.Response
+	h.click(labels.CompactJSON)
+	if !h.shows(`{"n":9007199254740993,"text":"a  b"}`) {
+		t.Fatal("compact view changed JSON tokens or left whitespace between them")
+	}
+	h.click(labels.FormatJSON)
+	if !h.shows(`  "n": 9007199254740993,`) {
+		t.Fatal("format action did not restore indentation")
+	}
+	h.click(labels.Copy)
+	if h.D.Clipboard() != original || !h.shows(labels.Netlog.Copied) {
+		t.Fatal("copy did not preserve the received body or confirm success")
+	}
+}
+
+func TestResponseSortKeysTogglePreservesRawAndCopy(t *testing.T) {
+	body := `{"z":[{"z":2,"a":1},{"z":4,"a":3}],"a":{"z":6,"a":5}}`
+	want := "{\n    \"a\": {\n        \"a\": 5,\n        \"z\": 6\n    },\n    \"z\": [\n        {\n            \"a\": 1,\n            \"z\": 2\n        },\n        {\n            \"a\": 3,\n            \"z\": 4\n        }\n    ]\n}"
+	h := responseHarness(t, model.Response{Body: []byte(body)}, nil)
+	v := h.App.response.views[h.App.Active().ID]
+	pretty, raw := v.pretty, v.raw
+	if v.sortKeys || v.sortedReady {
+		t.Fatal("sorting should be off and lazy by default")
+	}
+	h.click(h.App.S.Response.SortKeys)
+	if !v.sortKeys || v.code.snapshot.Value != want || !reflect.DeepEqual(v.code.tokens, format.TokenizeJSON(want)) {
+		t.Fatalf("sorted display or highlighting is incorrect: %q", v.code.snapshot.Value)
+	}
+	if v.pretty != pretty || v.raw != raw || string(h.App.Active().Response.Body) != body {
+		t.Fatal("sorting changed Pretty, Raw or the received body")
+	}
+	h.click(h.App.S.Response.Copy)
+	if got := h.D.Clipboard(); got != body {
+		t.Fatalf("sorted view copied %q, want original %q", got, body)
+	}
+	cachedTokens := &v.sortedTokens[0][0]
+	responsePaint(h)
+	h.click(h.App.S.Response.ViewMode)
+	h.click(h.App.S.Response.Raw)
+	if v.code.snapshot.Value != raw {
+		t.Fatal("sorting affected Raw view")
+	}
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == h.App.S.Response.SortKeys {
+			t.Fatal("Raw view should not offer JSON sorting")
+		}
+	}
+	h.click(h.App.S.Response.Copy)
+	if h.D.Clipboard() != body {
+		t.Fatal("Raw view did not copy the original body")
+	}
+	h.click(h.App.S.Response.ViewMode)
+	h.click("JSON")
+	if v.code.snapshot.Value != want || &v.sortedTokens[0][0] != cachedTokens {
+		t.Fatal("returning to Pretty did not reuse sorted text and tokens")
+	}
+	h.click(h.App.S.Response.SortKeys)
+	if v.sortKeys || v.code.snapshot.Value != pretty {
+		t.Fatal("turning sorting off did not restore original key order")
+	}
+	h.click(h.App.S.Response.SortKeys)
+	if &v.sortedTokens[0][0] != cachedTokens {
+		t.Fatal("enabling sorting again retokenized the immutable response")
+	}
+	h.click(h.App.S.Response.ViewMode)
+	h.click(h.App.S.Response.Preview)
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == h.App.S.Response.SortKeys {
+			t.Fatal("Preview should not offer JSON sorting")
+		}
+	}
+}
+
+func TestResponseSortKeysUpdatesSearchAndClearsFolds(t *testing.T) {
+	h := responseHarness(t, model.Response{Body: []byte(`{"z":{"value":1},"a":{"value":2}}`)}, nil)
+	v := h.App.response.views[h.App.Active().ID]
+	h.click(h.App.S.Response.Search)
+	h.typeInto(h.App.S.Response.SearchHint, `"a": {`)
+	originalOffset := v.matches[0].Start
+	v.code.structure.toggleAll()
+	if !v.code.structure.hasCollapsed() {
+		t.Fatal("fixture did not collapse JSON containers")
+	}
+	h.click(h.App.S.Response.SortKeys)
+	wantOffset := strings.Index(v.sorted, v.query)
+	if len(v.matches) != 1 || v.matches[0].Start != wantOffset || wantOffset == originalOffset || v.searchBody != v.sorted {
+		t.Fatal("search retained offsets from the unsorted body")
+	}
+	if v.code.structure.source != v.sorted || v.code.structure.hasCollapsed() {
+		t.Fatal("sorting retained old fold regions or collapsed state")
+	}
+	if v.code.selectedText() != v.query {
+		t.Fatal("search did not select the match in the currently displayed text")
+	}
+	v.code.structure.toggleAll()
+	h.click(h.App.S.Response.SortKeys)
+	if v.code.structure.hasCollapsed() || v.matches[0].Start != originalOffset || v.searchBody != v.pretty {
+		t.Fatal("restoring Pretty retained sorted folds or search offsets")
+	}
+	// Even when sorting leaves the text unchanged, old folds must be discarded.
+	h.App.Active().Response = &model.Response{Body: []byte(`{"a":{"a":1,"z":2},"z":3}`)}
+	responsePaint(h)
+	v.code.structure.toggleAll()
+	h.click(h.App.S.Response.SortKeys)
+	if v.code.structure.hasCollapsed() {
+		t.Fatal("sorting already ordered keys retained old collapsed state")
+	}
+}
+
+func TestResponseJSONIndentSettingUpdatesExistingResponse(t *testing.T) {
+	const original = `{"z":{"b":2,"a":1}}`
+	h := responseHarness(t, model.Response{Body: []byte(original)}, nil)
+	response := h.App.Active().Response
+	view := h.App.response.views[h.App.Active().ID]
+	if !strings.Contains(view.pretty, "\n        \"b\": 2,") {
+		t.Fatal("default indentation is not four spaces per level")
+	}
+	h.click(h.App.S.Settings.Title)
+	h.click(h.App.S.Settings.Appearance)
+	settingsAssertSelected(t, h, fmt.Sprintf(h.App.S.Settings.JSONIndentSpaces, 4))
+	h.click(fmt.Sprintf(h.App.S.Settings.JSONIndentSpaces, 2))
+	if got := h.Svc.Settings.Get().JSONIndent; got != 2 {
+		t.Fatalf("saved indent = %d, want 2", got)
+	}
+	settingsAssertSelected(t, h, fmt.Sprintf(h.App.S.Settings.JSONIndentSpaces, 2))
+	h.click(h.App.S.Shell.APIs)
+	if h.App.Active().Response != response || !strings.Contains(view.pretty, "\n    \"b\": 2,") {
+		t.Fatal("existing response did not pick up two-space indentation")
+	}
+	h.click(h.App.S.Response.SortKeys)
+	if !strings.Contains(view.sorted, "\n    \"a\": 1,") {
+		t.Fatal("sorted response did not use two-space indentation")
+	}
+	h.click(h.App.S.Response.Copy)
+	if h.D.Clipboard() != original {
+		t.Fatal("indent setting altered the original response")
+	}
+}
+
+func TestResponseSortKeysCacheResetsForNewResponse(t *testing.T) {
+	var v responseView
+	r := &model.Response{Body: []byte(`{"z":1,"a":2}`)}
+	v.prepare(r, responseDisplayLimit, 2)
+	v.sortKeys = true
+	first, tokens, _ := v.displayedBody()
+	// Same-pointer repaint must reuse the prepared immutable body and tokens.
+	r.Body = []byte(`{"changed":true}`)
+	v.prepare(r, responseDisplayLimit, 2)
+	got, cachedTokens, _ := v.displayedBody()
+	if got != first || &cachedTokens[0][0] != &tokens[0][0] {
+		t.Fatal("same response pointer invalidated sorting cache")
+	}
+	v.prepare(&model.Response{Body: []byte(`{"y":3,"b":4}`)}, responseDisplayLimit, 2)
+	if v.sortedReady || v.sorted != "" || v.sortedTokens != nil {
+		t.Fatal("new response retained sorted cache")
+	}
+	got, _, _ = v.displayedBody()
+	if got != "{\n  \"b\": 4,\n  \"y\": 3\n}" {
+		t.Fatalf("new response sorting = %q", got)
+	}
+	v.prepare(&model.Response{Body: []byte("plain")}, responseDisplayLimit, 2)
+	got, _, _ = v.displayedBody()
+	if got != "plain" || v.sortedReady {
+		t.Fatal("sorting should not process non-JSON bodies")
+	}
+	v.prepare(&model.Response{Body: []byte(`{"unfinished":`), Headers: []model.KV{{Key: "Content-Type", Value: "application/json"}}}, responseDisplayLimit, 2)
+	got, _, _ = v.displayedBody()
+	if got != v.pretty || !v.sortedReady {
+		t.Fatal("invalid JSON should cache the original display fallback")
+	}
+}
+
+func TestResponseSortKeysSizeLimitAndTooltip(t *testing.T) {
+	for _, extra := range []int{0, 1} {
+		t.Run(fmt.Sprintf("limit+%d", extra), func(t *testing.T) {
+			body := `{"z":1,"a":2}`
+			body += strings.Repeat(" ", responseSortLimit-len(body)+extra)
+			h := responseHarness(t, model.Response{Body: []byte(body)}, nil)
+			v := h.App.response.views[h.App.Active().ID]
+			var sortHit gfx.Hit
+			for _, hit := range h.D.Snapshot().Hits {
+				if hit.Label == h.App.S.Response.SortKeys {
+					sortHit = hit
+					break
+				}
+			}
+			if sortHit.ID.IsZero() || sortHit.Disabled != (extra > 0) {
+				t.Fatalf("sort button disabled = %v at %d bytes", sortHit.Disabled, len(body))
+			}
+			if extra > 0 {
+				if sortHit.Hint != h.App.S.Response.SortKeysLimit {
+					t.Fatal("large response is missing its sorting limit tooltip")
+				}
+				b := sortHit.Bounds
+				if err := h.D.Move(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
+					t.Fatal(err)
+				}
+				if err := h.D.Advance(time.Second); err != nil {
+					t.Fatal(err)
+				}
+				var tooltipLines []string
+				for _, label := range h.D.Snapshot().Labels {
+					if label.Layer == ui.TooltipLayer {
+						tooltipLines = append(tooltipLines, label.Value)
+					}
+				}
+				if strings.Join(tooltipLines, " ") != h.App.S.Response.SortKeysLimit {
+					t.Fatalf("disabled sort button tooltip = %q", tooltipLines)
+				}
+			}
+			h.click(h.App.S.Response.SortKeys)
+			if extra == 0 {
+				if !v.sortedReady || v.code.snapshot.Value != "{\n    \"a\": 2,\n    \"z\": 1\n}" {
+					t.Fatal("body at exactly 500 KiB should sort")
+				}
+			} else {
+				if v.sortKeys || v.sortedReady || v.code.snapshot.Value != v.pretty {
+					t.Fatal("disabled button sorted an oversized body")
+				}
+				v.sortKeys = true // A preference retained from a smaller response.
+				responsePaint(h)
+				if v.sortedReady || v.code.snapshot.Value != v.pretty {
+					t.Fatal("retained sorting preference bypassed the size limit")
+				}
+			}
+			h.click(h.App.S.Response.Copy)
+			if h.D.Clipboard() != body || string(h.App.Active().Response.Body) != body {
+				t.Fatal("size limit or sorting changed the original body or clipboard")
+			}
+		})
+	}
+}
+
+func TestResponseSearchCountsStepsWrapsAndReveals(t *testing.T) {
+	body := "first needle\n" + strings.Repeat("filler\n", 200) + "last needle"
+	h := responseHarness(t, model.Response{Body: []byte(body)}, nil)
+	code := collectionLayoutHit(t, h, h.App.S.Response.CodeBody).Bounds
+	h.click(h.App.S.Response.Search)
+	field := requestField(h, h.App.S.Response.SearchHint, 0).Bounds
+	if opened := collectionLayoutHit(t, h, h.App.S.Response.CodeBody).Bounds; opened != code || field.X <= code.X || field.Y < code.Y {
+		t.Fatalf("search should float over the right of the editor: field=%+v, editor=%+v, opened=%+v", field, code, opened)
+	}
+	h.typeInto(h.App.S.Response.SearchHint, "needle")
+	v := h.App.response.views[h.App.Active().ID]
+	if len(v.matches) != 2 || !h.shows("1 / 2") {
+		t.Fatalf("search count = %d; labels = %v", len(v.matches), h.D.Snapshot().Labels)
+	}
+	h.click(h.App.S.Response.NextMatch)
+	responsePaint(h)
+	if v.match != 1 || !h.shows("2 / 2") || !h.shows("last needle") || v.code.view.ScrollY() <= 0 {
+		t.Fatal("Next did not select and reveal the last match")
+	}
+	h.click(h.App.S.Response.NextMatch)
+	if v.match != 0 || !h.shows("first needle") {
+		t.Fatal("Next did not wrap to first match")
+	}
+	h.click(h.App.S.Response.PreviousMatch)
+	if v.match != 1 {
+		t.Fatal("Previous did not wrap to last match")
+	}
+	h.click(h.App.S.Response.CloseSearch)
+	h.click(h.App.S.Response.CodeBody)
+	if _, err := h.D.ShortcutChord(ui.Primary, 'f'); err != nil {
+		t.Fatal(err)
+	}
+	if !v.find || !h.shows("2 / 2") {
+		t.Fatal("Ctrl+F in body did not reopen find")
+	}
+}
+
+func TestResponseFloatingSearchOptions(t *testing.T) {
+	h := responseHarness(t, model.Response{Body: []byte("cat Cat catalog dog2 dog3")}, nil)
+	labels := h.App.S.Response
+	h.click(labels.Search)
+	requestType(h, labels.SearchHint, "cat", true)
+	if !h.shows("1 / 3") {
+		t.Fatal("case-insensitive search did not match all three occurrences")
+	}
+	h.click(h.App.S.P3.EditorCase)
+	if !h.shows("1 / 2") {
+		t.Fatal("case-sensitive search did not exclude the uppercase occurrence")
+	}
+	h.click(h.App.S.P3.EditorWord)
+	if !h.shows("1 / 1") {
+		t.Fatal("whole-word search did not exclude the longer word")
+	}
+	h.click(labels.SearchRegex)
+	requestType(h, labels.SearchHint, `dog\d`, true)
+	if !h.shows("1 / 2") {
+		t.Fatal("regular expression did not match both words")
+	}
+	requestType(h, labels.SearchHint, "[", true)
+	if !h.shows(labels.InvalidSearchRegex) {
+		t.Fatal("invalid regex was not reported")
+	}
+}
+
+func TestResponseSummaryHoverShowsDetails(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK",
+		Duration: 125 * time.Millisecond,
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}},
+		Headers:  []model.KV{{Key: "X-Test", Value: "abc"}},
+		Body:     []byte("hello"), Size: 20, Truncated: true,
+		Proto: "HTTP/2.0",
+		Conn: model.ConnFacts{
+			LocalAddr: "127.0.0.1:54321", RemoteAddr: "192.0.2.1:443", TLSVersion: "TLS 1.3",
+			TLSCipher: "TLS_AES_128_GCM_SHA256", CertCN: "example.test", CertIssuer: "Test CA",
+			CertNotAfter: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC),
+		},
+	}, nil)
+	labels := h.App.S.Response
+	hover := func(label string) {
+		b := collectionLayoutHit(t, h, label).Bounds
+		authMust(t, h.D.Move(b.X+b.Width/2, b.Y+b.Height/2))
+		authMust(t, h.D.Advance(250*time.Millisecond))
+	}
+	hover("200 OK")
+	for _, label := range []string{labels.OtherStatusCodes, "The request succeeded.", "The requested resource was not found."} {
+		if !h.shows(label) {
+			t.Errorf("status hover missing %q", label)
+		}
+	}
+	var descBounds gfx.Rect
+	for _, label := range h.D.Snapshot().Labels {
+		if label.Value == "The request succeeded." {
+			descBounds = label.Bounds
+			break
+		}
+	}
+	if descBounds.Width == 0 || descBounds.Width >= Space6*12 {
+		t.Fatalf("unexpected English status hover width: %+v", descBounds)
+	}
+	zh := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK"}, nil)
+	zh.App.S = i18n.For(i18n.Zh)
+	responsePaint(zh)
+	zhBadge := collectionLayoutHit(t, zh, "200 OK").Bounds
+	authMust(t, zh.D.Move(zhBadge.X+zhBadge.Width/2, zhBadge.Y+zhBadge.Height/2))
+	authMust(t, zh.D.Advance(250*time.Millisecond))
+	var zhDescBounds gfx.Rect
+	for _, label := range zh.D.Snapshot().Labels {
+		if label.Value == i18n.HTTPStatusDescription(i18n.Zh, 200) {
+			zhDescBounds = label.Bounds
+			break
+		}
+	}
+	if zhDescBounds.Width == 0 || zhDescBounds.Width >= Space6*9 {
+		t.Fatalf("expected compact Chinese status hover width, got %+v", zhDescBounds)
+	}
+	hover(labels.Duration)
+	if h.shows(labels.OtherStatusCodes) {
+		t.Fatal("status popup stayed open after moving to duration")
+	}
+	if !h.shows(labels.PhaseDNS) || !h.shows("5.0ms") {
+		t.Fatal("duration hover did not show phase breakdown")
+	}
+	var nameRight, valueLeft float32
+	for _, label := range h.D.Snapshot().Labels {
+		switch label.Value {
+		case labels.PhaseDNS:
+			nameRight = label.Bounds.X + label.Bounds.Width
+		case "5.0ms":
+			valueLeft = label.Bounds.X
+		}
+	}
+	if gap := valueLeft - nameRight; nameRight == 0 || valueLeft == 0 || gap < Space1 || gap > Space3+2 {
+		t.Fatalf("unexpected spacing between the phase and duration: %v", gap)
+	}
+	hover(labels.Size)
+	for _, label := range []string{labels.HeaderSizeEstimate, labels.BodySize, labels.KeptBody, format.ByteSize(13), format.ByteSize(5)} {
+		if !h.shows(label) {
+			t.Errorf("size hover missing %q", label)
+		}
+	}
+	if h.shows(labels.PhaseDNS) {
+		t.Fatal("duration popup stayed open after moving to size")
+	}
+	network := collectionLayoutHit(t, h, labels.ConnOverview).Bounds
+	download := collectionLayoutHit(t, h, labels.Download).Bounds
+	if edge := network.X + network.Width; edge < download.X || edge > download.X+download.Width+Space1 {
+		t.Fatalf("network icon is not aligned with the right edge: network=%+v download=%+v", network, download)
+	}
+	hover(labels.ConnOverview)
+	for _, value := range []string{"HTTP/2.0", "127.0.0.1:54321", "192.0.2.1:443", "TLS 1.3", "TLS_AES_128_GCM_SHA256", "example.test", "Test CA", "2027-01-02 03:04:05 UTC"} {
+		if !h.shows(value) {
+			t.Errorf("network hover missing %q", value)
+		}
+	}
+	if h.shows(labels.HeaderSizeEstimate) {
+		t.Fatal("size popup stayed open after moving to network")
+	}
+}
+
+func TestResponseCookiesAndTimelineFixtures(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		Duration: 125 * time.Millisecond,
+		Cookies:  []model.Cookie{{Name: "session_id", Value: "abc123", Domain: "example.test", Path: "/api", Expires: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC), HTTPOnly: true, Secure: true}},
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}, {Kind: model.PhaseWait, Start: 5 * time.Millisecond, Duration: 120 * time.Millisecond}},
+	}, nil)
+	responseClickTab(h, h.App.S.Response.Cookies)
+	for _, value := range []string{"session_id", "abc123", "example.test", "/api", "2027-01-02T03:04:05Z", "HttpOnly", "Secure", "Yes"} {
+		if !h.shows(value) {
+			t.Errorf("Cookie tab missing %q", value)
+		}
+	}
+	responseClickTab(h, h.App.S.Response.Timeline)
+	for _, value := range []string{"DNS lookup", "5.0ms", "Wait for response", "120.0ms", "125 ms"} {
+		if !h.shows(value) {
+			t.Errorf("Timeline missing %q", value)
+		}
+	}
+	phases := h.App.Active().Response.Timeline
+	_, shares := phaseGeometry(phases, timelineSpan(phases, 125*time.Millisecond))
+	if shares[1]/shares[0] != 24 {
+		t.Fatalf("bar shares are not proportional: %v", shares)
+	}
+}
+
+func TestResponseCookiesAndTimelineEmpty(t *testing.T) {
+	h := responseHarness(t, model.Response{}, nil)
+	responseClickTab(h, h.App.S.Response.Cookies)
+	if !h.shows(h.App.S.Response.NoCookies) {
+		t.Fatal("missing cookie empty state")
+	}
+	responseClickTab(h, h.App.S.Response.Timeline)
+	if !h.shows(h.App.S.Response.NoTimeline) {
+		t.Fatal("missing timeline empty state")
+	}
+}
+
+func TestResponseHTMLPreviewAndUnsupportedPreview(t *testing.T) {
+	h := responseHarness(t, model.Response{Headers: []model.KV{{Key: "Content-Type", Value: "text/html; charset=utf-8"}}, Body: []byte(`<h1>Hello &amp; welcome</h1><p>Visible <b>text</b></p><script>secret()</script>`)}, nil)
+	h.click(h.App.S.Response.ViewMode)
+	h.click(h.App.S.Response.Preview)
+	if !h.shows("Hello & welcome") || !h.shows("Visible text") || h.shows("<h1>") || h.shows("secret()") {
+		t.Fatal("HTML preview did not strip tags and hidden code")
+	}
+	h.App.Active().Response = &model.Response{Body: []byte("plain")}
+	responsePaint(h)
+	if !h.shows(h.App.S.Response.PreviewUnavailable) {
+		t.Fatal("unsupported preview is missing a hint")
+	}
+}
+
+func TestResponseErrorAfterSend(t *testing.T) {
+	h := responseHarness(t, model.Response{}, errors.New("connection refused"))
+	if !h.shows(h.App.S.Response.ErrorTitle) || !h.shows("connection refused") {
+		t.Fatal("error title and transport error must be visible")
+	}
+	for _, label := range h.D.Snapshot().Labels {
+		if label.Value == "connection refused" && label.Color != h.App.theme.Danger {
+			t.Fatal("transport error must use the theme danger color")
+		}
+	}
+}
+
+func TestResponseCanceledIsNeutralAndLocalized(t *testing.T) {
+	for _, language := range []i18n.Lang{i18n.Zh, i18n.En} {
+		for _, theme := range []string{"light", "dark"} {
+			t.Run(string(language)+"/"+theme, func(t *testing.T) {
+				svc := fake.New()
+				svc.Requests.(*fake.Requests).Fn = func(ctx context.Context, _ model.Request) (model.Response, error) {
+					<-ctx.Done()
+					return model.Response{}, ctx.Err()
+				}
+				h := newHarness(t, svc)
+				h.App.ApplySettings(model.Settings{Language: string(language), Theme: theme})
+				h.App.Active().Request.URL = "https://example.test/response"
+				responsePaint(h)
+				h.click(h.App.S.Request.Send)
+				if !h.shows(h.App.S.Response.Sending) {
+					t.Fatal("request did not enter Sending")
+				}
+				h.click(h.App.S.Common.Cancel)
+				responsePaint(h)
+				tab := h.App.Active()
+				if tab.Sending || tab.Err != context.Canceled.Error() {
+					t.Fatal("cancel should preserve the shell's context.Canceled error")
+				}
+				if !h.shows(h.App.S.Response.Canceled) || h.shows(h.App.S.Response.ErrorTitle) || h.shows(context.Canceled.Error()) {
+					t.Fatal("cancel was not rendered as a localized neutral state")
+				}
+				if language == i18n.Zh && h.App.S.Response.Canceled != "请求已取消" {
+					t.Fatal("incorrect Chinese cancel message")
+				}
+				for _, label := range h.D.Snapshot().Labels {
+					if label.Value == h.App.S.Response.Canceled && label.Color != h.App.theme.MutedForeground {
+						t.Fatal("cancellation must use the theme's neutral foreground")
+					}
+				}
+				// A stale response or error must not cover the cancel message.
+				tab.Response = &model.Response{Status: "200 OK", Body: []byte("stale body")}
+				responsePaint(h)
+				if !h.shows(h.App.S.Response.Canceled) || h.shows("stale body") {
+					t.Fatal("stale response covered the cancellation state")
+				}
+				// Sending has priority over the stored cancellation error.
+				tab.Sending = true
+				responsePaint(h)
+				if !h.shows(h.App.S.Response.Sending) || h.shows(h.App.S.Response.Canceled) {
+					t.Fatal("cancellation incorrectly took priority over Sending")
+				}
+				tab.Sending = false
+			})
+		}
+	}
+}
+
+func TestResponseEmptyAndSending(t *testing.T) {
+	svc := fake.New()
+	gate := make(chan struct{})
+	svc.Requests.(*fake.Requests).Fn = func(ctx context.Context, _ model.Request) (model.Response, error) {
+		select {
+		case <-gate:
+			return model.Response{}, nil
+		case <-ctx.Done():
+			return model.Response{}, ctx.Err()
+		}
+	}
+	h := newHarness(t, svc)
+	defer close(gate)
+	h.pump()
+	shortcut := "Ctrl+Enter"
+	if h.App.Platform == "darwin" {
+		shortcut = "⌘+Enter"
+	}
+	if !h.shows(fmt.Sprintf(h.App.S.Response.EmptyHint, shortcut)) {
+		t.Fatal("missing empty hint in default language")
+	}
+	h.click(h.App.S.Request.Send)
+	if !h.shows(h.App.S.Response.Sending) {
+		t.Fatal("missing sending text")
+	}
+	h.click(h.App.S.Common.Cancel)
+}
+
+func TestResponsePrettyCacheAcrossPaintsAndTabs(t *testing.T) {
+	h := responseHarness(t, model.Response{Status: "200 OK", Body: []byte(`{"cached":true}`)}, nil)
+	first := h.App.Active()
+	v := h.App.response.views[first.ID]
+	pretty := v.pretty
+	// The shell treats installed responses as immutable. Deliberately mutate
+	// this fixture to detect any formatting of the same pointer on repaint.
+	first.Response.Body = []byte(`{"changed":true}`)
+	responsePaint(h)
+	responseClickTab(h, h.App.S.Response.Headers)
+	responseClickTab(h, h.App.S.Response.Body)
+	h.App.NewTab().Response = &model.Response{Body: []byte(`{"second":true}`)}
+	responsePaint(h)
+	h.App.active = 0
+	responsePaint(h)
+	if v.pretty != pretty || !h.shows(`  "cached": true`) {
+		t.Fatal("same response was formatted again")
+	}
+	first.Response = &model.Response{Body: []byte(`{"fresh":true}`)}
+	responsePaint(h)
+	if !h.shows(`  "fresh": true`) {
+		t.Fatal("new response did not invalidate pretty cache")
+	}
+}
+
+func TestResponsePlainInvalidJSONAndSniffedJSON(t *testing.T) {
+	for _, tt := range []struct {
+		name, contentType, body, want string
+	}{
+		{"plain", "text/plain", "hello", "hello"},
+		{"invalid JSON", "application/json", `{"unfinished":`, `{"unfinished":`},
+		{"sniff JSON", "text/plain", `{"ok":true}`, `  "ok": true`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := responseHarness(t, model.Response{Body: []byte(tt.body), Headers: []model.KV{{Key: "Content-Type", Value: tt.contentType}}}, nil)
+			if !h.shows(tt.want) {
+				t.Fatalf("body did not show %q", tt.want)
+			}
+		})
+	}
+}
+
+func TestResponseTruncationAndDisplayLimit(t *testing.T) {
+	h := responseHarness(t, model.Response{Body: []byte("partial body"), Truncated: true}, nil)
+	if !h.shows(h.App.S.Response.Truncated) {
+		t.Fatal("missing server truncation notice")
+	}
+	tab := h.App.Active()
+	tab.Response = &model.Response{Body: []byte(strings.Repeat("x", 1500))}
+	responsePaint(h)
+	view := h.App.response.views[tab.ID]
+	settings := h.Svc.Settings.Get()
+	settings.ResponseDisplayKB = 1
+	authMust(t, h.Svc.Settings.Save(settings))
+	responsePaint(h)
+	if len(view.raw) != 1024 || !view.rawLimited {
+		t.Fatal("response editor did not apply the global display limit")
+	}
+	tab.Request.Options.ResponseDisplayKB = 2
+	responsePaint(h)
+	if len(view.raw) != 1500 || view.rawLimited || len(tab.Response.Body) != 1500 {
+		t.Fatal("per-request limit did not update the displayed body independently of the received bytes")
+	}
+	// Use a small visible prefix and long tail, so headless rendering need not
+	// shape a two-megabyte paragraph to verify the cache's display boundary.
+	var v responseView
+	body := strings.Repeat("x", responseDisplayLimit-1) + "中tail"
+	v.prepare(&model.Response{Body: []byte(body)}, responseDisplayLimit, 2)
+	if !v.rawLimited || !v.prettyLimited || len(v.raw) != responseDisplayLimit-1 || !utf8.ValidString(v.raw) {
+		t.Fatal("display limit split UTF-8 or failed to cap body")
+	}
+	if string(v.source.Body) != body {
+		t.Fatal("display cap altered the received body")
+	}
+	// Indentation itself can push an otherwise small body over the limit.
+	v.prepare(&model.Response{Body: []byte("[" + strings.Repeat("0,", 500000) + "0]")}, responseDisplayLimit, 2)
+	if v.rawLimited || !v.prettyLimited || len(v.pretty) > responseDisplayLimit {
+		t.Fatal("formatted expansion did not obey the display cap")
+	}
+	v.prepare(&model.Response{Body: []byte("[" + strings.Repeat("0,", responseDisplayLimit/2) + "0]")}, responseDisplayLimit, 2)
+	if !v.rawLimited || !v.prettyLimited || !strings.HasPrefix(v.pretty, "[\n  0,") {
+		t.Fatal("large JSON did not retain Pretty formatting within the cap")
+	}
+}
+
+func TestResponseTestsCountAndCacheCleanup(t *testing.T) {
+	h := responseHarness(t, model.Response{Body: []byte("first")}, nil)
+	h.App.Active().Tests = []TestResult{{Name: "ok", Passed: true}}
+	responsePaint(h)
+	if !slices.Contains(h.hitLabels(), "Tests (1)") {
+		t.Fatal("test count not shown")
+	}
+	h.click("Tests (1)")
+	if h.App.response.views[h.App.Active().ID].section != responseTests {
+		t.Fatal("Tests tab did not activate")
+	}
+	closedID := h.App.Active().ID
+	h.App.NewTab().Response = &model.Response{Body: []byte("second")}
+	responsePaint(h)
+	h.App.CloseTab(0)
+	responsePaint(h)
+	if _, retained := h.App.response.views[closedID]; retained {
+		t.Fatal("closed tab's response body remains cached")
+	}
+	closedID = h.App.Active().ID
+	h.App.NewTab()
+	h.App.CloseTab(0)
+	responsePaint(h)
+	if _, retained := h.App.response.views[closedID]; retained {
+		t.Fatal("empty active tab retained closed tab's response body")
+	}
+}
+
+func TestResponseHeaderTableKeepsSidebarWidth(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK", Body: []byte(`{"ok":true}`),
+		Headers: []model.KV{{Key: "X-Long", Value: strings.Repeat("value-", 80)}},
+	}, nil)
+	sidebarEdge := func() float32 {
+		for _, hit := range h.D.Snapshot().Hits {
+			if hit.Label == h.App.S.Shell.SidebarLabel {
+				return hit.Bounds.X
+			}
+		}
+		h.t.Fatal("missing sidebar splitter")
+		return 0
+	}
+	before := sidebarEdge()
+	responseClickTab(h, h.App.S.Response.Headers)
+	if after := sidebarEdge(); after != before {
+		t.Fatalf("sidebar edge moved from %v to %v when showing headers", before, after)
+	}
+	if !h.shows("X-Long") {
+		t.Fatal("header table missing the header name")
+	}
+}
+
+func TestResponseNetlogLogRequestResponse(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK", Proto: "HTTP/1.1",
+		Duration: 20 * time.Millisecond, Size: 14, Body: []byte("received value"),
+		NetworkRequest: &model.NetworkRequest{Method: "GET", URL: "https://example.test/response?actual=1", Body: []byte("sent value"), BodyBytes: 10, HeadersObserved: true,
+			Headers: []model.KV{{Key: "X-Actual", Value: "expanded"}, {Key: "Authorization", Value: "private-token"}}},
+		Headers:  []model.KV{{Key: "Content-Type", Value: "text/plain"}},
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 2 * time.Millisecond}, {Kind: model.PhaseWait, Start: 2 * time.Millisecond, Duration: 15 * time.Millisecond}},
+		Conn:     model.ConnFacts{DNSAddrs: []string{"93.184.216.34"}, RemoteAddr: "93.184.216.34:443", LocalAddr: "127.0.0.1:5555", TLSVersion: "TLS 1.3", TLSCipher: "TLS_AES_128_GCM_SHA256"},
+	}, nil)
+	responseClickTab(h, h.App.S.Response.Netlog.Title)
+	for _, want := range []string{"[Request start]", "[DNS lookup done]", "93.184.216.34", "[Request finished]", "+2.0ms"} {
+		if !h.shows(want) {
+			t.Errorf("netlog missing %q", want)
+		}
+	}
+	responseClickTab(h, h.App.S.Response.Netlog.Request)
+	if !h.shows("actual=1") || !h.shows("X-Actual") || !h.shows("sent value") || h.shows("private-token") {
+		t.Fatal("netlog request sub-view missing the sent details or exposing credentials")
+	}
+	responseClickTab(h, h.App.S.Response.Netlog.Response)
+	if !h.shows("Content-Type") || !h.shows("text/plain") || !h.shows("received value") {
+		t.Fatal("netlog response sub-view missing received headers or body")
+	}
+}
+
+func TestResponseTimelineWaterfallOffsets(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		Duration: 125 * time.Millisecond,
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}, {Kind: model.PhaseWait, Start: 5 * time.Millisecond, Duration: 120 * time.Millisecond}},
+	}, nil)
+	responseClickTab(h, h.App.S.Response.Timeline)
+	phases := h.App.Active().Response.Timeline
+	offsets, shares := phaseGeometry(phases, timelineSpan(phases, 125*time.Millisecond))
+	if offsets[0] != 0 || offsets[1] != 5.0/125 {
+		t.Fatalf("waterfall offsets = %v, want [0 0.04]", offsets)
+	}
+	if shares[1] != 120.0/125 {
+		t.Fatalf("waterfall share = %v, want 0.96", shares[1])
+	}
+	if !h.shows("None") {
+		t.Fatal("timeline without TLS facts did not fall back to the none placeholder")
+	}
+	labels := h.App.S.Response
+	for _, label := range []string{labels.PhaseDNS, labels.PhaseConnect, labels.PhaseTLS, labels.PhaseSend, labels.PhaseWait} {
+		if !h.shows(label) {
+			t.Errorf("timeline missing standard row %q", label)
+		}
+	}
+	authMust(t, h.D.Scroll(gfx.ScrollEvent{X: 900, Y: 735, DeltaY: 240, Precise: true}))
+	if !h.shows(labels.PhaseDownload) {
+		t.Fatal("download phase was not reachable by scrolling")
+	}
+}
+
+func TestResponseLifecycleEventsTab(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK", Proto: "HTTP/1.1",
+		Duration: 125 * time.Millisecond, StartedAt: time.Now().Add(-time.Second),
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}, {Kind: model.PhaseWait, Start: 5 * time.Millisecond, Duration: 120 * time.Millisecond}},
+	}, nil)
+	responseClickTab(h, h.App.S.Response.Events)
+	text := h.App.S.History
+	for _, want := range []string{
+		text.EventSent, text.EventReceived, text.EventComplete,
+		h.App.S.Response.PhaseDNS, h.App.S.Response.PhaseWait,
+		"200 OK", "125.0ms", "https://example.test/response",
+	} {
+		if !h.shows(want) {
+			t.Errorf("events tab missing %q", want)
+		}
+	}
+	if h.shows(text.EventFailed) {
+		t.Fatal("a successful send reported a failure event")
+	}
+	// The list is timestamped from the send's own start, not from the paint.
+	clock := h.App.Active().Response.StartedAt.Local().Format(text.EventTimeFormat)
+	if !h.shows(clock) {
+		t.Fatalf("events tab missing the send clock %q", clock)
+	}
+}
+
+func TestResponseTimelineConnPanel(t *testing.T) {
+	h := responseHarness(t, model.Response{
+		StatusCode: 200, Status: "200 OK", Proto: "HTTP/2.0",
+		Duration: 125 * time.Millisecond,
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}, {Kind: model.PhaseWait, Start: 5 * time.Millisecond, Duration: 120 * time.Millisecond}},
+		Conn: model.ConnFacts{
+			LocalAddr: "10.44.111.251:55938", RemoteAddr: "172.67.203.68:443",
+			TLSVersion: "TLS 1.3", TLSCipher: "TLS_AES_128_GCM_SHA256",
+			CertCN: "aaxxs.com", CertIssuer: "CN=WE1,O=Google Trust Services,C=US",
+			CertNotAfter: time.Date(2027, 2, 12, 7, 58, 45, 0, time.UTC),
+		},
+	}, nil)
+	responseClickTab(h, h.App.S.Response.Timeline)
+	for _, want := range []string{
+		"HTTP version", "HTTP/2.0", "10.44.111.251:55938", "172.67.203.68:443",
+		"TLS_AES_128_GCM_SHA256", "CN=WE1,O=Google Trust Services,C=US",
+		"TLS 1.3", "aaxxs.com", "2027-02-12 07:58:45 UTC", "Phases total: 125.0ms",
+	} {
+		if !h.shows(want) {
+			t.Errorf("timeline connection panel missing %q", want)
+		}
+	}
+	if h.shows("WireMock") {
+		t.Fatal("the removed WireMock export button is still offered")
+	}
+}
+
+func BenchmarkResponseRepaint(b *testing.B) {
+	a := New(fake.New())
+	a.Active().Response = &model.Response{Status: "200 OK", StatusCode: 200, Body: []byte(`{"ok":true}`)}
+	page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme})
+	config := ui.Configure(page, app.Config{Width: 1280, Height: 800})
+	driver, err := app.NewDriver(config, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(driver.Close)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		config.Invalidator.Invalidate()
+		if err := driver.Pump(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkResponseRepaint5000Lines(b *testing.B) {
+	benchmarkResponse5000Lines(b, false)
+}
+
+func BenchmarkResponsePane5000Lines(b *testing.B) {
+	benchmarkResponse5000Lines(b, true)
+}
+
+func benchmarkResponse5000Lines(b *testing.B, paneOnly bool) {
+	a := New(fake.New())
+	// Brackets plus 4,998 array values make exactly 5,000 Pretty lines.
+	a.Active().Response = &model.Response{Status: "200 OK", StatusCode: 200, Body: []byte("[" + strings.Repeat("1,", 4997) + "0]")}
+	view := a.Page
+	if paneOnly {
+		view = func(c ui.C) { a.responsePane(c, a.Active()) }
+	}
+	page := ui.NewPage(ui.PageConfig{View: view, Theme: &a.theme})
+	config := ui.Configure(page, app.Config{Width: 1280, Height: 800})
+	driver, err := app.NewDriver(config, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(driver.Close)
+	for range 5 {
+		config.Invalidator.Invalidate()
+		if err := driver.Pump(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		config.Invalidator.Invalidate()
+		if err := driver.Pump(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

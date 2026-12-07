@@ -1,0 +1,437 @@
+package gui
+
+import (
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/model"
+	"github.com/apix/apix/internal/storage"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+// tabsState is the tab bar's UI state. Owned by the tabs PR.
+type tabsState struct {
+	confirm       bool
+	revealedID    int
+	revealedWidth float32
+	// Tab IDs keep pending closes stable as earlier tabs disappear.
+	pending  []int
+	menu     bool
+	closed   []closedRequestTab
+	drag     ui.DragState
+	bindings []requestTabBinding
+	drop     func(source, target gfx.ID)
+}
+
+type closedRequestTab struct {
+	kind         tabKind
+	targetID     string
+	section      collectionSettingsSection
+	request      model.Request
+	collectionID string
+	dirty        bool
+}
+
+type requestTabBinding struct {
+	hit gfx.ID
+	id  int
+}
+
+const requestTabWidth float32 = 176
+
+// tabBar declares the strip of open request tabs above the editor.
+func (a *App) tabBar(c ui.C) {
+	s := &a.tabBarState
+	if s.drop == nil {
+		s.drop = func(source, target gfx.ID) {
+			var from, to int
+			for _, binding := range s.bindings {
+				if binding.hit == source {
+					from = binding.id
+				}
+				if binding.hit == target {
+					to = binding.id
+				}
+			}
+			// Viva 0.6 calls drop outside declaration and outside an event
+			// paint, where c.After is ignored. Moving here is already safe.
+			a.reorderRequestTab(from, to)
+		}
+	}
+	s.bindings = s.bindings[:0]
+	if ui.Shortcut(c, ui.Primary, "t") {
+		c.After(a.newRequestTabWithClipboardImport)
+	}
+	if ui.Shortcut(c, ui.Primary|ui.Shift, "t") {
+		c.After(a.reopenRequestTab)
+	}
+	if ui.Shortcut(c, ui.Primary, "w") {
+		id := a.Active().ID
+		c.After(func() { a.closeRequestTabs(id, false) })
+	}
+	if ui.Shortcut(c, ui.Ctrl, "tab") {
+		a.active = (a.active + 1) % len(a.Tabs())
+	}
+	if ui.Shortcut(c, ui.Ctrl|ui.Shift, "tab") {
+		a.active = (a.active + len(a.Tabs()) - 1) % len(a.Tabs())
+	}
+
+	theme := c.Theme()
+	height := TabBarHeight + Space2
+	const newTabSize = TabBarHeight - Space2
+	const scrollButtonWidth = Space6
+	const overflowWidth = 2*newTabSize + 2*scrollButtonWidth + 4*Space1
+	stripWidth := c.Bounds().Width - RailWidth - a.sideSplit.Pos - Space2 - rightRailWidth
+	tabsWidth := float32(len(a.Tabs()))*(requestTabWidth+Space1) + Space1
+	overflow := tabsWidth+newTabSize+Space1 > stripWidth
+	viewportWidth := stripWidth
+	if overflow {
+		viewportWidth = max(0, stripWidth-overflowWidth)
+	} else {
+		s.menu = false
+	}
+	ui.Column(c).FillWidth().Height(height).Shrink(0).Background(a.palette.Sidebar).Children(func() {
+		ui.Row(c).FillWidth().Grow(1).Items(ui.Center).Children(func() {
+			area := ui.Scroll(c).Grow(1).FillHeight().Sideways()
+			// Keep the selected tab visible after shortcuts, opens, and duplication.
+			scroll := area.ScrollState()
+			maxOffset := max(0, tabsWidth-viewportWidth)
+			if !overflow {
+				scroll.ScrollToX(0)
+			} else if viewportWidth > 0 && (s.revealedID != a.Active().ID || s.revealedWidth != viewportWidth) {
+				left := float32(a.active) * (requestTabWidth + Space1)
+				right := left + Space1 + requestTabWidth
+				scroll.ScrollToX(min(maxOffset, min(left, max(scroll.OffsetX, right-viewportWidth))))
+			}
+			s.revealedID, s.revealedWidth = a.Active().ID, viewportWidth
+			area.Children(func() {
+				ui.Row(c).Height(height - 1).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
+					for i, t := range a.Tabs() {
+						tc := c.KeyInt(t.ID)
+						title := a.requestTabTitle(t)
+						background, foreground, border, hover := theme.Card, theme.MutedForeground, theme.Border.WithAlpha(0), theme.Hover
+						if i == a.active {
+							background, foreground, border, hover = a.palette.RailActive, theme.Foreground, theme.Primary.WithAlpha(0.30), a.palette.RailActive
+						}
+						row := ui.Row(tc).Width(requestTabWidth).Shrink(0).Height(TabBarHeight).PadX(Space2 - 1).Gap(Space2).Items(ui.Center)
+						row.Radius(theme.Metrics.RadiusControl+Space1).Background(background).Border(1, border).
+							Hover(ui.Look{}.Background(hover)).Pressed(ui.Look{}.Background(theme.Muted)).
+							Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+						var id gfx.ID
+						row.Children(func() {
+							id = ui.ID(tc.Part("tab"))
+							s.bindings = append(s.bindings, requestTabBinding{hit: id, id: t.ID})
+							row.Hit(id, title).DragSource(&s.drag).DropTarget(&s.drag, nil, s.drop)
+							if s.drag.Dragging() && s.drag.Target() == id {
+								row.Background(theme.Accent)
+							}
+							if t.Kind == collectionSettingsTabKind {
+								kind := a.S.Collections.Settings
+								if t.TargetID != "" {
+									kind = a.S.Collections.FolderSettings
+								}
+								row.Tooltip(kind)
+								ui.Icon(tc, icons.Folder).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
+							} else {
+								a.MethodBadge(tc, t.Request.Method)
+							}
+							caption := title
+							if t.Kind == collectionSettingsTabKind && !a.requestPreviewOpen() {
+								caption = a.collectionSettingsName(t)
+							}
+							label := ui.Text(tc, caption).Basis(0).Grow(1).Ellipsis().Color(foreground)
+							if i == a.active {
+								label.Bold()
+							}
+							const closeSize = Space4 + Space1
+							ui.Stack(tc).Size(closeSize, closeSize).Shrink(0).Children(func() {
+								close := ui.ButtonBase(tc, a.S.Tabs.Close).Tooltip(a.S.Tabs.Close).Size(closeSize, closeSize).
+									Radius(theme.Metrics.RadiusControl).Hover(ui.Look{}.Background(theme.Hover)).
+									Pressed(ui.Look{}.Background(theme.Muted)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition()
+								close.Children(func() {
+									ui.Stack(tc).Fill().Center().Children(func() {
+										if t.Dirty {
+											ui.Row(tc).Fill().Center().StateFrom(row).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0)).Children(func() {
+												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(theme.Metrics.FontSizeS).Color(theme.Primary).
+													StateFrom(close).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0))
+											})
+										}
+										icon := ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
+										if i != a.active || t.Dirty {
+											// Viva tracks hover on the innermost hit: follow both
+											// the tab and the close control as the pointer enters it.
+											icon.Opacity(0).StateFrom(row).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
+											ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground).Opacity(0).
+												StateFrom(close).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
+										}
+									})
+								})
+								if close.Clicked() {
+									c.After(func() { a.closeRequestTabs(t.ID, false) })
+								}
+							})
+						})
+						if canvas := c.Canvas(); canvas != nil {
+							if event, ok := canvas.PointerOn(id); ok && event.Kind == gfx.PointerUp && event.Button == gfx.PointerButtonMiddle {
+								canvas.Consume()
+								c.After(func() { a.closeRequestTabs(t.ID, false) })
+							}
+						}
+						if row.Clicked() {
+							c.After(func() { a.active = i })
+						}
+						ui.ContextMenu(tc, row, func(menu *ui.MenuItems) {
+							if menu.Item(a.S.Tabs.Close).Clicked() {
+								c.After(func() { a.closeRequestTabs(t.ID, false) })
+							}
+							if menu.Item(a.S.Tabs.CloseOthers).Clicked() {
+								c.After(func() { a.closeRequestTabs(t.ID, true) })
+							}
+							if menu.Item(a.S.Tabs.CloseRight).Clicked() {
+								c.After(func() {
+									rightOf := a.requestTabIndex(t.ID)
+									a.closeRequestTabsMatching(func(index int, _ *Tab) bool { return index > rightOf })
+								})
+							}
+							if menu.Item(a.S.Tabs.CloseSaved).Clicked() {
+								c.After(func() { a.closeRequestTabsMatching(func(_ int, tab *Tab) bool { return tab.CollectionID != "" }) })
+							}
+							menu.Separator()
+							if menu.Item(a.S.Tabs.Duplicate).Clicked() {
+								c.After(func() {
+									if t.Kind == collectionSettingsTabKind {
+										a.openCollectionSettings(collectionNode{collectionID: t.CollectionID, id: t.TargetID}, a.collections.settings[t.ID].section)
+										return
+									}
+									copy := a.NewTab()
+									copy.Request = t.Request.Clone()
+									copy.Request.ID = storage.NewID()
+									copy.CollectionID, copy.Dirty = t.CollectionID, true
+								})
+							}
+							if menu.Item(a.S.Tabs.CopyURL).Disabled(t.Kind != requestTabKind || t.Request.URL == "").Clicked() {
+								c.After(func() {
+									if err := app.SetClipboardText(t.Request.URL); err != nil {
+										a.Toast(a.S.Tabs.CopyError, err.Error(), ui.ToastError)
+									}
+								})
+							}
+						})
+					}
+					if !overflow {
+						a.tabBarNewButton(c, newTabSize)
+					}
+				})
+			})
+			if overflow {
+				ui.Row(c.Key("overflow-controls")).Width(overflowWidth).Shrink(0).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
+					a.tabBarNewButton(c, newTabSize)
+					ui.Row(c).Gap(0).Items(ui.Center).Children(func() {
+						offset := min(scroll.OffsetX, maxOffset)
+						if ui.Button(c, "").Icon(icons.ChevronLeft).Label(a.S.Tabs.ScrollLeft).Tooltip(a.S.Tabs.ScrollLeft).
+							Ghost().IconOnly().Size(scrollButtonWidth, newTabSize).Disabled(offset <= 0).Clicked() {
+							scroll.ScrollToX(offset - requestTabWidth - Space1)
+						}
+						if ui.Button(c, "").Icon(icons.ChevronRight).Label(a.S.Tabs.ScrollRight).Tooltip(a.S.Tabs.ScrollRight).
+							Ghost().IconOnly().Size(scrollButtonWidth, newTabSize).Disabled(offset >= maxOffset).Clicked() {
+							scroll.ScrollToX(min(maxOffset, offset+requestTabWidth+Space1))
+						}
+					})
+					more := ui.Button(c, "").Icon(icons.ChevronDown).Label(a.S.Tabs.AllTabs).Tooltip(a.S.Tabs.AllTabs).
+						Ghost().IconOnly().Size(newTabSize, newTabSize)
+					if more.Clicked() {
+						s.menu = !s.menu
+					}
+					ui.Menu(c, more, &s.menu, func(menu *ui.MenuItems) {
+						menu.WidthRange(Space6*9, Space6*12)
+						menu.RowHeight(TabBarHeight)
+						for i, tab := range a.Tabs() {
+							title := a.requestTabTitle(tab)
+							if tab.Kind == requestTabKind && !a.requestPreviewOpen() {
+								title = string(tab.Request.Method) + " · " + title
+							}
+							if menu.Item(title).Chosen(i == a.active).Clicked() {
+								c.After(func() { a.active = a.requestTabIndex(tab.ID) })
+							}
+						}
+					})
+				})
+			}
+		})
+		ui.Row(c).FillWidth().Height(1).Background(theme.Border)
+	})
+
+	ui.Modal(c, &s.confirm, a.S.Tabs.ConfirmTitle, func() {
+		ui.Wrap(c, a.S.Tabs.ConfirmDiscard)
+		if len(s.pending) > 0 {
+			if i := a.requestTabIndex(s.pending[0]); i >= 0 {
+				ui.Text(c, a.requestTabTitle(a.Tabs()[i])).Ellipsis()
+			}
+		}
+	}, func() {
+		if ui.Button(c, a.S.Tabs.Cancel).Outline().Clicked() {
+			s.confirm = false
+		}
+		if ui.Button(c, a.S.Tabs.Discard).Destructive().Clicked() {
+			c.After(func() {
+				s.confirm = false
+				if len(s.pending) > 0 {
+					a.discardRequestTab(s.pending[0])
+					s.pending = s.pending[1:]
+				}
+				a.continueClosingTabs()
+			})
+		}
+	})
+	if !s.confirm {
+		s.pending = s.pending[:0]
+	}
+}
+
+func (a *App) tabBarNewButton(c ui.C, size float32) {
+	if ui.Button(c, "").Icon(icons.Plus).Label(a.S.Tabs.New).Tooltip(a.S.Tabs.New).
+		Ghost().IconOnly().Size(size, size).Clicked() {
+		c.After(a.newRequestTabWithClipboardImport)
+	}
+}
+
+func (a *App) requestTabTitle(t *Tab) string {
+	// Tabs sit behind the preview modal. Their accessible names and overflow
+	// menu labels must not retain raw request or configuration names or URLs
+	// containing current secrets, regardless of the tab's kind.
+	if a.requestPreviewOpen() {
+		return a.S.Request.PreviewTitle
+	}
+	if t.Kind == collectionSettingsTabKind {
+		return a.collectionSettingsTitle(t)
+	}
+	if t.Request.Name != "" {
+		return t.Request.Name
+	}
+	if t.Request.URL != "" {
+		return t.Request.URL
+	}
+	return a.S.Tabs.Title
+}
+
+func (a *App) requestTabIndex(id int) int {
+	for i, t := range a.Tabs() {
+		if t.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *App) closeRequestTabs(id int, others bool) {
+	a.closeRequestTabsMatching(func(_ int, tab *Tab) bool {
+		if others {
+			return tab.ID != id
+		}
+		return tab.ID == id
+	})
+}
+
+func (a *App) closeRequestTabsMatching(match func(int, *Tab) bool) {
+	s := &a.tabBarState
+	s.pending = s.pending[:0]
+	for i, tab := range a.Tabs() {
+		if match(i, tab) {
+			s.pending = append(s.pending, tab.ID)
+		}
+	}
+	a.continueClosingTabs()
+}
+
+func (a *App) continueClosingTabs() {
+	s := &a.tabBarState
+	for len(s.pending) > 0 {
+		id := s.pending[0]
+		if i := a.requestTabIndex(id); i >= 0 {
+			a.syncCollectionSettingsDirty(a.Tabs()[i])
+			if a.Tabs()[i].Dirty && !a.Svc.Settings.Get().DisableCloseConfirmation {
+				s.confirm = true
+				return
+			}
+		}
+		a.discardRequestTab(id)
+		s.pending = s.pending[1:]
+	}
+	s.confirm = false
+}
+
+func (a *App) discardRequestTab(id int) {
+	if i := a.requestTabIndex(id); i >= 0 {
+		tab := a.Tabs()[i]
+		s := &a.tabBarState
+		if len(s.closed) == 10 {
+			s.closed = append(s.closed[:0], s.closed[1:]...)
+		}
+		closed := closedRequestTab{kind: tab.Kind, targetID: tab.TargetID, request: tab.Request.Clone(), collectionID: tab.CollectionID, dirty: tab.Dirty}
+		if tab.Kind == collectionSettingsTabKind {
+			closed.section = a.collections.settings[tab.ID].section
+		}
+		s.closed = append(s.closed, closed)
+		a.Cancel(a.Tabs()[i])
+		a.CloseTab(i)
+	}
+}
+
+func (a *App) reopenRequestTab() {
+	s := &a.tabBarState
+	if len(s.closed) == 0 {
+		return
+	}
+	last := s.closed[len(s.closed)-1]
+	s.closed[len(s.closed)-1] = closedRequestTab{}
+	s.closed = s.closed[:len(s.closed)-1]
+	if last.kind == collectionSettingsTabKind {
+		a.openCollectionSettings(collectionNode{collectionID: last.collectionID, id: last.targetID}, last.section)
+		return
+	}
+	tab := a.NewTab()
+	tab.Request, tab.CollectionID, tab.Dirty = last.request, last.collectionID, last.dirty
+	a.Main = PageWorkbench
+}
+
+func (a *App) reorderRequestTab(fromID, toID int) {
+	from, to := a.requestTabIndex(fromID), a.requestTabIndex(toID)
+	if from < 0 || to < 0 || from == to {
+		return
+	}
+	active, moved := a.Active(), a.tabs[from]
+	if from < to {
+		copy(a.tabs[from:to], a.tabs[from+1:to+1])
+	} else {
+		copy(a.tabs[to+1:from+1], a.tabs[to:from])
+	}
+	a.tabs[to] = moved
+	a.active = a.requestTabIndex(active.ID)
+	a.tabBarState.revealedID = 0
+}
+
+func (a *App) newRequestTabWithClipboardImport() {
+	a.NewTab()
+	a.importClipboardCurlIntoNewTab()
+}
+
+// OpenRequest shows req (from history or a collection) for editing.
+// collectionID is where it is stored, or "" when it is not saved.
+func (a *App) OpenRequest(req model.Request, collectionID string) {
+	a.Main = PageWorkbench
+	if req.ID != "" {
+		for i, t := range a.Tabs() {
+			if t.Kind == requestTabKind && t.Request.ID == req.ID {
+				a.active = i
+				return
+			}
+		}
+	}
+	t := a.Active()
+	if t.Kind != requestTabKind || t.Request.URL != "" || t.Dirty || t.Response != nil || t.Sending {
+		t = a.NewTab()
+	}
+	t.Request = req.Clone()
+	t.CollectionID = collectionID
+	t.Response, t.Err, t.Tests, t.Dirty = nil, "", nil, false
+}

@@ -1,0 +1,312 @@
+package gui
+
+import (
+	"mime"
+	"net/url"
+	"path"
+	"path/filepath"
+	"strings"
+	"unicode"
+
+	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/app"
+)
+
+var downloadMIMEExtensions = map[string]string{
+	"application/json":             "json",
+	"application/ld+json":          "json",
+	"application/problem+json":     "json",
+	"text/json":                    "json",
+	"application/xml":              "xml",
+	"text/xml":                     "xml",
+	"image/svg+xml":                "svg",
+	"text/plain":                   "txt",
+	"text/html":                    "html",
+	"text/css":                     "css",
+	"text/csv":                     "csv",
+	"text/javascript":              "js",
+	"application/javascript":       "js",
+	"text/markdown":                "md",
+	"text/event-stream":            "txt",
+	"application/pdf":              "pdf",
+	"application/zip":              "zip",
+	"application/gzip":             "gz",
+	"application/x-gzip":           "gz",
+	"application/x-tar":            "tar",
+	"application/x-7z-compressed":  "7z",
+	"application/vnd.rar":          "rar",
+	"application/x-rar-compressed": "rar",
+	"application/msword":           "doc",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+	"application/vnd.ms-excel": "xls",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         "xlsx",
+	"application/vnd.ms-powerpoint":                                             "ppt",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+	"image/png":                "png",
+	"image/jpeg":               "jpg",
+	"image/gif":                "gif",
+	"image/webp":               "webp",
+	"image/bmp":                "bmp",
+	"image/x-icon":             "ico",
+	"image/vnd.microsoft.icon": "ico",
+	"audio/mpeg":               "mp3",
+	"audio/wav":                "wav",
+	"audio/x-wav":              "wav",
+	"audio/ogg":                "ogg",
+	"video/mp4":                "mp4",
+	"video/webm":               "webm",
+	"application/octet-stream": "bin",
+}
+
+func requestDownloadSaveOptions(title, fallbackName, allFilesLabel string, resp *model.Response, requestURL string) app.SaveFileOptions {
+	name := requestDownloadFilename(fallbackName, resp, requestURL)
+	ext := cleanDownloadExt(filepath.Ext(name))
+	var filters []app.FileFilter
+	if ext != "" {
+		filters = append(filters, app.FileFilter{
+			Name:    strings.ToUpper(ext),
+			Pattern: "*." + ext,
+		})
+	}
+	if allFilesLabel != "" {
+		filters = append(filters, app.FileFilter{
+			Name:    allFilesLabel,
+			Pattern: "*.*",
+		})
+	}
+	return app.SaveFileOptions{
+		Title:            title,
+		SuggestedName:    name,
+		DefaultExtension: ext,
+		Filters:          filters,
+	}
+}
+
+func requestDownloadFilename(fallbackName string, resp *model.Response, requestURL string) string {
+	if resp != nil {
+		if name := parseContentDispositionFilename(resp.Header("Content-Disposition")); name != "" {
+			return name
+		}
+	}
+	contentType := ""
+	respURL := ""
+	if resp != nil {
+		contentType = resp.Header("Content-Type")
+		respURL = resp.URL
+	}
+	ext := downloadExtensionFromContentType(contentType)
+	fallbackStem, fallbackExt := splitDownloadFallback(fallbackName)
+	if ext == "" {
+		ext = fallbackExt
+	}
+	urlName := urlDownloadFilename(respURL)
+	if urlName == "" {
+		urlName = urlDownloadFilename(requestURL)
+	}
+	if urlName != "" {
+		if hasDownloadExtension(urlName) {
+			return urlName
+		}
+		if ext != "" {
+			return urlName + "." + ext
+		}
+		return urlName
+	}
+	if ext != "" {
+		return fallbackStem + "." + ext
+	}
+	if fallbackName != "" {
+		return fallbackName
+	}
+	return "response.bin"
+}
+
+func parseContentDispositionFilename(header string) string {
+	header = strings.TrimSpace(header)
+	if header == "" {
+		return ""
+	}
+	if _, params, err := mime.ParseMediaType(header); err == nil {
+		if name := sanitizeDownloadFilename(params["filename"]); name != "" {
+			return name
+		}
+	}
+	var star, plain string
+	for _, part := range strings.Split(header, ";") {
+		part = strings.TrimSpace(part)
+		key, value, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		value = strings.TrimSpace(value)
+		value = strings.Trim(value, `"'`)
+		switch key {
+		case "filename*":
+			if decoded := decodeRFC5987(value); decoded != "" {
+				star = decoded
+			}
+		case "filename":
+			if value != "" {
+				plain = value
+			}
+		}
+	}
+	if name := sanitizeDownloadFilename(star); name != "" {
+		return name
+	}
+	return sanitizeDownloadFilename(plain)
+}
+
+func decodeRFC5987(value string) string {
+	first := strings.IndexByte(value, '\'')
+	if first < 0 {
+		if unescaped, err := url.PathUnescape(value); err == nil {
+			return unescaped
+		}
+		return value
+	}
+	rest := value[first+1:]
+	second := strings.IndexByte(rest, '\'')
+	if second < 0 {
+		return value
+	}
+	encoded := rest[second+1:]
+	if unescaped, err := url.PathUnescape(encoded); err == nil {
+		return unescaped
+	}
+	return encoded
+}
+
+func urlDownloadFilename(rawURL string) string {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" || strings.Contains(rawURL, "{{") {
+		return ""
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	trimmed := strings.TrimRight(parsed.Path, "/")
+	if trimmed == "" {
+		return ""
+	}
+	return sanitizeDownloadFilename(path.Base(trimmed))
+}
+
+func sanitizeDownloadFilename(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	normalized := strings.ReplaceAll(raw, "\\", "/")
+	if idx := strings.LastIndexByte(normalized, '/'); idx >= 0 {
+		normalized = normalized[idx+1:]
+	}
+	var b strings.Builder
+	b.Grow(len(normalized))
+	for _, r := range normalized {
+		if r < 0x20 || r == 0x7f || unicode.IsControl(r) {
+			continue
+		}
+		switch r {
+		case '<', '>', ':', '"', '/', '\\', '|', '?', '*':
+			b.WriteByte('_')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	clean := strings.TrimLeft(b.String(), " ")
+	clean = strings.TrimRight(clean, ". ")
+	if clean == "" || clean == "." || clean == ".." {
+		return ""
+	}
+	return clean
+}
+
+func downloadExtensionFromContentType(contentType string) string {
+	contentType = strings.TrimSpace(contentType)
+	if contentType == "" {
+		return ""
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		mediaType, _, _ = strings.Cut(contentType, ";")
+		mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	} else {
+		mediaType = strings.ToLower(mediaType)
+	}
+	if ext, ok := downloadMIMEExtensions[mediaType]; ok {
+		return ext
+	}
+	if strings.HasSuffix(mediaType, "+json") {
+		return "json"
+	}
+	if strings.HasSuffix(mediaType, "+xml") {
+		return "xml"
+	}
+	if exts, err := mime.ExtensionsByType(mediaType); err == nil {
+		best := ""
+		for _, candidate := range exts {
+			ext := cleanDownloadExt(candidate)
+			if ext == "" {
+				continue
+			}
+			if best == "" || len(ext) < len(best) {
+				best = ext
+			}
+		}
+		if best != "" {
+			return best
+		}
+	}
+	return ""
+}
+
+func splitDownloadFallback(fallbackName string) (string, string) {
+	fallbackName = sanitizeDownloadFilename(fallbackName)
+	if fallbackName == "" {
+		return "response", "bin"
+	}
+	ext := cleanDownloadExt(filepath.Ext(fallbackName))
+	if ext == "" {
+		return fallbackName, "bin"
+	}
+	stem := strings.TrimSuffix(fallbackName, "."+ext)
+	if stem == "" {
+		return "response", ext
+	}
+	return stem, ext
+}
+
+func hasDownloadExtension(name string) bool {
+	ext := cleanDownloadExt(filepath.Ext(name))
+	if ext == "" {
+		return false
+	}
+	hasLetter := false
+	for i := 0; i < len(ext); i++ {
+		c := ext[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			hasLetter = true
+			break
+		}
+	}
+	return hasLetter && len(name) > len(ext)+1
+}
+
+func cleanDownloadExt(ext string) string {
+	ext = strings.TrimPrefix(strings.TrimSpace(ext), ".")
+	if ext == "" || len(ext) > 12 {
+		return ""
+	}
+	for i := 0; i < len(ext); i++ {
+		c := ext[i]
+		isLetter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		isDigit := c >= '0' && c <= '9'
+		if !isLetter && !isDigit {
+			return ""
+		}
+	}
+	return strings.ToLower(ext)
+}

@@ -1,0 +1,363 @@
+package gui
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/i18n"
+	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+type railItemID int
+
+const (
+	railItemEnvironments railItemID = iota
+	railItemHistory
+	railItemMockServer
+	railItemFunctional
+	railItemLoadTest
+	railItemCount
+)
+
+func (id railItemID) key() string {
+	switch id {
+	case railItemEnvironments:
+		return "environments"
+	case railItemHistory:
+		return "history"
+	case railItemMockServer:
+		return "mockserver"
+	case railItemFunctional:
+		return "functional"
+	case railItemLoadTest:
+		return "loadtest"
+	default:
+		return ""
+	}
+}
+
+func (id railItemID) label(s *i18n.Strings) string {
+	switch id {
+	case railItemEnvironments:
+		return s.Shell.Environments
+	case railItemHistory:
+		return s.Shell.History
+	case railItemMockServer:
+		return s.MockServer.Title
+	case railItemFunctional:
+		return s.Functional.Title
+	case railItemLoadTest:
+		return s.P3.LoadTestTitle
+	default:
+		return ""
+	}
+}
+
+func (id railItemID) icon() gfx.Icon {
+	switch id {
+	case railItemEnvironments:
+		return icons.Layers
+	case railItemHistory:
+		return icons.History
+	case railItemMockServer:
+		return icons.Radio
+	case railItemFunctional:
+		return icons.Activity
+	case railItemLoadTest:
+		return icons.Activity
+	default:
+		return icons.Settings
+	}
+}
+
+func (id railItemID) experimental() bool {
+	switch id {
+	case railItemMockServer, railItemFunctional, railItemLoadTest:
+		return true
+	default:
+		return false
+	}
+}
+
+func (id railItemID) hidden(h model.RailHidden) bool {
+	switch id {
+	case railItemEnvironments:
+		return h.Environments
+	case railItemHistory:
+		return h.History
+	case railItemMockServer:
+		return !h.ShowMockServer
+	case railItemFunctional:
+		return !h.ShowFunctional
+	case railItemLoadTest:
+		return !h.ShowLoadTest
+	default:
+		return false
+	}
+}
+
+func (id railItemID) setHidden(h *model.RailHidden, hidden bool) {
+	switch id {
+	case railItemEnvironments:
+		h.Environments = hidden
+	case railItemHistory:
+		h.History = hidden
+	case railItemMockServer:
+		h.ShowMockServer = !hidden
+	case railItemFunctional:
+		h.ShowFunctional = !hidden
+	case railItemLoadTest:
+		h.ShowLoadTest = !hidden
+	}
+}
+
+func (id railItemID) selected(a *App) bool {
+	switch id {
+	case railItemEnvironments:
+		return a.Main == PageWorkbench && a.Section == SectionEnvironments
+	case railItemHistory:
+		return a.Main == PageHistory
+	case railItemMockServer:
+		return a.Main == PageMockServer
+	case railItemFunctional:
+		return a.Main == PageFunctional
+	case railItemLoadTest:
+		return a.Main == PageLoadTest
+	default:
+		return false
+	}
+}
+
+func (id railItemID) open(a *App) {
+	switch id {
+	case railItemEnvironments:
+		a.openEnvironments()
+	case railItemHistory:
+		a.Main = PageHistory
+	case railItemMockServer:
+		a.Main = PageMockServer
+	case railItemFunctional:
+		a.Main = PageFunctional
+	case railItemLoadTest:
+		a.Main = PageLoadTest
+	}
+}
+
+func (a *App) ensureVisibleMain() {
+	for id := range railItemCount {
+		if id.hidden(a.hiddenRail) && id.selected(a) {
+			a.SelectSection(SectionAPIs)
+			return
+		}
+	}
+}
+
+func (a *App) setRailItemHidden(c ui.C, id railItemID, hidden bool) {
+	current := a.Svc.Settings.Get()
+	id.setHidden(&current.HiddenRail, hidden)
+	a.saveSettingsAfter(c, current)
+}
+
+func (a *App) resetRailVisibility(c ui.C) {
+	current := a.Svc.Settings.Get()
+	current.HiddenRail = model.RailHidden{}
+	a.saveSettingsAfter(c, current)
+}
+
+func (a *App) studioRailContextMenu(c ui.C, menu *ui.MenuItems) {
+	for id := range railItemCount {
+		visible := !id.hidden(a.hiddenRail)
+		item := menu.Item(id.label(a.S))
+		if visible {
+			item.Icon(icons.Check)
+		}
+		if item.Clicked() {
+			a.setRailItemHidden(c, id, visible)
+		}
+	}
+	menu.Separator()
+	if menu.Item(a.S.Settings.ResetRail).Disabled(!a.hiddenRail.AnyHidden()).Clicked() {
+		a.resetRailVisibility(c)
+	}
+	if menu.Item(a.S.Settings.CustomizeRail).Icon(icons.Settings).Clicked() {
+		c.After(func() {
+			a.settings.section = studioAppearance
+			a.openSettings()
+		})
+	}
+}
+
+func (a *App) studioRail(c ui.C) {
+	theme := c.Theme()
+	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space2).
+		Gap(Space1).Items(ui.Center).FocusGroup(ui.FocusVertical).
+		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
+	rail.Children(func() {
+		a.studioRailButton(c.Key("requests"), a.S.Shell.APIs, a.S.Shell.APIs, icons.Send, a.Main == PageWorkbench && a.Section == SectionAPIs, false, func() { a.SelectSection(SectionAPIs) })
+		for id := range railItemCount {
+			if id.hidden(a.hiddenRail) {
+				continue
+			}
+			itemID := id
+			label := itemID.label(a.S)
+			experimental := itemID.experimental()
+			tooltip := label
+			if experimental {
+				tooltip = label + " (" + a.S.Settings.Experimental + ")"
+			}
+			a.studioRailButton(c.Key(itemID.key()), label, tooltip, itemID.icon(), itemID.selected(a), experimental, func() { itemID.open(a) })
+		}
+		a.studioRailButton(c.Key("settings"), a.S.Settings.Title, a.S.Settings.Title, icons.Settings, a.Main == PageSettings, false, a.openSettings)
+		if ui.Shortcut(c, ui.Primary, ",") {
+			c.After(a.openSettings)
+		}
+		ui.Spacer(c)
+		if a.showRailUpdateButton() {
+			a.studioRailUpdateButton(c.Key("update"))
+		}
+		ui.Row(c).Radius(theme.Metrics.RadiusControl).Border(1, theme.Border).Children(func() { a.titlebarThemeButton(c) })
+	})
+	ui.ContextMenu(c, rail, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
+	ui.Divider(c).Vertical()
+}
+
+func (a *App) studioRailUpdateButton(c ui.C) {
+	theme := c.Theme()
+	label := a.S.Settings.DownloadUpdate
+	tooltip := label
+	if version := a.settings.latest.Version; version != "" {
+		tooltip = a.S.Settings.UpdateAvailable + " v" + version
+	}
+	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(theme.Metrics.RadiusControl).
+		Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24)).
+		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton}).Tooltip(tooltip).
+		Hover(ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))).
+		Pressed(ui.Look{}.Background(theme.Muted)).
+		Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+	button.Children(func() {
+		ui.Icon(c, icons.Download).Size(Space4, Space4).Color(theme.Primary)
+	})
+	if button.Clicked() {
+		c.After(a.openUpdateDialog)
+	}
+}
+
+func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, selected, experimental bool, action func()) {
+	theme := c.Theme()
+	color := theme.MutedForeground
+	hover := ui.Look{}.Background(theme.Hover)
+	if selected {
+		color = theme.Primary
+		hover = ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))
+	}
+	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(theme.Metrics.RadiusControl).
+		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).Tooltip(tooltip).
+		Hover(hover).Focus(ui.Look{}.Ring(2, theme.Ring))
+	if selected {
+		button.Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24))
+	}
+	button.Children(func() {
+		glyph := ui.Icon(c, icon).Size(Space4, Space4).Color(color)
+		if !selected {
+			glyph.StateFrom(button).Hover(ui.Look{}.Color(theme.Foreground)).Focus(ui.Look{}.Color(theme.Foreground))
+		}
+		if experimental {
+			ui.Slot(c).Size(Space2, Space2).Radius(gfx.RadiusFull).Background(a.palette.Warning).
+				Absolute().Top(Space1).Right(Space1)
+		}
+	})
+	if button.Clicked() {
+		c.After(func() {
+			a.commitVariableEditor()
+			action()
+		})
+	}
+	ui.ContextMenu(c, button, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
+}
+
+func studioCard(c ui.C, title string, icon gfx.Icon, body func()) {
+	studioCardWithAction(c, title, icon, nil, body)
+}
+
+func studioCardWithAction(c ui.C, title string, icon gfx.Icon, action, body func()) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Shrink(0).Pad(Space2).Gap(Space1).Background(theme.Card).
+		Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
+		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
+			ui.Icon(c, icon).Size(Space4, Space4).Color(theme.Foreground)
+			ui.Text(c, title).Bold().Grow(1).Ellipsis()
+			if action != nil {
+				action()
+			}
+		})
+		ui.Divider(c)
+		body()
+	})
+}
+
+func studioDetail(c ui.C, label, value string) {
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Width(Space6 * 4).Shrink(0).Muted().Ellipsis()
+		ui.Text(c, value).Grow(1).MinWidth(0).Ellipsis()
+	})
+}
+
+func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
+	theme, labels := c.Theme(), a.S.Request
+	ui.Scroll(c).Width(studioInspectorWidth).FillHeight().Shrink(0).Scrollbars().Children(func() {
+		ui.Column(c).FillWidth().Pad(Space1).PadRight(Space2).Gap(Space2).Children(func() {
+			studioCardWithAction(c, labels.Details, icons.Info, func() {
+				if ui.Button(c, labels.HideDetails).Small().Ghost().Icon(icons.X).IconOnly().Tooltip(labels.HideDetails).Shrink(0).Clicked() {
+					current := a.Svc.Settings.Get()
+					a.inspectorOverlay = false
+					current.ShowRequestInspector = false
+					a.saveSettingsAfter(c, current)
+				}
+			}, func() {
+				ui.Row(c).FillWidth().Items(ui.Center).Gap(Space1).Children(func() {
+					a.MethodBadge(c, tab.Request.Method)
+					ui.Text(c, a.requestTabTitle(tab)).Bold().Grow(1).Ellipsis()
+				})
+				if collection, found := a.Svc.Collections.Get(tab.CollectionID); found {
+					studioDetail(c, a.S.Collections.Collection, collection.Name)
+				}
+				if env, found := a.activeEnvironment(a.environmentCollection()); found {
+					studioDetail(c, a.S.Env.Title, env.Name)
+				}
+				studioDetail(c, labels.Params, strconv.Itoa(len(tab.Request.Params)))
+				studioDetail(c, labels.Headers, strconv.Itoa(len(tab.Request.Headers)))
+				if ui.Button(c, labels.Preview).Icon(icons.Eye).Outline().FillWidth().Clicked() {
+					c.After(func() { a.requestTab(tab).previewOpen = true })
+				}
+			})
+			if response := a.response.views[tab.ID]; tab.Response != nil && response != nil && response.source == tab.Response && !tab.Sending && tab.Err == "" {
+				studioCard(c, a.S.Response.Title, icons.Braces, func() {
+					statusColor := a.palette.StatusColor(theme, tab.Response.StatusCode)
+					ui.Text(c, tab.Response.Status).Bold().Color(statusColor).Ellipsis()
+					studioDetail(c, a.S.Response.Duration, response.duration)
+					studioDetail(c, a.S.Response.Size, response.size)
+					if response.json && response.pretty != "" {
+						ui.Paragraph(c, studioResponseExcerpt(response.pretty), 10).Mono().FillWidth().Pad(Space2).
+							FontSize(theme.Metrics.FontSizeS).Background(theme.Muted).Radius(theme.Metrics.RadiusControl)
+					}
+				})
+			}
+		})
+	})
+}
+
+func studioResponseExcerpt(value string) string {
+	lines := 0
+	for index, char := range value {
+		if char == '\n' {
+			lines++
+		}
+		if lines >= 8 || index >= 480 {
+			return strings.TrimSpace(value[:index]) + "…"
+		}
+	}
+	return value
+}

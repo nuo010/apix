@@ -1,0 +1,19 @@
+[app]
+name = "apix"
+id = "com.apix.apix"
+version = "1.0.4"
+executable = "apix"
+package = "./cmd/apix"
+icon = "assets/icon.png"
+
+[build]
+out = "dist"
+
+[mac]
+min_system = "12.0"
+category = "public.app-category.developer-tools"
+
+[windows]
+publisher = "apix"
+scope = "user"
+url = "https://github.com/apix/apix"

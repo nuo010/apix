@@ -1,0 +1,104 @@
+package gui
+
+import (
+	"bytes"
+	"image"
+	"image/draw"
+	"image/png"
+	"runtime"
+	"sync"
+
+	"github.com/apix/apix/assets"
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
+)
+
+var (
+	windowIconOnce sync.Once
+	windowIconVal  app.WindowIcon
+)
+
+func appWindowIcon() app.WindowIcon {
+	windowIconOnce.Do(func() {
+		img, err := png.Decode(bytes.NewReader(assets.IconPNG))
+		if err != nil {
+			return
+		}
+		b := img.Bounds()
+		if b.Dx() == 0 || b.Dx() != b.Dy() {
+			return
+		}
+		nrgba := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(nrgba, nrgba.Bounds(), img, b.Min, draw.Src)
+		windowIconVal = app.WindowIcon{Size: b.Dx(), RGBA: nrgba.Pix}
+	})
+	return windowIconVal
+}
+
+// windowConfig sets the window chrome on base: a custom titlebar apix paints
+// itself. Owned by the titlebar PR.
+func (a *App) windowConfig(base app.Config) app.Config {
+	base.Icon = appWindowIcon()
+	base.WindowMode = app.WindowCustomTitlebar
+	base.TitlebarHeight = TitlebarHeight
+	base.WindowControls = func() app.WindowControlsStyle {
+		theme, s := a.theme, a.S.Titlebar
+		return app.WindowControlsStyle{
+			Foreground: theme.MutedForeground, Hover: theme.Hover, Pressed: theme.Muted,
+			Close: theme.Danger, CloseForeground: theme.DangerForeground,
+			Minimize: s.Minimize, Maximize: s.Maximize, Restore: s.Restore, CloseName: s.Close,
+		}
+	}
+	return base
+}
+
+// titlebarInsets uses Viva on the host and its v0.6.0 constants when previewing
+// another platform. macOS reserves 70 px; Windows and Linux reserve three buttons.
+func (a *App) titlebarInsets() (leading, trailing float32) {
+	if a.Platform == runtime.GOOS {
+		return app.TitlebarInsets()
+	}
+	if a.Platform == "darwin" {
+		return 70, 0
+	}
+	return 0, 3 * app.WindowControlWidth
+}
+
+// titlebarStrip keeps content clear of native controls. Only the flexible empty
+// space moves the window; Viva supplies dragging and double-click maximize/zoom.
+func (a *App) titlebarStrip(c ui.C) {
+	theme := c.Theme()
+	leading, trailing := a.titlebarInsets()
+	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(theme.Card).
+		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
+		Children(func() {
+			ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(theme.Border)
+			a.titlebarBrand(c)
+			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
+			a.envSelector(c)
+			a.declareSettingsEffects(c)
+		})
+}
+
+func (a *App) titlebarBrand(c ui.C) {
+	theme := c.Theme()
+	ui.Row(c).Gap(Space2).Items(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c).Size(Space6, Space6).Radius(theme.Metrics.RadiusControl).
+			Background(a.palette.Surface).Border(1, theme.Border).
+			Center().Children(func() {
+			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(theme.Primary)
+		})
+		ui.Text(c, a.S.Common.AppName).Bold().FontSize(theme.Metrics.FontSizeL - Space1)
+	})
+}
+
+func (a *App) titlebarThemeButton(c ui.C) {
+	label, icon := a.S.Titlebar.DarkTheme, icons.Moon
+	if a.Dark() {
+		label, icon = a.S.Titlebar.LightTheme, icons.Sun
+	}
+	if ui.Button(c, label).Icon(icon).IconOnly().Ghost().Tooltip(label).Clicked() {
+		c.After(a.toggleTheme)
+	}
+}
