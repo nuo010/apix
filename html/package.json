@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
+    "test": "node --test site.test.cjs",
     "check": "wrangler deploy --dry-run",
     "deploy": "wrangler deploy"
   },

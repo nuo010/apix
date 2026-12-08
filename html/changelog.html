@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="apix 更新日志。查看每个版本的功能改进、体验优化与问题修复。">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icon.png" type="image/png">
+<title>更新日志 · apix</title>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="brand" href="./" aria-label="apix 首页"><img src="icon.png" alt="" width="32" height="32">apix<span class="brand-description">原生 API 工作台</span></a>
+    <nav aria-label="主导航">
+      <a class="nav-features" href="./#features">功能</a>
+      <a href="changelog.html" aria-current="page">更新日志</a>
+      <a class="nav-download" href="./#download">下载 <span aria-hidden="true">↓</span></a>
+      <button class="theme-toggle" type="button" aria-label="切换到深色主题" hidden><svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg><svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap changelog-main" id="main">
+  <a class="back-link" href="./">← 返回首页</a>
+  <div class="changelog-heading"><p class="eyebrow">CHANGELOG / 持续打磨</p><h1>每一步，都算数。</h1><p>新功能、小改进，还有那些不该打断你的问题。<br>在这里，看看 apix 最近发生了什么。</p></div>
+  <div class="changelog-layout">
+    <nav class="version-nav" aria-label="版本导航"><h2>版本记录</h2><div data-version-nav><a href="#v1.0.7">v1.0.7<small>最新</small></a><a href="#v1.0.6">v1.0.6</a><a href="#v1.0.5">v1.0.5</a></div></nav>
+    <div>
+      <div data-changelog>
+        <article class="changelog-entry" id="v1.0.7" aria-labelledby="title-v1.0.7">
+          <div class="entry-meta"><h2 id="title-v1.0.7">v1.0.7</h2><span class="latest-label">最新版本</span><time datetime="2026-12-08">2026.12.08</time></div>
+          <div class="entry-body"><h3>让实时消息，跟得上也停得住。</h3><ul class="release-notes"><li>修复切换 SSE 事件流时请求区和响应区的分栏高度跳动。</li><li>SSE 和 WebSocket 在列表底部自动跟随新消息，向上查看时保持滚动位置。</li><li>SSE 收到的消息改用接收图标。</li></ul></div>
+        </article>
+        <article class="changelog-entry" id="v1.0.6" aria-labelledby="title-v1.0.6">
+          <div class="entry-meta"><h2 id="title-v1.0.6">v1.0.6</h2><time datetime="2026-12-08">2026.12.08</time></div>
+          <div class="entry-body"><h3>实时调试，更清晰的工作台。</h3><ul class="release-notes"><li>精简 SSE 的请求和响应页签，事件流支持筛选、搜索、查看详情和复制正文。</li><li>SSE 和 WebSocket 消息记录显示连接状态；WebSocket 增加连接时长。</li><li>修复修改请求参数后 URL 和未保存状态未及时更新的问题。</li></ul></div>
+        </article>
+        <article class="changelog-entry" id="v1.0.5" aria-labelledby="title-v1.0.5">
+          <div class="entry-meta"><h2 id="title-v1.0.5">v1.0.5</h2><time datetime="2026-12-07">2026.12.07</time></div>
+          <div class="entry-body"><h3>把功能和使用边界，说得更清楚。</h3><ul class="release-notes"><li>更新官网功能介绍，补充 MCP、自动化测试、网络配置与加密备份说明。</li><li>新增使用说明，明确本地凭据存储、导入格式及协议支持边界。</li></ul></div>
+        </article>
+      </div>
+      <p class="changelog-bottom">准备体验新版本？<a href="./#download">下载 apix →</a></p>
+    </div>
+  </div>
+</main>
+<footer class="site-footer"><div class="wrap footer-main"><div><a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">apix</a><p>一个原生、轻快的 API 工作台。<br>专注调试，本地优先。</p></div><nav aria-label="产品链接"><h2>产品</h2><a href="./#features">功能介绍</a><a href="./#download">下载 apix</a><a href="changelog.html" aria-current="page">更新日志</a></nav><nav aria-label="了解更多"><h2>了解更多</h2><a href="./#guide">常见问题</a><a href="./#preview">工作台预览</a><a href="#top">回到顶部 ↑</a></nav></div><div class="wrap footer-bottom"><span>© 2026 apix</span><span>Made with Go + Viva. No WebView.</span></div></footer>
+</body>
+</html>

@@ -1,10 +1,33 @@
 {
   "version": "1.0.7",
+  "date": "2026-12-08",
+  "title": "让实时消息，跟得上也停得住。",
   "downloadUrl": "https://r2.aaxxs.com/apix/1.0.7/",
   "releaseNotes": [
     "修复切换 SSE 事件流时请求区和响应区的分栏高度跳动。",
     "SSE 和 WebSocket 在列表底部自动跟随新消息，向上查看时保持滚动位置。",
     "SSE 收到的消息改用接收图标。"
+  ],
+  "history": [
+    {
+      "version": "1.0.6",
+      "date": "2026-12-08",
+      "title": "实时调试，更清晰的工作台。",
+      "releaseNotes": [
+        "精简 SSE 的请求和响应页签，事件流支持筛选、搜索、查看详情和复制正文。",
+        "SSE 和 WebSocket 消息记录显示连接状态；WebSocket 增加连接时长。",
+        "修复修改请求参数后 URL 和未保存状态未及时更新的问题。"
+      ]
+    },
+    {
+      "version": "1.0.5",
+      "date": "2026-12-07",
+      "title": "把功能和使用边界，说得更清楚。",
+      "releaseNotes": [
+        "更新官网功能介绍，补充 MCP、自动化测试、网络配置与加密备份说明。",
+        "新增使用说明，明确本地凭据存储、导入格式及协议支持边界。"
+      ]
+    }
   ],
   "assets": {
     "darwin-arm64-dmg": "apix-1.0.7-darwin-arm64.dmg",
