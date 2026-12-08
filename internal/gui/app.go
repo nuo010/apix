@@ -64,6 +64,7 @@ type Tab struct {
 	job             *sendJob
 	send            *ui.EffectState[sendResult, sendKey]
 	sse             *sseState
+	sseURL          string
 	failedRedirects *model.Response
 	netlogID        string
 }
@@ -353,7 +354,7 @@ func (a *App) Cancel(t *Tab) {
 	if t.Sending {
 		if t.sse != nil {
 			t.sse.release()
-			t.sse.disconnected = true
+			t.sse.canceledAt = time.Now()
 		}
 		t.Sending = false
 		t.Err = context.Canceled.Error()
@@ -402,6 +403,8 @@ func (a *App) declareSends(c ui.C) {
 			t.sse.finish(r.Err)
 			if t.sse.status == 0 {
 				t.sse = nil
+			} else {
+				t.sseURL = t.sse.draftURL
 			}
 		}
 		a.applyScripts(t, r)

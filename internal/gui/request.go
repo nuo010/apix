@@ -749,9 +749,16 @@ func (a *App) requestSectionTabs(c ui.C, t *Tab, s *requestTabState) {
 
 func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 	theme, canvas := c.Theme(), c.Canvas()
-	counts := make([]int, len(requestSections))
+	sections := requestSections
+	if t.isSSE() {
+		sections = []requestSection{requestParams, requestHeaders, requestBody, requestSettings}
+		if !slices.Contains(sections, s.section) {
+			s.section = requestParams
+		}
+	}
+	counts := make([]int, len(sections))
 	var tabWidth float32
-	for i, section := range requestSections {
+	for i, section := range sections {
 		count := 0
 		var rows []model.KV
 		switch section {
@@ -787,8 +794,11 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 		tabWidth = max(tabWidth, width+2*Space1)
 	}
 	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
-		for i, section := range requestSections {
+		for i, section := range sections {
 			label := a.requestSectionLabel(section)
+			if t.isSSE() && section == requestSettings {
+				label = a.S.Response.SSESettings
+			}
 			caption := &s.captions[section]
 			if caption.label != label || caption.count != counts[i] {
 				caption.label, caption.count, caption.accessible = label, counts[i], label

@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ const responseMetricsWidth = Space6 * 12
 // responseTabMinWidth keeps the longest label and its count badge readable.
 const responseTabMinWidth = Space6 * 2
 
-var responseStreamSections = []responseSection{responseEvents, responseBody, responseHeaders, responseTests, responseNetlog, responseTimeline, responseCookies}
+var responseStreamSections = []responseSection{responseEvents, responseHeaders, responseTests, responseNetlog, responseTimeline}
 var responseModes = []responseMode{responsePretty, responseRaw, responsePreview}
 var responseJSONModes = []responseMode{responsePretty, responseCompact, responseRaw, responsePreview}
 
@@ -356,7 +357,7 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 	sections := responseSections
 	if streaming {
 		sections = responseStreamSections
-		if v.source != t.Response || v.section == responseLifecycle {
+		if !slices.Contains(sections, v.section) {
 			v.section = responseEvents
 		}
 	} else if v.section == responseEvents {
@@ -383,11 +384,11 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 			a.responseMetrics(c, t, v, ready)
 		})
 	})
-	if !ready && v.section != responseTests && v.section != responseNetlog {
+	if !ready && !streaming && v.section != responseTests && v.section != responseNetlog {
 		a.responsePending(c, t)
 		return
 	}
-	if ready && t.Response.Truncated {
+	if ready && !streaming && t.Response.Truncated {
 		ui.Paragraph(c, labels.Truncated, 0).Pad(Space2).Color(a.palette.Warning)
 	}
 	if v.section == responseBody {
@@ -399,6 +400,10 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 		case responseEvents:
 			a.responseSSE(c, t)
 		case responseHeaders:
+			if !ready {
+				ui.Text(c, labels.NoHeaders).Muted()
+				return
+			}
 			ui.Column(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
 				a.responseHeaderTable(c, v)
 			})
@@ -407,6 +412,10 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 		case responseNetlog:
 			a.responseNetlogView(c, t, v)
 		case responseTimeline:
+			if !ready {
+				ui.Text(c, labels.NoTimeline).Muted()
+				return
+			}
 			a.responseTimelineChart(c, v)
 		case responseLifecycle:
 			a.responseLifecycleView(c, t)
@@ -647,6 +656,10 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, section := range sections {
 			label := a.responseSectionTabLabel(section)
+			streaming := len(sections) > 0 && sections[0] == responseEvents
+			if streaming && section == responseTests {
+				label = a.S.Response.SSETests
+			}
 			accessibleLabel := label
 			if section == responseTests && v.testsCount > 0 {
 				accessibleLabel = v.testsLabel
@@ -668,7 +681,7 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 			tab := ui.TabBase(c.KeyInt(int(section)), &v.section, section, accessibleLabel).
 				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center).
 				Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
-			if v.section == section {
+			if v.section == section && !streaming {
 				tab.Background(theme.Accent)
 			}
 			tab.Radius(theme.Metrics.RadiusControl)

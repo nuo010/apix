@@ -33,6 +33,17 @@ func flushSSE(w http.ResponseWriter, body string) {
 	w.(http.Flusher).Flush()
 }
 
+func clickSSEEvent(h *harness, row int) {
+	h.t.Helper()
+	bounds, ok := h.App.Active().sse.table.CellRect(row, 3)
+	if !ok {
+		h.t.Fatalf("SSE row %d not visible", row)
+	}
+	if err := h.D.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func TestNewHTTPRequestStreamsSSEAndDisconnects(t *testing.T) {
 	closed := make(chan struct{})
 	h, url := newSSEHarness(t, func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +66,7 @@ func TestNewHTTPRequestStreamsSSEAndDisconnects(t *testing.T) {
 	h.click(h.App.S.Request.Send)
 	h.waitFor("live SSE event", func() bool { return tab.Sending && h.shows("subscribed from menu") })
 	h.click(h.App.S.Response.SSEDisconnect)
-	h.waitFor("stream disconnected", func() bool { return !tab.Sending && h.shows(h.App.S.Response.SSEDisconnected) })
+	h.waitFor("stream disconnected", func() bool { return !tab.Sending && h.shows(h.App.S.Response.SSECanceled) })
 	assertSSEClosed(t, closed)
 }
 
@@ -148,16 +159,22 @@ func TestResponseSSEEarlyThenFinalThroughExecution(t *testing.T) {
 	tab.Request.TestScript = `pm.test("stream response", function(){ pm.response.to.have.status(200); });`
 	requestRepaint(h)
 	h.click(h.App.S.Request.Send)
-	h.waitFor("early stream event", func() bool { return h.shows("private-first") && h.shows("multiline") })
+	h.waitFor("early stream event", func() bool { return h.shows("private-first multiline") })
+	clickSSEEvent(h, 1)
 	if !tab.Sending || tab.Response != nil || !h.shows("Type: update") || !h.shows("ID: alpha") || len(h.Svc.History.List()) != 0 || len(tab.Tests) != 0 {
 		t.Fatal("live event or execution timing was incorrect")
 	}
 	close(more)
 	h.waitFor("second live batch", func() bool { return len(tab.sse.events) == 2 && tab.Sending })
-	h.click("Event 2")
+	if !h.shows("Type: update") || !h.shows("ID: alpha") || !h.shows("multiline") {
+		t.Fatal("new events replaced the open details")
+	}
+	h.click(h.App.S.WebSocket.Close)
+	clickSSEEvent(h, 2)
 	if !h.shows("second-event") || !h.shows("ID: alpha") {
 		t.Fatal("second event and effective ID are unavailable")
 	}
+	h.click(h.App.S.WebSocket.Close)
 	close(finish)
 	h.waitFor("final HTTP response", func() bool { return !tab.Sending && tab.Response != nil && h.shows("Stream ended") })
 	if len(tab.Tests) != 1 || !tab.Tests[0].Passed || string(tab.Response.Body) != first+second || tab.Response.URL != url+"/events" {
@@ -209,7 +226,7 @@ func TestResponseSSETabOwnershipAndDisconnect(t *testing.T) {
 		t.Fatal("resend retained stale events or changed the other tab")
 	}
 	h.click("Disconnect")
-	h.waitFor("disconnected state", func() bool { return h.shows("Disconnected") })
+	h.waitFor("disconnected state", func() bool { return h.shows(h.App.S.Response.SSECanceled) })
 	assertSSEClosed(t, newClosed)
 	if first.Sending || !h.shows("marker/new") || !second.Sending {
 		t.Fatal("disconnect reset inspected events or changed the other tab")
@@ -265,15 +282,11 @@ func TestResponseSSERollsWhileConnected(t *testing.T) {
 	h.App.Send(tab)
 	requestRepaint(h)
 	h.waitFor("initial latest event", func() bool { return tab.Sending && h.shows("second-event") })
-	h.click("Event 1")
 	close(more)
-	h.waitFor("third event is listed", func() bool { return h.shows("Event 3") })
-	if !h.shows("first-event") {
-		t.Fatal("new events replaced a selection still in the window")
-	}
+	h.waitFor("third event is listed", func() bool { return h.shows("third-event") })
 	close(burst)
 	h.waitFor("latest event while streaming", func() bool { return tab.Sending && h.shows("newest-event") })
-	if !h.shows(h.App.S.Response.SSEOverflow) || !h.shows(fmt.Sprintf("Event %d", total)) ||
+	if !h.shows(h.App.S.Response.SSEOverflow) || tab.sse.events[len(tab.sse.events)-1].number != total ||
 		len(tab.sse.events) != maxSSEEvents || tab.sse.events[0].number != total-maxSSEEvents+1 {
 		t.Fatal("live stream did not show the newest bounded events with stable numbering")
 	}
@@ -362,8 +375,87 @@ func TestResponseSSEPreservesOrdinarySend(t *testing.T) {
 	requestRepaint(h)
 	h.click(h.App.S.Request.Send)
 	h.waitFor("ordinary body", func() bool { return h.shows("ordinary-response") })
-	if tab.sse != nil || h.shows("SSE events") {
+	if tab.sse != nil || h.shows(h.App.S.Response.SSEEvents) {
 		t.Fatal("ordinary send adopted an SSE view")
+	}
+}
+
+func TestSSEShowsOnlyStreamTabs(t *testing.T) {
+	h, url := newSSEHarness(t, func(w http.ResponseWriter, r *http.Request) {
+		flushSSE(w, "data: stream-tabs\n\n")
+		<-r.Context().Done()
+	})
+	tab := h.App.Active()
+	tab.Request.URL = url
+	a, labels := h.App, h.App.S.Response
+	s := a.requestTab(tab)
+	s.section = requestAuth
+	a.Send(tab)
+	requestRepaint(h)
+	h.waitFor("stream detected", func() bool { return h.shows("stream-tabs") })
+	if s.section != requestParams || h.shows(a.S.Request.Auth) || h.shows(a.S.Request.Scripts) || h.shows(a.S.Common.Notes) || h.shows(labels.Cookies) {
+		t.Fatal("stream displays unrelated request or response tabs")
+	}
+	for _, label := range []string{labels.SSEEvents, labels.SSETests, labels.Netlog.Title, labels.Timeline, labels.SSESettings} {
+		if !h.shows(label) {
+			t.Fatalf("missing stream tab %q", label)
+		}
+	}
+	responseClickTab(h, labels.Timeline)
+	if !h.shows(labels.NoTimeline) || h.shows("stream-tabs") {
+		t.Fatal("timeline tab did not switch while streaming")
+	}
+	responseClickTab(h, labels.SSEEvents)
+	h.click(labels.SSEDisconnect)
+	if !h.shows(labels.SSECanceled) {
+		t.Fatal("missing cancellation row")
+	}
+}
+
+func TestSSELogFiltersAndClearsWhileConnected(t *testing.T) {
+	more := make(chan struct{})
+	h, url := newSSEHarness(t, func(w http.ResponseWriter, r *http.Request) {
+		flushSSE(w, "id: alpha\nevent: update\ndata: Café\ndata: READY\n\nid: beta\nevent: update\ndata: already\n\nid: gamma\ndata: ready\n\n")
+		select {
+		case <-more:
+			fmt.Fprint(w, "id: delta\nevent: update\ndata: ready again\n\n")
+			w.(http.Flusher).Flush()
+		case <-r.Context().Done():
+			return
+		}
+		<-r.Context().Done()
+	})
+	tab := h.App.Active()
+	tab.Request.URL = url
+	h.App.Send(tab)
+	requestRepaint(h)
+	h.waitFor("three events in the log", func() bool { return h.shows("Café READY") && len(tab.sse.visible) == 4 })
+	s := tab.sse
+	if s.visible[0].kind != sseOpened || s.rows[0][2] != "—" || s.visible[1].Type != "update" || s.rows[1][3] != "Café READY" || s.rows[1][2] == "—" {
+		t.Fatalf("wrong SSE columns: %v", s.rows)
+	}
+	h.click(h.App.S.Response.SSETypeFilter)
+	collectionsOption(h, "update")
+	h.typeInto(h.App.S.Response.SSESearch, "ready")
+	if len(s.visible) != 2 || !h.shows("Showing 2 / 3") {
+		t.Fatal("type filter and case-insensitive search did not intersect")
+	}
+	h.click(h.App.S.P3.EditorWord)
+	if len(s.visible) != 1 || s.visible[0].ID != "alpha" {
+		t.Fatal("whole-word search did not exclude partial matches")
+	}
+	h.click(h.App.S.P3.EditorCase)
+	if len(s.visible) != 0 || !h.shows(h.App.S.Response.NoMatches) {
+		t.Fatal("case-sensitive search did not exclude uppercase data")
+	}
+	h.click(h.App.S.Response.SSEClear)
+	if len(s.events) != 0 || !tab.Sending || s.search != "ready" || s.filter != "update" || s.lastID != "gamma" {
+		t.Fatal("clearing did not preserve the live connection, filters, or resume ID")
+	}
+	close(more)
+	h.waitFor("new event after clear", func() bool { return h.shows("ready again") && h.shows("Showing 1 / 1") })
+	if len(s.events) != 1 || s.events[0].ID != "delta" {
+		t.Fatal("cleared events resurfaced")
 	}
 }
 
@@ -383,7 +475,8 @@ func TestSSEReconnectResumesFromLastEventID(t *testing.T) {
 	collectionsOption(h, h.App.S.Collections.NewRequest)
 	h.typeInto(h.App.S.Request.URL, url)
 	h.click(h.App.S.Request.Send)
-	h.waitFor("stream failure", func() bool { return h.shows(h.App.S.Response.SSEFailed) })
+	h.waitFor("stream failure", func() bool { return h.shows(fmt.Sprintf(h.App.S.Response.SSEError, "")) })
+	h.click(h.App.S.Response.SSEClear)
 	h.click(h.App.S.Response.SSEReconnect)
 	select {
 	case id := <-resumed:

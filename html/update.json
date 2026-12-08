@@ -1,16 +1,17 @@
 {
-  "version": "1.0.5",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.5/",
+  "version": "1.0.6",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.6/",
   "releaseNotes": [
-    "更新官网功能介绍，补充 MCP、自动化测试、网络配置与加密备份说明。",
-    "新增使用说明，明确本地凭据存储、导入格式及协议支持边界。"
+    "精简 SSE 的请求和响应页签，事件流支持筛选、搜索、查看详情和复制正文。",
+    "SSE 和 WebSocket 消息记录显示连接状态；WebSocket 增加连接时长。",
+    "修复修改请求参数后 URL 和未保存状态未及时更新的问题。"
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.5-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.5-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.5-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.5-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.5-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.5-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.6-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.6-darwin-amd64.dmg",
+    "windows-amd64-zip": "apix-1.0.6-windows-amd64.zip",
+    "windows-arm64-zip": "apix-1.0.6-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.6-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.6-linux-arm64.tar.gz"
   }
 }

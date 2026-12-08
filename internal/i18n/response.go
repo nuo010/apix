@@ -78,6 +78,10 @@ type Response struct {
 	PreviewUnavailable                   string
 	EmptyPreview                         string
 	SSEEvents                            string
+	SSESettings                          string
+	SSETests                             string
+	SSECanceled                          string
+	SSEError                             string
 	SSEConnected                         string
 	SSEDisconnect                        string
 	SSEDisconnected                      string
@@ -87,7 +91,11 @@ type Response struct {
 	SSEReconnect                         string
 	SSEOverflow                          string
 	SSEEmpty                             string
-	SSEEventNumber                       string
+	SSETypeFilter                        string
+	SSESearch                            string
+	SSEClear                             string
+	SSECount                             string
+	SSEDetail                            string
 	SSEEventType                         string
 	SSEEventID                           string
 	Netlog                               ResponseNetlog
@@ -114,10 +122,12 @@ type ResponseNetlog struct {
 var responseZh = Response{
 	OtherStatusCodes: "其他常用状态码",
 	SearchRegex:      "正则表达式", InvalidSearchRegex: "正则无效",
-	SSEEvents: "SSE 事件", SSEConnected: "流已连接", SSEDisconnect: "断开连接", SSEDisconnected: "已断开连接",
+	SSEEvents: "事件流", SSESettings: "设置", SSETests: "测试结果", SSECanceled: "用户已取消", SSEError: "错误：%s",
+	SSEConnected: "已连接 SSE 流", SSEDisconnect: "断开连接", SSEDisconnected: "已断开连接",
 	SSEEnded: "流已结束", SSETimedOut: "流已超时", SSEFailed: "读取事件流失败", SSEReconnect: "重新连接",
 	SSEOverflow: "部分事件超出查看上限，无法显示。", SSEEmpty: "暂无完整事件。",
-	SSEEventNumber: "事件 %d", SSEEventType: "类型：%s", SSEEventID: "ID：%s",
+	SSETypeFilter: "事件类型", SSESearch: "查找事件…", SSEClear: "清空事件", SSECount: "显示 %d / %d", SSEDetail: "事件详情",
+	SSEEventType: "类型：%s", SSEEventID: "ID：%s",
 	Title: "响应", EmptyHint: "点击发送或按 %s 查看响应。",
 	Sending: "正在发送请求…", Canceled: "请求已取消", ErrorTitle: "请求失败", Success: "请求成功", Received: "接口响应已返回",
 	Duration: "耗时", Size: "大小", Truncated: "响应内容已被截断。",
@@ -162,10 +172,12 @@ var responseZh = Response{
 var responseEn = Response{
 	OtherStatusCodes: "Other common status codes",
 	SearchRegex:      "Regular expression", InvalidSearchRegex: "Invalid regex",
-	SSEEvents: "SSE events", SSEConnected: "Stream connected", SSEDisconnect: "Disconnect", SSEDisconnected: "Disconnected",
+	SSEEvents: "Event stream", SSESettings: "Settings", SSETests: "Test results", SSECanceled: "Canceled by user", SSEError: "Error: %s",
+	SSEConnected: "Connected to SSE stream", SSEDisconnect: "Disconnect", SSEDisconnected: "Disconnected",
 	SSEEnded: "Stream ended", SSETimedOut: "Stream timed out", SSEFailed: "Could not read the event stream", SSEReconnect: "Reconnect",
 	SSEOverflow: "Some events exceeded the inspection limits and could not be shown.", SSEEmpty: "No complete events yet.",
-	SSEEventNumber: "Event %d", SSEEventType: "Type: %s", SSEEventID: "ID: %s",
+	SSETypeFilter: "Event type", SSESearch: "Find events…", SSEClear: "Clear events", SSECount: "Showing %d / %d", SSEDetail: "Event details",
+	SSEEventType: "Type: %s", SSEEventID: "ID: %s",
 	Title: "Response", EmptyHint: "Press Send or %s to view a response.",
 	Sending: "Sending request…", Canceled: "Request canceled", ErrorTitle: "Request failed", Success: "Request succeeded", Received: "Response received",
 	Duration: "Time", Size: "Size", Truncated: "The response body was truncated.",
