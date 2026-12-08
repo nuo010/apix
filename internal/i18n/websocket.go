@@ -12,6 +12,7 @@ type WebSocket struct {
 	NoHandshake, All, BinaryFilter, Filter, Search, NoMatches        string
 	Type, Time, Interval, Size, Content, MessageCount                string
 	HandshakeRequest, HandshakeResponse, RemoteClosed                string
+	StatusConnected, StatusCanceled, StatusDisconnected              string
 	ConnectingHint, ConnectFailed                                    string
 	ErrURL, ErrCanceled, ErrTimeout, ErrDNS, ErrRefused              string
 	ErrTLS, ErrReset, ErrProxy, ErrNetwork, ErrReservedHeader        string
@@ -37,6 +38,7 @@ var websocketZh = WebSocket{
 	Type: "类型", Time: "时间", Interval: "间隔", Size: "大小", Content: "内容",
 	MessageCount:     "显示 %d / %d · 发送 %d · 接收 %d",
 	HandshakeRequest: "握手请求头", HandshakeResponse: "握手响应头", RemoteClosed: "服务器已断开连接",
+	StatusConnected: "WebSocket 已连接", StatusCanceled: "用户已取消", StatusDisconnected: "已断开连接",
 	ConnectingHint: "正在连接…", ConnectFailed: "连接失败",
 	ErrURL: "WebSocket 地址无效，请使用 ws:// 或 wss:// 开头的完整地址。", ErrCanceled: "连接已取消。",
 	ErrTimeout: "连接超时，服务器未在限定时间内响应。", ErrDNS: "无法解析服务器域名，请检查地址和网络。",
@@ -67,6 +69,7 @@ var websocketEn = WebSocket{
 	Type: "Type", Time: "Time", Interval: "Interval", Size: "Size", Content: "Content",
 	MessageCount:     "Showing %d / %d · Sent %d · Received %d",
 	HandshakeRequest: "Handshake request headers", HandshakeResponse: "Handshake response headers", RemoteClosed: "Server closed the connection",
+	StatusConnected: "WebSocket connected", StatusCanceled: "Canceled by user", StatusDisconnected: "Disconnected",
 	ConnectingHint: "Connecting…", ConnectFailed: "Connection failed",
 	ErrURL: "Invalid WebSocket URL. Use a full address starting with ws:// or wss://.", ErrCanceled: "Connection canceled.",
 	ErrTimeout: "Connection timed out while waiting for the server.", ErrDNS: "Could not resolve the server name. Check the address and network.",

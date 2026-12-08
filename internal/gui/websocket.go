@@ -54,10 +54,12 @@ type websocketTab struct {
 	read        *ui.EffectState[websocketMessage, *websocketRead]
 	write       *ui.EffectState[time.Time, *websocketWrite]
 	ping        *ui.EffectState[struct{}, *websocketPing]
+	tick        *ui.EffectState[struct{}, *websocketTick]
 	dialJob     *websocketDial
 	readJob     *websocketRead
 	writeJob    *websocketWrite
 	pingJob     *websocketPing
+	tickJob     *websocketTick
 	pingValue   int
 	pingText    string
 	connecting  bool
@@ -99,6 +101,7 @@ type websocketTab struct {
 	messageSeq                    int
 	sentCount                     int
 	recvCount                     int
+	connectedAt                   time.Time
 }
 
 type websocketRepeat struct {
@@ -214,12 +217,19 @@ type websocketPing struct {
 	interval time.Duration
 }
 
+// websocketTick names one second of the connected clock; a finished run is
+// replaced by a new key, so the effect keeps waking the window once a second.
+type websocketTick struct {
+	conn *websocket.Conn
+}
+
 type websocketMessageKind uint8
 
 const (
 	websocketSent websocketMessageKind = iota
 	websocketReceived
 	websocketEventError
+	websocketStatus
 )
 
 type websocketMessage struct {
@@ -230,6 +240,7 @@ type websocketMessage struct {
 	id       int
 	size     int
 	interval time.Duration
+	warn     bool
 }
 
 func (a *App) newWebSocket(n collectionNode) {
@@ -334,6 +345,16 @@ func (a *App) websocketTab(t *Tab) *websocketTab {
 			}
 			return started, job.conn.WriteBinary(job.data)
 		})
+		s.tick = ui.NewEffectKeyed(func(ctx context.Context, _ *websocketTick) (struct{}, error) {
+			timer := time.NewTimer(time.Second)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return struct{}{}, ctx.Err()
+			case <-timer.C:
+				return struct{}{}, nil
+			}
+		})
 		a.websocket.tabs[t.ID] = s
 	}
 	return s
@@ -368,6 +389,7 @@ func (s *websocketTab) disconnect() {
 	}
 	s.connecting, s.reading, s.writing = false, false, false
 	s.pingJob = nil
+	s.tickJob, s.connectedAt = nil, time.Time{}
 	s.repeating, s.repeatJob = false, nil
 	s.flushReceived()
 }
@@ -381,6 +403,13 @@ func (s *websocketTab) flushReceived() {
 
 func (s *websocketTab) appendError() {
 	s.append(websocketMessage{at: time.Now(), kind: websocketEventError, text: s.errorText})
+	s.table.Scroll.ScrollToEnd()
+}
+
+// appendStatus records a connection lifecycle message in the message log, so
+// the session reads as one timeline next to the frames it exchanged.
+func (s *websocketTab) appendStatus(text string, warn bool) {
+	s.append(websocketMessage{at: time.Now(), kind: websocketStatus, text: text, warn: warn})
 	s.table.Scroll.ScrollToEnd()
 }
 
@@ -401,6 +430,12 @@ func (s *websocketTab) append(message websocketMessage) {
 		s.log = s.log[:499]
 	}
 	s.log = append(s.log, message)
+}
+
+// websocketElapsed renders how long a connection has been up as HH:MM:SS.
+func websocketElapsed(d time.Duration) string {
+	seconds := int(d.Seconds())
+	return fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds%3600/60, seconds%60)
 }
 
 func websocketPreview(text, truncated string) string {
@@ -474,7 +509,9 @@ func (a *App) declareWebSockets(c ui.C) {
 				s.dialJob.adopted.Store(true)
 				s.conn, s.errorText = connected.conn, ""
 				s.handshake = s.conn.Handshake()
+				s.connectedAt = time.Now()
 				s.event(a.S.WebSocket.Connected + " · " + s.handshake.Status)
+				s.appendStatus(a.S.WebSocket.StatusConnected, false)
 			} else if connected != nil && connected.conn != nil {
 				connected.conn.Close()
 			}
@@ -563,6 +600,7 @@ func (a *App) declareWebSockets(c ui.C) {
 						s.event(a.S.WebSocket.Error)
 					} else {
 						s.event(a.S.WebSocket.RemoteClosed)
+						s.appendStatus(a.S.WebSocket.RemoteClosed, true)
 						s.disconnect()
 					}
 				} else if s.writing {
@@ -571,6 +609,18 @@ func (a *App) declareWebSockets(c ui.C) {
 					s.append(message)
 				}
 			}
+		}
+		// The connected clock repaints only the tab the user is looking at.
+		if s.conn != nil && tab == a.Active() {
+			if _, _, ok := s.tick.Take(); ok {
+				s.tickJob = nil
+			}
+			if s.tickJob == nil || s.tickJob.conn != s.conn {
+				s.tickJob = &websocketTick{conn: s.conn}
+			}
+			ui.Effect(c.KeyInt(id), s.tick, s.tickJob)
+		} else {
+			s.tickJob = nil
 		}
 	}
 }
@@ -681,7 +731,12 @@ func (a *App) websocketPane(c ui.C, t *Tab) {
 						caption = a.S.Common.Cancel
 					}
 					if ui.Button(c, caption).Icon(icons.X).Height(theme.Metrics.ControlHeight + Space1).Clicked() {
-						s.event(labels.Disconnected)
+						status, event := labels.StatusDisconnected, labels.Disconnected
+						if s.connecting {
+							status, event = labels.StatusCanceled, labels.StatusCanceled
+						}
+						s.event(event)
+						s.appendStatus(status, true)
 						s.disconnect()
 					}
 				} else if ui.Button(c, labels.Connect).Icon(icons.Activity).Height(theme.Metrics.ControlHeight + Space1).
@@ -722,8 +777,12 @@ func (a *App) websocketPane(c ui.C, t *Tab) {
 						switch s.section {
 						case requestParams:
 							if a.kvTable(c, &request.params, &t.Request.Params) {
-								c.After(func() { requestURLFromParams(&t.Request) })
 								t.Dirty = true
+								requestURLFromParams(&t.Request)
+								c.After(func() {
+									t.Dirty = true
+									requestURLFromParams(&t.Request)
+								})
 							}
 						case requestHeaders:
 							if a.kvTable(c, &s.headers, &t.Request.Headers) {
@@ -881,6 +940,9 @@ func (a *App) websocketResponse(c ui.C, t *Tab, s *websocketTab) {
 		}
 		statusDot(c, color)
 		ui.Text(c, status).Color(color).FontSize(theme.Metrics.FontSizeS)
+		if s.conn != nil {
+			ui.Text(c, websocketElapsed(time.Since(s.connectedAt))).Muted().Mono().FontSize(theme.Metrics.FontSizeS)
+		}
 		if s.handshake.StatusCode > 0 {
 			ui.Text(c, strconv.Itoa(s.handshake.StatusCode)+" · "+strconv.FormatInt(s.handshake.Duration.Milliseconds(), 10)+" ms").Muted().FontSize(theme.Metrics.FontSizeS)
 		}
@@ -926,7 +988,7 @@ func (s *websocketTab) prepareMessages() {
 		}
 		interval := "—"
 		size := ""
-		if message.kind != websocketEventError {
+		if message.kind == websocketSent || message.kind == websocketReceived {
 			size = strconv.Itoa(message.size) + " B"
 		}
 		if message.interval > 0 {
@@ -995,6 +1057,11 @@ func (a *App) websocketMessages(c ui.C, s *websocketTab) {
 				icon, color = icons.Download, theme.Success
 			case websocketEventError:
 				icon, color = icons.TriangleAlert, a.palette.Warning
+			case websocketStatus:
+				icon, color = icons.CircleCheck, theme.Success
+				if message.warn {
+					icon, color = icons.TriangleAlert, a.palette.Warning
+				}
 			}
 			size := float32(compactIconSize)
 			bounds := gfx.Rect{X: rect.X + (rect.Width-size)/2, Y: rect.Y + (rect.Height-size)/2, Width: size, Height: size}

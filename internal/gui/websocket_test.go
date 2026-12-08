@@ -95,8 +95,11 @@ func TestWebSocketShowsConnectingAndAllowsCancel(t *testing.T) {
 	}
 	h.click(h.App.S.Common.Cancel)
 	h.pump()
-	if s.connecting || s.conn != nil || len(s.log) != 0 || h.shows(h.App.S.WebSocket.ConnectingHint) {
+	if s.connecting || s.conn != nil || h.shows(h.App.S.WebSocket.ConnectingHint) {
 		t.Fatal("cancel did not clear the connection indicator")
+	}
+	if len(s.log) != 1 || s.log[0].kind != websocketStatus || !s.log[0].warn || s.log[0].text != h.App.S.WebSocket.StatusCanceled {
+		t.Fatalf("cancel did not record a status message: %+v", s.log)
 	}
 }
 
@@ -190,19 +193,27 @@ func TestWebSocketConnectSendReceiveAndDisconnect(t *testing.T) {
 	h.pump()
 	h.typeInto(h.App.S.WebSocket.URL, "ws"+strings.TrimPrefix(server.URL, "http"))
 	h.click(h.App.S.WebSocket.Connect)
-	h.waitFor("connection", func() bool { return h.shows(h.App.S.WebSocket.Connected) })
+	tab := h.App.Active()
+	h.waitFor("connection", func() bool { return h.App.websocket.tabs[tab.ID].conn != nil })
 	h.typeInto(h.App.S.WebSocket.Message, "hello")
 	collectionsOption(h, h.App.S.WebSocket.Send)
 	h.waitFor("echo", func() bool {
-		return len(h.App.websocket.tabs[h.App.Active().ID].log) == 2
+		return len(websocketFrames(h.App.websocket.tabs[tab.ID])) == 2
 	})
-	log := h.App.websocket.tabs[h.App.Active().ID].log
+	s := h.App.websocket.tabs[tab.ID]
+	log := websocketFrames(s)
 	if log[0].text != "hello" || log[0].kind != websocketSent || log[1].text != "hello" || log[1].kind != websocketReceived {
 		t.Fatalf("message directions were lost: %+v", log)
+	}
+	if len(s.log) != 3 || s.log[0].kind != websocketStatus || s.log[0].warn || s.log[0].text != h.App.S.WebSocket.StatusConnected {
+		t.Fatalf("connection status message missing: %+v", s.log)
 	}
 	h.click(h.App.S.WebSocket.Disconnect)
 	if !h.shows(h.App.S.WebSocket.Disconnected) {
 		t.Fatal("disconnect did not update status")
+	}
+	if last := s.log[len(s.log)-1]; last.kind != websocketStatus || !last.warn || last.text != h.App.S.WebSocket.StatusDisconnected {
+		t.Fatalf("disconnect status message missing: %+v", s.log)
 	}
 }
 
@@ -215,10 +226,11 @@ func TestWebSocketHexModeSendsBinaryFrame(t *testing.T) {
 			h.click(h.App.S.WebSocket.Hex)
 			h.typeInto(h.App.S.WebSocket.Message, "00 01 AB ff")
 			collectionsOption(h, h.App.S.WebSocket.Send)
-			h.waitFor("binary echo", func() bool { return len(s.log) == 2 })
-			if !s.log[0].binary || s.log[0].kind != websocketSent || !s.log[1].binary || s.log[1].kind != websocketReceived ||
-				s.log[0].text != "0001abff" || s.log[1].text != "0001abff" {
-				t.Fatalf("binary send/receive must use the same hex encoding: %+v", s.log)
+			h.waitFor("binary echo", func() bool { return len(websocketFrames(s)) == 2 })
+			frames := websocketFrames(s)
+			if !frames[0].binary || frames[0].kind != websocketSent || !frames[1].binary || frames[1].kind != websocketReceived ||
+				frames[0].text != "0001abff" || frames[1].text != "0001abff" {
+				t.Fatalf("binary send/receive must use the same hex encoding: %+v", frames)
 			}
 			if s.message != "" || s.rows[0][0] != "" {
 				t.Fatal("successful binary send did not clear draft or label the encoding")
@@ -274,7 +286,8 @@ func TestWebSocketPingIntervalSendsHeartbeats(t *testing.T) {
 	websocketRequestSection(h, requestSettings)
 	collectionsReplace(h, h.App.S.Request.PingInterval, "100")
 	h.click(h.App.S.WebSocket.Connect)
-	h.waitFor("connection", func() bool { return h.shows(h.App.S.WebSocket.Connected) })
+	s := h.App.websocket.tabs[h.App.Active().ID]
+	h.waitFor("connection", func() bool { return s.conn != nil })
 	received := 0
 	h.waitFor("two heartbeats", func() bool {
 		for {
@@ -286,9 +299,8 @@ func TestWebSocketPingIntervalSendsHeartbeats(t *testing.T) {
 			}
 		}
 	})
-	s := h.App.websocket.tabs[h.App.Active().ID]
-	if len(s.log) != 0 {
-		t.Fatalf("heartbeats should not be logged: %+v", s.log)
+	if len(websocketFrames(s)) != 0 {
+		t.Fatalf("heartbeats should not be logged: %+v", websocketFrames(s))
 	}
 	for _, off := range []string{"0", ""} {
 		collectionsReplace(h, h.App.S.Request.PingInterval, off)
@@ -353,8 +365,8 @@ func websocketHeartbeatTimeout(t *testing.T, lang i18n.Lang) {
 	websocketRequestSection(h, requestSettings)
 	collectionsReplace(h, h.App.S.Request.PingInterval, "120")
 	h.click(h.App.S.WebSocket.Connect)
-	h.waitFor("connection", func() bool { return h.shows(h.App.S.WebSocket.Connected) })
 	tab := func() *websocketTab { return h.App.websocket.tabs[h.App.Active().ID] }
+	h.waitFor("connection", func() bool { return tab().conn != nil })
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		h.pump()
@@ -369,7 +381,7 @@ func websocketHeartbeatTimeout(t *testing.T, lang i18n.Lang) {
 	if tab().errorText != h.App.S.WebSocket.PingTimeout || !h.shows(h.App.S.WebSocket.PingTimeout) {
 		t.Fatalf("heartbeat timeout error = %q, want localized %q", tab().errorText, h.App.S.WebSocket.PingTimeout)
 	}
-	if h.shows(h.App.S.WebSocket.Connected) {
+	if tab().conn != nil {
 		t.Fatal("half-open connection still shown as connected")
 	}
 }
@@ -495,7 +507,7 @@ func TestWebSocketInvalidHexKeepsDraftAndConnection(t *testing.T) {
 				}
 				h.App.websocketSend(s)
 				collectionsPaint(h)
-				if s.message != text || s.writing || s.writeJob != nil || s.conn != conn || s.errorText != "" || len(s.log) != 0 ||
+				if s.message != text || s.writing || s.writeJob != nil || s.conn != conn || s.errorText != "" || len(websocketFrames(s)) != 0 ||
 					!h.shows(h.App.S.WebSocket.HexError) || h.shows(h.App.S.WebSocket.Error+":") {
 					t.Fatalf("invalid hex %q lost the draft, scheduled a send, or disconnected", text)
 				}
@@ -504,8 +516,8 @@ func TestWebSocketInvalidHexKeepsDraftAndConnection(t *testing.T) {
 			if err := h.D.Key(gfx.KeyEnter, ui.Primary); err != nil {
 				t.Fatal(err)
 			}
-			h.waitFor("corrected hex echo", func() bool { return len(s.log) == 2 })
-			if s.hexError || s.message != "" || s.conn != conn || s.log[1].text != "0102ab" {
+			h.waitFor("corrected hex echo", func() bool { return len(websocketFrames(s)) == 2 })
+			if s.hexError || s.message != "" || s.conn != conn || websocketFrames(s)[1].text != "0102ab" {
 				t.Fatal("correcting hex did not send successfully on the same connection")
 			}
 		})
@@ -552,7 +564,7 @@ func TestWebSocketSendDraftLifecycle(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("send effect did not start")
 			}
-			if !s.writing || s.message != draft || len(s.log) != 0 {
+			if !s.writing || s.message != draft || len(websocketFrames(s)) != 0 {
 				t.Fatal("draft cleared before asynchronous send succeeded")
 			}
 			job := s.writeJob
@@ -570,12 +582,12 @@ func TestWebSocketSendDraftLifecycle(t *testing.T) {
 				if want == "" {
 					want = draft
 				}
-				if s.conn != nil || s.errorText != h.App.S.WebSocket.ErrGeneric+writer.err.Error() || len(s.log) != 1 || s.log[0].kind != websocketEventError {
+				if s.conn != nil || s.errorText != h.App.S.WebSocket.ErrGeneric+writer.err.Error() || len(websocketFrames(s)) != 1 || websocketFrames(s)[0].kind != websocketEventError {
 					t.Fatal("network failure was not reported as a connection error")
 				}
 			} else {
-				h.waitFor("echo", func() bool { return len(s.log) == 2 })
-				if s.conn == nil || s.log[0].kind != websocketSent || s.log[1].kind != websocketReceived {
+				h.waitFor("echo", func() bool { return len(websocketFrames(s)) == 2 })
+				if s.conn == nil || websocketFrames(s)[0].kind != websocketSent || websocketFrames(s)[1].kind != websocketReceived {
 					t.Fatal("successful send lost its connection or message directions")
 				}
 			}
@@ -670,8 +682,8 @@ func TestWebSocketDefaultRetainsDraftAndReopensTextAndHex(t *testing.T) {
 			}
 			h.typeInto(h.App.S.WebSocket.Message, draft)
 			collectionsOption(h, h.App.S.WebSocket.Send)
-			h.waitFor("retained draft echo", func() bool { return len(s.log) == 2 })
-			if s.message != draft || tab.Request.Body.Text != draft || tab.Request.Body.Mode != mode || s.log[1].text != payload {
+			h.waitFor("retained draft echo", func() bool { return len(websocketFrames(s)) == 2 })
+			if s.message != draft || tab.Request.Body.Text != draft || tab.Request.Body.Mode != mode || websocketFrames(s)[1].text != payload {
 				t.Fatalf("successful send changed the default draft: body=%+v log=%+v", tab.Request.Body, s.log)
 			}
 			h.click(h.App.S.WebSocket.Save)
@@ -710,7 +722,7 @@ func TestWebSocketMultilineEnterAndPrimaryShortcut(t *testing.T) {
 			if err := h.D.Type("second"); err != nil {
 				t.Fatal(err)
 			}
-			if s.message != "first\nsecond" || s.writing || len(s.log) != 0 {
+			if s.message != "first\nsecond" || s.writing || len(websocketFrames(s)) != 0 {
 				t.Fatalf("plain Enter must insert a newline, not send: %q", s.message)
 			}
 			// Viva v0.6.7 maps Primary to ModifierMeta (Command) on macOS,
@@ -718,8 +730,9 @@ func TestWebSocketMultilineEnterAndPrimaryShortcut(t *testing.T) {
 			if err := h.D.Key(gfx.KeyEnter, ui.Primary); err != nil {
 				t.Fatal(err)
 			}
-			h.waitFor("primary shortcut echo", func() bool { return len(s.log) == 2 })
-			if s.log[0].text != "first\nsecond" || s.log[1].text != s.log[0].text || s.message != s.log[0].text {
+			h.waitFor("primary shortcut echo", func() bool { return len(websocketFrames(s)) == 2 })
+			frames := websocketFrames(s)
+			if frames[0].text != "first\nsecond" || frames[1].text != frames[0].text || s.message != frames[0].text {
 				t.Fatalf("shortcut changed the multiline payload or sent twice: %+v", s.log)
 			}
 		})
@@ -778,12 +791,12 @@ func TestWebSocketRepeatNeverOverlapsPendingWrite(t *testing.T) {
 	h.waitFor("blocked timed write", func() bool { return writer.writes.Load() == 1 })
 	job := s.writeJob
 	websocketObserve(h, 350*time.Millisecond)
-	if !s.writing || s.writeJob != job || writer.writes.Load() != 1 || len(s.log) != 0 {
+	if !s.writing || s.writeJob != job || writer.writes.Load() != 1 || len(websocketFrames(s)) != 0 {
 		t.Fatal("repeat replaced/overlapped a pending write or logged before confirmation")
 	}
 	h.click(h.App.S.WebSocket.StopRepeat)
 	unblock()
-	h.waitFor("single slow echo", func() bool { return len(s.log) == 2 })
+	h.waitFor("single slow echo", func() bool { return len(websocketFrames(s)) == 2 })
 	websocketObserve(h, 250*time.Millisecond)
 	if writer.writes.Load() != 1 || s.sentCount != 1 || s.recvCount != 1 {
 		t.Fatal("skipped timer ticks accumulated duplicate sends")
@@ -819,7 +832,7 @@ func TestWebSocketRepeatValidationAndStopsOnInvalidPayload(t *testing.T) {
 	h.click(h.App.S.WebSocket.Hex)
 	h.click(h.App.S.WebSocket.StartRepeat)
 	h.waitFor("invalid hex stops timer", func() bool { return !s.repeating && s.hexError })
-	if s.conn == nil || s.message != "zz" || s.writing || len(s.log) != 0 || !h.shows(h.App.S.WebSocket.HexError) {
+	if s.conn == nil || s.message != "zz" || s.writing || len(websocketFrames(s)) != 0 || !h.shows(h.App.S.WebSocket.HexError) {
 		t.Fatal("invalid timed hex sent or lost draft/connection")
 	}
 	h.click(h.App.S.WebSocket.Hex)
@@ -827,7 +840,7 @@ func TestWebSocketRepeatValidationAndStopsOnInvalidPayload(t *testing.T) {
 	h.click(h.App.S.WebSocket.StartRepeat)
 	envReplaceField(h, h.App.S.WebSocket.Message, "")
 	h.waitFor("empty message stops timer", func() bool { return !s.repeating })
-	if s.repeatJob != nil || s.conn == nil || len(s.log) != 0 {
+	if s.repeatJob != nil || s.conn == nil || len(websocketFrames(s)) != 0 {
 		t.Fatal("empty timed message wrote or disconnected")
 	}
 }
@@ -844,12 +857,13 @@ func TestWebSocketReceivedWaitsForSendConfirmation(t *testing.T) {
 	h.typeInto(h.App.S.WebSocket.Message, "早")
 	collectionsOption(h, h.App.S.WebSocket.Send)
 	h.waitFor("echo pending confirmation", func() bool { return len(s.pending) == 1 })
-	if !s.writing || len(s.log) != 0 || s.sentCount != 0 || s.recvCount != 0 {
+	if !s.writing || len(websocketFrames(s)) != 0 || s.sentCount != 0 || s.recvCount != 0 {
 		t.Fatal("receive was flushed before send confirmation")
 	}
 	unblock()
-	h.waitFor("ordered confirmed messages", func() bool { return len(s.log) == 2 })
-	if len(s.pending) != 0 || s.log[0].kind != websocketSent || s.log[1].kind != websocketReceived || s.log[0].size != 3 || s.log[1].size != 3 {
+	h.waitFor("ordered confirmed messages", func() bool { return len(websocketFrames(s)) == 2 })
+	frames := websocketFrames(s)
+	if len(s.pending) != 0 || frames[0].kind != websocketSent || frames[1].kind != websocketReceived || frames[0].size != 3 || frames[1].size != 3 {
 		t.Fatalf("confirmation did not flush ordered UTF-8 byte sizes: %+v", s.log)
 	}
 }
@@ -886,6 +900,7 @@ func TestWebSocketFiltersIntersectCaseAndWholeWordSearch(t *testing.T) {
 		{id: 4, text: "HELLO\nworld", kind: websocketReceived},
 		{id: 5, text: "abcd", binary: true},
 		{id: 6, text: "00abcd00", binary: true, kind: websocketReceived},
+		{id: 7, text: "WebSocket 已连接", kind: websocketStatus},
 	}
 	for _, tc := range []struct {
 		name                 string
@@ -894,7 +909,7 @@ func TestWebSocketFiltersIntersectCaseAndWholeWordSearch(t *testing.T) {
 		matchCase, wholeWord bool
 		want                 []int
 	}{
-		{name: "all", want: []int{1, 2, 3, 4, 5, 6}},
+		{name: "all", want: []int{1, 2, 3, 4, 5, 6, 7}},
 		{name: "sent", filter: 1, want: []int{1, 5}},
 		{name: "received", filter: 2, want: []int{2, 3, 4, 6}},
 		{name: "binary", filter: 3, want: []int{5, 6}},
@@ -904,6 +919,7 @@ func TestWebSocketFiltersIntersectCaseAndWholeWordSearch(t *testing.T) {
 		{name: "received intersection", filter: 2, search: "hello", matchCase: true, wholeWord: true, want: []int{2}},
 		{name: "sent intersection", filter: 1, search: "HELLO", wholeWord: true, want: []int{1}},
 		{name: "binary intersection", filter: 3, search: "abcd", wholeWord: true, want: []int{5}},
+		{name: "status search", search: "已连接", want: []int{7}},
 		{name: "no matches", filter: 1, search: "missing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -914,6 +930,9 @@ func TestWebSocketFiltersIntersectCaseAndWholeWordSearch(t *testing.T) {
 				got = append(got, message.id)
 				if len(s.rows[i]) != 5 || strings.Contains(s.rows[i][4], "\n") {
 					t.Fatal("message table row is malformed or contains multiline preview")
+				}
+				if message.kind == websocketStatus && s.rows[i][3] != "" {
+					t.Fatal("status rows must not report a byte size")
 				}
 			}
 			if !slices.Equal(got, tc.want) || len(s.rows) != len(s.rowMessages) {
@@ -934,7 +953,7 @@ func TestWebSocketClearMessagesPreservesDraftConnectionAndSearch(t *testing.T) {
 	h, s := websocketConnectedHarness(t, server.URL, i18n.En)
 	h.typeInto(h.App.S.WebSocket.Message, "keep draft")
 	collectionsOption(h, h.App.S.WebSocket.Send)
-	h.waitFor("echo to clear", func() bool { return len(s.log) == 2 })
+	h.waitFor("echo to clear", func() bool { return len(websocketFrames(s)) == 2 })
 	conn, body := s.conn, h.App.Active().Request.Body
 	envReplaceField(h, h.App.S.WebSocket.Search, "missing")
 	h.click(h.App.S.P3.EditorCase)
@@ -1022,6 +1041,85 @@ func TestWebSocketHeaderRowsRedactSensitiveNames(t *testing.T) {
 	unredacted := websocketHeaderRows(headers, false)
 	if unredacted[0][1] != "Bearer secret" {
 		t.Fatal("Headers view must retain actual values")
+	}
+}
+
+func TestWebSocketParameterEditsSyncTheURL(t *testing.T) {
+	h := newHarness(t)
+	h.App.newWebSocket(collectionNode{})
+	tab := h.App.Active()
+	tab.Request.URL = "ws://localhost/stream"
+	collectionsPaint(h)
+	h.click(h.App.S.Request.Params)
+	h.pump()
+	requestType(h, h.App.S.Common.Key, "SS", false)
+	requestType(h, h.App.S.Common.Value, "SS", false)
+	h.pump()
+	if tab.Request.URL != "ws://localhost/stream?SS=SS" || !tab.Dirty {
+		t.Fatalf("parameter row did not reach the URL: %q", tab.Request.URL)
+	}
+	h.click(h.App.S.Common.Delete)
+	h.pump()
+	if tab.Request.URL != "ws://localhost/stream" || len(tab.Request.Params) != 0 {
+		t.Fatalf("deleting the parameter row left %q / %+v", tab.Request.URL, tab.Request.Params)
+	}
+}
+
+func TestWebSocketRemoteCloseRecordsStatusMessage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		hash := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64.StdEncoding.EncodeToString(hash[:]) + "\r\n\r\n")
+		_ = rw.Flush()
+	}))
+	defer server.Close()
+	h := newHarness(t)
+	h.App.newWebSocket(collectionNode{})
+	tab := h.App.Active()
+	tab.Request.URL = "ws" + strings.TrimPrefix(server.URL, "http")
+	collectionsPaint(h)
+	h.click(h.App.S.WebSocket.Connect)
+	s := h.App.websocketTab(tab)
+	h.waitFor("remote close", func() bool { return s.conn == nil && len(s.log) == 2 })
+	if s.log[0].kind != websocketStatus || s.log[0].warn || s.log[0].text != h.App.S.WebSocket.StatusConnected ||
+		s.log[1].kind != websocketStatus || !s.log[1].warn || s.log[1].text != h.App.S.WebSocket.RemoteClosed {
+		t.Fatalf("connection lifecycle messages = %+v", s.log)
+	}
+}
+
+func TestWebSocketConnectedClockAdvances(t *testing.T) {
+	if got := websocketElapsed(3*time.Hour + 2*time.Minute + time.Second); got != "03:02:01" {
+		t.Fatalf("elapsed formatting = %q", got)
+	}
+	server := websocketEchoServer(t)
+	h, s := websocketConnectedHarness(t, server.URL, i18n.Zh)
+	if !h.shows("00:00:00") {
+		t.Fatal("connected status did not show how long the connection has been up")
+	}
+	advanced := false
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) && !advanced {
+		select {
+		case <-h.D.Wakes():
+		case <-time.After(50 * time.Millisecond):
+		}
+		h.pump()
+		for _, label := range h.D.Snapshot().Labels {
+			if label.Value == "00:00:01" || label.Value == "00:00:02" {
+				advanced = true
+			}
+		}
+	}
+	if !advanced {
+		t.Fatal("connected clock did not advance")
+	}
+	if s.conn == nil {
+		t.Fatal("clock repaints must not disturb the connection")
 	}
 }
 
@@ -1157,8 +1255,9 @@ func TestWebSocketScriptsAndVariablesExpandOnce(t *testing.T) {
 	}
 	h.typeInto(h.App.S.WebSocket.Message, "{{outer}}}} / {{who}}")
 	collectionsOption(h, h.App.S.WebSocket.Send)
-	h.waitFor("expanded message", func() bool { return len(s.log) == 2 })
-	if s.log[0].text != "{{inner}} / world" || s.log[1].text != s.log[0].text || s.message != "{{outer}}}} / {{who}}" || len(tab.Tests) != 1 || len(h.App.scriptTab(tab).logs) != 2 {
+	h.waitFor("expanded message", func() bool { return len(websocketFrames(s)) == 2 })
+	frames := websocketFrames(s)
+	if frames[0].text != "{{inner}} / world" || frames[1].text != frames[0].text || s.message != "{{outer}}}} / {{who}}" || len(tab.Tests) != 1 || len(h.App.scriptTab(tab).logs) != 2 {
 		t.Fatal("message expansion recursed, changed draft or reran handshake scripts")
 	}
 	s.response = 3
@@ -1338,6 +1437,11 @@ func websocketButtonDisabled(h *harness, label string) bool {
 	return false
 }
 
+// websocketFrames returns the message log without the connection status rows.
+func websocketFrames(s *websocketTab) []websocketMessage {
+	return slices.DeleteFunc(slices.Clone(s.log), func(message websocketMessage) bool { return message.kind == websocketStatus })
+}
+
 func websocketConnectedHarness(t *testing.T, serverURL string, lang i18n.Lang) (*harness, *websocketTab) {
 	t.Helper()
 	h := newHarness(t)
@@ -1348,8 +1452,8 @@ func websocketConnectedHarness(t *testing.T, serverURL string, lang i18n.Lang) (
 	collectionsPaint(h)
 	h.typeInto(h.App.S.WebSocket.URL, "ws"+strings.TrimPrefix(serverURL, "http"))
 	h.click(h.App.S.WebSocket.Connect)
-	h.waitFor("connection", func() bool { return h.shows(h.App.S.WebSocket.Connected) })
 	s := h.App.websocketTab(h.App.Active())
+	h.waitFor("connection", func() bool { return s.conn != nil })
 	t.Cleanup(s.disconnect)
 	return h, s
 }
