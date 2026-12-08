@@ -93,5 +93,7 @@ func Resolve(dark bool) (ui.Theme, Palette) {
 	palette.Get = theme.Success
 	palette.Options = theme.MutedForeground
 	palette.Surface = theme.Background
+	palette.Brand = ui.RGB(27, 80, 230)
+	palette.BrandForeground = ui.RGB(255, 255, 255)
 	return theme, palette
 }

@@ -57,7 +57,10 @@ func ApplyFontSize(theme ui.Theme, size string) ui.Theme {
 }
 
 type Palette struct {
-	Rail, Sidebar, Surface, RailActive, TableHeader                     ui.Color
+	Rail, Sidebar, Surface, RailActive, TableHeader ui.Color
+	// Brand and BrandForeground paint the fixed brand mark (the {A} tile);
+	// they do not follow the appearance so the mark stays recognizable.
+	Brand, BrandForeground                                              ui.Color
 	Get, Post, Put, Patch, Delete, Head, Options, Warning               ui.Color
 	CodeKey, CodeString, CodeNumber, CodeLiteral, CodePunct, CodeLineNo ui.Color
 }

@@ -77,6 +77,19 @@ func TestAppearanceChangesColorsWithoutChangingMetrics(t *testing.T) {
 	}
 }
 
+func TestBrandMarkStaysFixedAcrossAppearances(t *testing.T) {
+	_, light := Resolve(false)
+	_, dark := Resolve(true)
+	if light.Brand != dark.Brand || light.BrandForeground != dark.BrandForeground {
+		t.Fatalf("brand mark colors must not follow the appearance: light=%+v/%+v dark=%+v/%+v",
+			light.Brand, light.BrandForeground, dark.Brand, dark.BrandForeground)
+	}
+	if !isBlueAccent(light.Brand) {
+		t.Fatalf("brand tile %+v should be the blue brand accent", light.Brand)
+	}
+	assertContrast(t, "brand glyph on brand tile", light.BrandForeground, light.Brand, 4.5)
+}
+
 func TestThemeHierarchyAndContrast(t *testing.T) {
 	for _, variant := range []struct {
 		name string

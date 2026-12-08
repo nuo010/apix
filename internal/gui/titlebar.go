@@ -85,9 +85,9 @@ func (a *App) titlebarBrand(c ui.C) {
 	theme := c.Theme()
 	ui.Row(c).Gap(Space2).Items(ui.Center).Shrink(0).Children(func() {
 		ui.Row(c).Size(Space6, Space6).Radius(theme.Metrics.RadiusControl).
-			Background(a.palette.Surface).Border(1, theme.Border).
+			Background(a.palette.Brand).
 			Center().Children(func() {
-			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(theme.Primary)
+			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
 		})
 		ui.Text(c, a.S.Common.AppName).Bold().FontSize(theme.Metrics.FontSizeL - Space1)
 	})
