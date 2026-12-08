@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer></script>
 </head>
-<body>
+<body class="home">
 <a class="skip-link" href="#main">跳到主要内容</a>
 <header class="site-header" id="top">
   <div class="wrap header-inner">
@@ -26,14 +26,14 @@
 <main id="main">
   <section class="hero" aria-labelledby="intro-title">
     <div class="wrap hero-intro">
-      <a class="release-badge" href="changelog.html"><span class="signal" aria-hidden="true"></span>v<span data-version>1.0.7</span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
-      <h1 id="intro-title">原生、轻快，<br><span>专注每一次 <span class="nowrap">API 调试。</span></span></h1>
+      <h1 id="intro-title">原生、轻快，<br>专注每一次 <br class="hero-mobile-break"><span class="nowrap">API 调试。</span></h1>
       <p class="hero-copy">不用登录，不必等待。打开，就是你的工作台。<br>从一条 HTTP 请求，到实时通信与自动化测试，都在本机完成。</p>
       <div class="actions">
         <a class="button" href="#download"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg>下载 apix</a>
         <a class="button button-secondary" href="#preview">探索工作台 <span aria-hidden="true">↗</span></a>
       </div>
       <p class="platforms">macOS / Windows / Linux<span>·</span>x64 &amp; ARM64<span>·</span>无需账号</p>
+      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.7</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap preview-stage">
       <figure class="preview" id="preview">
@@ -117,6 +117,12 @@
       <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给集合运行器，把自动化测试接入 CI。通过 MCP，让 AI 客户端使用已保存的集合与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动测试</li><li>独立 CLI，适合脚本与流水线</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建。</p></div>
     </div>
   </section>
+  <section class="wrap release-section" id="release" aria-labelledby="release-title">
+    <div class="release-card">
+      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.7</span></span><time data-release-date datetime="2026-12-08">2026.12.08</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
+      <div><h3 data-release-title>让实时消息，跟得上也停得住。</h3><ul class="release-notes" data-release-notes><li>修复切换 SSE 事件流时请求区和响应区的分栏高度跳动。</li><li>SSE 和 WebSocket 在列表底部自动跟随新消息，向上查看时保持滚动位置。</li><li>SSE 收到的消息改用接收图标。</li></ul></div>
+    </div>
+  </section>
   <section class="wrap section faq-section" id="guide" aria-labelledby="guide-title">
     <div class="section-heading"><p class="eyebrow">开始之前</p><h2 id="guide-title">一些你可能想知道的事。</h2></div>
     <div class="guide-list">
@@ -126,12 +132,6 @@
       <details><summary>各类协议与高级功能有哪些边界？</summary><p>gRPC 目前支持 Unary 与十六进制 Protobuf 消息，不支持流式调用或反射；SOAP 暂不支持 WSDL 导入。Mock、功能测试与压测导航可在设置中开启。CLI 与 MCP 工具需从源码单独构建。</p></details>
       <details><summary>安装时遇到系统安全提示怎么办？</summary><p>当前安装包尚未进行代码签名，macOS Gatekeeper 或 Windows SmartScreen 可能提示风险。请先确认下载来源，核实安装包后再通过系统提供的选项允许运行，不要全局关闭系统安全保护。</p></details>
       <details><summary>如何获取新版本？</summary><p>macOS / Windows 可在「设置 → 关于」检查更新，安装前会校验 SHA-256。Linux 请下载新包手动更新；更新前请保存正在编辑的请求。每个版本的改动都可以在<a href="changelog.html">更新日志</a>中查看。</p></details>
-    </div>
-  </section>
-  <section class="wrap release-section" id="release" aria-labelledby="release-title">
-    <div class="release-card">
-      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.7</span></span><time data-release-date datetime="2026-12-08">2026.12.08</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
-      <div><h3 data-release-title>让实时消息，跟得上也停得住。</h3><ul class="release-notes" data-release-notes><li>修复切换 SSE 事件流时请求区和响应区的分栏高度跳动。</li><li>SSE 和 WebSocket 在列表底部自动跟随新消息，向上查看时保持滚动位置。</li><li>SSE 收到的消息改用接收图标。</li></ul></div>
     </div>
   </section>
   <section class="download section" id="download" aria-labelledby="download-title">
