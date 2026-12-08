@@ -1,17 +1,17 @@
 {
-  "version": "1.0.6",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.6/",
+  "version": "1.0.7",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.7/",
   "releaseNotes": [
-    "精简 SSE 的请求和响应页签，事件流支持筛选、搜索、查看详情和复制正文。",
-    "SSE 和 WebSocket 消息记录显示连接状态；WebSocket 增加连接时长。",
-    "修复修改请求参数后 URL 和未保存状态未及时更新的问题。"
+    "修复切换 SSE 事件流时请求区和响应区的分栏高度跳动。",
+    "SSE 和 WebSocket 在列表底部自动跟随新消息，向上查看时保持滚动位置。",
+    "SSE 收到的消息改用接收图标。"
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.6-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.6-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.6-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.6-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.6-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.6-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.7-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.7-darwin-amd64.dmg",
+    "windows-amd64-zip": "apix-1.0.7-windows-amd64.zip",
+    "windows-arm64-zip": "apix-1.0.7-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.7-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.7-linux-arm64.tar.gz"
   }
 }

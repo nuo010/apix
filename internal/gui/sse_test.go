@@ -14,6 +14,8 @@ import (
 	"github.com/apix/apix/internal/service/request"
 	"github.com/apix/apix/internal/service/store"
 	"github.com/apix/apix/internal/storage"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
 )
 
 func newSSEHarness(t *testing.T, handler http.HandlerFunc) (*harness, string) {
@@ -380,6 +382,61 @@ func TestResponseSSEPreservesOrdinarySend(t *testing.T) {
 	}
 }
 
+func TestSSEAndWebSocketFollowOnlyAtBottom(t *testing.T) {
+	for _, protocol := range []string{"SSE", "WebSocket"} {
+		t.Run(protocol, func(t *testing.T) {
+			h := newHarness(t)
+			requestEnglish(h)
+			tab := h.App.Active()
+			var table *ui.TableState
+			var appendRow func(string)
+			column := 3
+			if protocol == "SSE" {
+				tab.sse = &sseState{status: http.StatusOK}
+				table = &tab.sse.table
+				appendRow = func(text string) {
+					tab.sse.events = append(tab.sse.events, sseRow{SSEEvent: request.SSEEvent{Type: "message", Data: text}, number: len(tab.sse.events) + 1})
+				}
+			} else {
+				h.App.newWebSocket(collectionNode{})
+				s := h.App.websocketTab(h.App.Active())
+				table, column = &s.table, 4
+				appendRow = func(text string) { s.append(websocketMessage{kind: websocketReceived, text: text}) }
+			}
+			for i := range 30 {
+				appendRow(fmt.Sprintf("stream-row-%02d", i))
+			}
+			requestRepaint(h)
+			if table.Scroll.Max() <= 0 || !table.Scroll.AtEnd() || !h.shows("stream-row-29") {
+				t.Fatalf("initial overflow did not show the newest row: scroll=%+v, hits=%v", table.Scroll, h.hitLabels())
+			}
+			cell, ok := table.CellRect(29, column)
+			if !ok {
+				t.Fatal("last row has no visible cell")
+			}
+			scroll := func(delta float32) {
+				authMust(t, h.D.Scroll(gfx.ScrollEvent{X: cell.X + cell.Width/2, Y: cell.Y + cell.Height/2, DeltaY: delta, Precise: true}))
+			}
+			scroll(-200)
+			offset := table.Scroll.Offset
+			if table.Scroll.AtEnd() {
+				t.Fatalf("scroll did not reach the table: cell=%v offset=%v max=%v", cell, offset, table.Scroll.Max())
+			}
+			appendRow("while-reading-old")
+			requestRepaint(h)
+			if table.Scroll.AtEnd() || table.Scroll.Offset != offset || h.shows("while-reading-old") {
+				t.Fatalf("while reading: offset %v → %v (max %v), shows newest %t", offset, table.Scroll.Offset, table.Scroll.Max(), h.shows("while-reading-old"))
+			}
+			scroll(3000)
+			appendRow("after-returning-to-bottom")
+			requestRepaint(h)
+			if !table.Scroll.AtEnd() || !h.shows("after-returning-to-bottom") {
+				t.Fatal("did not resume following after scrolling back down")
+			}
+		})
+	}
+}
+
 func TestSSEShowsOnlyStreamTabs(t *testing.T) {
 	h, url := newSSEHarness(t, func(w http.ResponseWriter, r *http.Request) {
 		flushSSE(w, "data: stream-tabs\n\n")
@@ -401,7 +458,11 @@ func TestSSEShowsOnlyStreamTabs(t *testing.T) {
 			t.Fatalf("missing stream tab %q", label)
 		}
 	}
+	before := historyHitBounds(h, a.S.Shell.SplitLabel, gfx.RoleSlider)
 	responseClickTab(h, labels.Timeline)
+	if got := historyHitBounds(h, a.S.Shell.SplitLabel, gfx.RoleSlider); got != before {
+		t.Fatalf("switching away from the stream moved the splitter: %v → %v", before, got)
+	}
 	if !h.shows(labels.NoTimeline) || h.shows("stream-tabs") {
 		t.Fatal("timeline tab did not switch while streaming")
 	}

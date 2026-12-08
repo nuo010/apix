@@ -599,7 +599,7 @@ func (a *App) workbench(c ui.C) {
 				a.grpcPane(c.KeyInt(t.ID), t)
 				return
 			}
-			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
 				workbench := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
 				if !previewing {
 					workbench.Background(c.Theme().Card)
@@ -628,13 +628,13 @@ func (a *App) workbench(c ui.C) {
 }
 
 func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
-	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos)
+	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos).Shrink(0)
 	if !previewing {
 		request.Clip()
 	}
 	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
 	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel)
-	response := ui.Column(c).FillWidth().MinWidth(0).Grow(1)
+	response := ui.Column(c).FillWidth().MinWidth(0).Basis(0).Grow(1).MinHeight(0)
 	if previewing {
 		return
 	}

@@ -265,7 +265,7 @@ func (s *sseState) clearLog() {
 	s.overflow = false
 	s.openedAt, s.lastAt, s.canceledAt, s.finishedAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	s.table.Select(-1)
-	s.table.Scroll.ScrollToEnd()
+	s.table.Scroll.ScrollTo(0)
 }
 
 func (s *sseState) release() {
@@ -435,11 +435,8 @@ func (a *App) sseLog(c ui.C, t *Tab) {
 	if s.overflow {
 		ui.Paragraph(c, labels.SSEOverflow, 0).Color(a.palette.Warning)
 	}
-	follow := s.table.Scroll.AtEnd()
 	a.prepareSSERows(s)
-	if follow {
-		s.table.Scroll.ScrollToEnd()
-	}
+	followMessageTable(&s.table, len(s.rows), theme.Metrics.ControlHeight)
 	table := ui.Table(c, &s.table, ui.TableSpec{
 		Rows: ui.ID(c.Part("rows")).Scope(), Headers: []string{columns.Type, columns.Time, columns.Interval, columns.Content},
 		Columns:     []components.TableColumn{{Width: Space6 * 2}, {Width: Space6 * 5}, {Width: Space6 * 4}, {}},
@@ -463,14 +460,14 @@ func (a *App) sseLog(c ui.C, t *Tab) {
 			if !ok {
 				continue
 			}
-			icon, color := icons.Send, a.palette.Warning
+			icon, color := icons.Download, theme.Success
 			switch event.kind {
 			case sseOpened:
 				icon, color = icons.CircleCheck, theme.Success
 			case sseCanceled, sseEnded:
 				icon, color = icons.CircleX, theme.MutedForeground
 			case sseWarning:
-				icon = icons.TriangleAlert
+				icon, color = icons.TriangleAlert, a.palette.Warning
 			}
 			size := float32(compactIconSize)
 			d.Canvas.DrawIcon(icon, gfx.Rect{X: rect.X + (rect.Width-size)/2, Y: rect.Y + (rect.Height-size)/2, Width: size, Height: size}, d.Fade(color))

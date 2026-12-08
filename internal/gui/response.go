@@ -395,7 +395,7 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 		a.responseBodyView(c, t, v)
 		return
 	}
-	ui.Column(c).FillWidth().Grow(1).MinWidth(0).Pad(Space3).Gap(Space2).Children(func() {
+	ui.Column(c).FillWidth().Basis(0).Grow(1).MinWidth(0).MinHeight(0).Pad(Space3).Gap(Space2).Children(func() {
 		switch v.section {
 		case responseEvents:
 			a.responseSSE(c, t)

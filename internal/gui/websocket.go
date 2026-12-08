@@ -403,14 +403,12 @@ func (s *websocketTab) flushReceived() {
 
 func (s *websocketTab) appendError() {
 	s.append(websocketMessage{at: time.Now(), kind: websocketEventError, text: s.errorText})
-	s.table.Scroll.ScrollToEnd()
 }
 
 // appendStatus records a connection lifecycle message in the message log, so
 // the session reads as one timeline next to the frames it exchanged.
 func (s *websocketTab) appendStatus(text string, warn bool) {
 	s.append(websocketMessage{at: time.Now(), kind: websocketStatus, text: text, warn: warn})
-	s.table.Scroll.ScrollToEnd()
 }
 
 func (s *websocketTab) append(message websocketMessage) {
@@ -1004,6 +1002,14 @@ func (s *websocketTab) prepareMessages() {
 	s.table.Select(slices.IndexFunc(s.rowMessages, func(message websocketMessage) bool { return message.id == selectedID }))
 }
 
+func followMessageTable(table *ui.TableState, rows int, rowHeight float32) {
+	scroll := &table.Scroll
+	// Viva tables clamp an explicit offset after layout but do not honor ScrollToEnd.
+	if content := float32(rows) * rowHeight; scroll.AtEnd() && !scroll.Dragging() && content > scroll.Content {
+		scroll.ScrollTo(content)
+	}
+}
+
 func (a *App) websocketMessages(c ui.C, s *websocketTab) {
 	labels, theme := a.S.WebSocket, c.Theme()
 	ui.Row(c).FillWidth().Shrink(0).Gap(Space2).Items(ui.Center).Children(func() {
@@ -1030,6 +1036,7 @@ func (a *App) websocketMessages(c ui.C, s *websocketTab) {
 		}
 	})
 	s.prepareMessages()
+	followMessageTable(&s.table, len(s.rows), theme.Metrics.ControlHeight)
 	table := ui.Table(c, &s.table, ui.TableSpec{Rows: ui.ID(c.Part("ws-messages")).Scope(), Headers: []string{labels.Type, labels.Time, labels.Interval, labels.Size, labels.Content},
 		Columns: []components.TableColumn{{Width: Space6 * 3}, {Width: Space6 * 5}, {Width: Space6 * 4}, {Width: Space6 * 3}, {}},
 		Source:  &s.rows, RowHeight: theme.Metrics.ControlHeight, FontSize: theme.Metrics.FontSizeS, CellPadding: Space2,
