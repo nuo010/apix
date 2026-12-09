@@ -183,7 +183,7 @@ test('successful metadata fetch renders history', async () => {
   const app = harness({ fetchResult: { ok: true, json: () => Promise.resolve(release) } });
   await new Promise(setImmediate);
   assert.equal(app.version.textContent, release.version);
-  assert.equal(app.list.children.length, 3);
+  assert.equal(app.list.children.length, 1 + release.history.length);
 });
 
 test('static fallback matches release metadata and deployed pages are allowlisted', () => {

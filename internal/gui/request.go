@@ -721,7 +721,16 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 			a.Send(t)
 		}
 		if t.Sending {
-			if ui.Button(c, labels.Cancel).Icon(icons.X).Height(height).Clicked() {
+			caption := labels.Cancel
+			streaming := t.isSSE() || (t.sse != nil && t.sse.status != 0)
+			if streaming {
+				caption = a.S.Response.SSEDisconnect
+			}
+			stop := ui.Button(c, caption).Icon(icons.X).Height(height)
+			if streaming {
+				stop.Destructive()
+			}
+			if stop.Clicked() {
 				a.Cancel(t)
 			}
 		} else if ui.Button(c, labels.Send).Icon(icons.Send).Height(height).Disabled(s.graphQLError).Clicked() {

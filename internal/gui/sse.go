@@ -426,9 +426,7 @@ func (a *App) sseLog(c ui.C, t *Tab) {
 			s.clearLog()
 		}
 		ui.Spacer(c)
-		if t.Sending && ui.Button(c, labels.SSEDisconnect).Ghost().Clicked() {
-			a.Cancel(t)
-		} else if !t.Sending && s.err != nil && ui.Button(c, labels.SSEReconnect).Ghost().Icon(icons.RefreshCw).Clicked() {
+		if !t.Sending && s.err != nil && ui.Button(c, labels.SSEReconnect).Ghost().Icon(icons.RefreshCw).Clicked() {
 			c.After(func() { a.sseReconnect(t) })
 		}
 	})

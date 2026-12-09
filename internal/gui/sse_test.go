@@ -67,7 +67,21 @@ func TestNewHTTPRequestStreamsSSEAndDisconnects(t *testing.T) {
 	h.typeInto(h.App.S.Request.URL, url)
 	h.click(h.App.S.Request.Send)
 	h.waitFor("live SSE event", func() bool { return tab.Sending && h.shows("subscribed from menu") })
-	h.click(h.App.S.Response.SSEDisconnect)
+	disconnect := h.App.S.Response.SSEDisconnect
+	split := historyHitBounds(h, h.App.S.Shell.SplitLabel, gfx.RoleSlider)
+	buttons := 0
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Role == gfx.RoleButton && hit.Label == disconnect {
+			buttons++
+			if hit.Bounds.Y+hit.Bounds.Height > split.Y {
+				t.Fatal("disconnect button is below the request toolbar")
+			}
+		}
+	}
+	if buttons != 1 {
+		t.Fatalf("disconnect buttons = %d, want 1", buttons)
+	}
+	h.click(disconnect)
 	h.waitFor("stream disconnected", func() bool { return !tab.Sending && h.shows(h.App.S.Response.SSECanceled) })
 	assertSSEClosed(t, closed)
 }

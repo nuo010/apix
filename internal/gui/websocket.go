@@ -728,7 +728,11 @@ func (a *App) websocketPane(c ui.C, t *Tab) {
 					if s.connecting {
 						caption = a.S.Common.Cancel
 					}
-					if ui.Button(c, caption).Icon(icons.X).Height(theme.Metrics.ControlHeight + Space1).Clicked() {
+					stop := ui.Button(c, caption).Icon(icons.X).Height(theme.Metrics.ControlHeight + Space1)
+					if !s.connecting {
+						stop.Destructive()
+					}
+					if stop.Clicked() {
 						status, event := labels.StatusDisconnected, labels.Disconnected
 						if s.connecting {
 							status, event = labels.StatusCanceled, labels.StatusCanceled
