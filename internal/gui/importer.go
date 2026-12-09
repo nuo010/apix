@@ -523,7 +523,7 @@ func (a *App) importSetup(c ui.C, busy bool) {
 	} else {
 		panel := ui.ButtonBase(c, text.LoadFile).FillWidth().Grow(1).MinHeight(theme.Metrics.ControlHeight*2).
 			Background(a.palette.TableHeader).Border(Space1/4, theme.Border).Radius(theme.Metrics.RadiusControl).
-			Hover(ui.Look{}.Border(theme.Primary).Background(theme.Hover)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Disabled(busy)
+			Hover(ui.Look{}.Border(theme.Primary).Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition().Disabled(busy)
 		panelID := ui.ID(c)
 		panel.HitWith(panelID, text.LoadFile, gfx.HitOptions{Role: gfx.RoleButton, Disabled: busy})
 		if !busy {
@@ -561,6 +561,7 @@ func (a *App) importLocationOption(c ui.C, appendToCollection bool, label string
 	s, theme := &a.importer, c.Theme()
 	b := ui.ButtonBase(c, label).Height(theme.Metrics.ControlHeight).Gap(Space2).Disabled(disabled).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleRadio, Disabled: disabled, Checked: s.appendToCollection == appendToCollection})
+	controlFeedback(b, theme)
 	if disabled {
 		b.Opacity(0.5)
 	}
@@ -631,7 +632,7 @@ func (a *App) importSources(c ui.C, busy, compact bool) {
 					}
 					card := ui.ButtonBase(cardC, entry.label).Width(0).Grow(1).MinWidth(0).Height(height).Pad(pad).Gap(Space2).
 						Background(background).Border(Space1/4, border).Radius(theme.Metrics.RadiusControl).
-						Hover(ui.Look{}.Border(theme.Primary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Disabled(busy || entry.source == importUnsupported).
+						Hover(ui.Look{}.Border(theme.Primary)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition().Disabled(busy || entry.source == importUnsupported).
 						HitWith(ui.ID(cardC), entry.label, gfx.HitOptions{Role: gfx.RoleRadio, Disabled: busy || entry.source == importUnsupported, Checked: selected})
 					if entry.source == importUnsupported || busy {
 						card.Opacity(0.5)

@@ -271,7 +271,7 @@ func (a *App) editorFindToggle(c ui.C, label, tip string, active bool, flip func
 	}
 	button := ui.ButtonBase(c, tip).Size(Space6, theme.Metrics.ControlHeight-Space1).
 		Radius(theme.Metrics.RadiusControl).Background(bg).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring)).Children(func() {
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().Children(func() {
 		ui.Text(c, label).FontSize(theme.Metrics.FontSizeS).Color(fg).Bold()
 	})
 	if button.Clicked() {

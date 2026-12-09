@@ -4,7 +4,7 @@ package i18n
 type Response struct {
 	OtherStatusCodes                     string
 	Title                                string
-	EmptyHint                            string
+	EmptyTitle, EmptyHint, EmptySend     string
 	Sending                              string
 	Canceled                             string
 	ErrorTitle                           string
@@ -128,7 +128,7 @@ var responseZh = Response{
 	SSEOverflow: "部分事件超出查看上限，无法显示。", SSEEmpty: "暂无完整事件。",
 	SSETypeFilter: "事件类型", SSESearch: "查找事件…", SSEClear: "清空事件", SSECount: "显示 %d / %d", SSEDetail: "事件详情",
 	SSEEventType: "类型：%s", SSEEventID: "ID：%s",
-	Title: "响应", EmptyHint: "点击发送或按 %s 查看响应。",
+	Title: "响应", EmptyTitle: "暂无响应", EmptyHint: "发送请求后，状态、耗时和正文会显示在这里。", EmptySend: "发送请求",
 	Sending: "正在发送请求…", Canceled: "请求已取消", ErrorTitle: "请求失败", Success: "请求成功", Received: "接口响应已返回",
 	Duration: "耗时", Size: "大小", Truncated: "响应内容已被截断。",
 	Body: "响应", Headers: "响应头", Tests: "测试", TestsCount: "测试 (%d)",
@@ -178,7 +178,7 @@ var responseEn = Response{
 	SSEOverflow: "Some events exceeded the inspection limits and could not be shown.", SSEEmpty: "No complete events yet.",
 	SSETypeFilter: "Event type", SSESearch: "Find events…", SSEClear: "Clear events", SSECount: "Showing %d / %d", SSEDetail: "Event details",
 	SSEEventType: "Type: %s", SSEEventID: "ID: %s",
-	Title: "Response", EmptyHint: "Press Send or %s to view a response.",
+	Title: "Response", EmptyTitle: "No response yet", EmptyHint: "Send a request to see its status, timing, and body here.", EmptySend: "Send request",
 	Sending: "Sending request…", Canceled: "Request canceled", ErrorTitle: "Request failed", Success: "Request succeeded", Received: "Response received",
 	Duration: "Time", Size: "Size", Truncated: "The response body was truncated.",
 	Body: "Response", Headers: "Headers", Tests: "Tests", TestsCount: "Tests (%d)",

@@ -22,6 +22,7 @@ import (
 	"context"
 	"net/http"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/apix/apix/internal/execution"
@@ -33,6 +34,8 @@ import (
 	"github.com/apix/apix/internal/service/request"
 	"github.com/apix/apix/internal/storage"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -156,9 +159,11 @@ type App struct {
 	Section Section
 	Main    MainPage
 
-	sideSplit ui.SplitterState
-	mainSplit ui.SplitterState
-	toaster   ui.Toaster
+	sideSplit      ui.SplitterState
+	mainSplit      ui.SplitterState
+	toasts         []workbenchToast
+	nextToast      int
+	toastPaintedAt time.Duration
 
 	// Feature state, one struct per feature file.
 	request     requestState
@@ -230,7 +235,7 @@ func (a *App) syncTheme() {
 // Config returns the window configuration for the App's page: a custom
 // titlebar the app paints itself (titlebar.go), on every platform.
 func (a *App) Config() app.Config {
-	page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme})
+	page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme, ScrollbarSize: scrollbarSize})
 	return ui.Configure(page, a.windowConfig(app.Config{
 		OnFileDrop: a.handleImportFileDrop,
 		Title:      a.S.Common.AppName, Width: 1440, Height: 900, MinWidth: 960, MinHeight: 600,
@@ -363,7 +368,17 @@ func (a *App) Cancel(t *Tab) {
 
 // Toast shows a short message.
 func (a *App) Toast(title, description string, kind ui.ToastKind) {
-	a.toaster.Show(title, description, kind)
+	for i := range a.toasts {
+		if toast := &a.toasts[i]; toast.title == title && toast.detail == description {
+			toast.expires, toast.kind, toast.closing = 0, kind, false
+			return
+		}
+	}
+	if len(a.toasts) == components.ToastQueueLimit {
+		a.toasts = slices.Delete(a.toasts, 0, 1)
+	}
+	a.nextToast++
+	a.toasts = append(a.toasts, workbenchToast{serial: a.nextToast, title: title, detail: description, kind: kind})
 }
 
 func (a *App) run(ctx context.Context, key sendKey) (sendResult, error) {
@@ -536,7 +551,7 @@ func (a *App) Page(c ui.C) {
 	if !previewing {
 		a.dialogs(c)
 		a.searchPalette(c)
-		ui.Toasts(c, &a.toaster)
+		a.paintToasts(c.Key("toasts"))
 	}
 }
 
@@ -602,7 +617,7 @@ func (a *App) workbench(c ui.C) {
 			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
 				workbench := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
 				if !previewing {
-					workbench.Background(c.Theme().Card)
+					workbench.PadX(Space1)
 				}
 				workbench.Children(func() { a.httpWorkbench(c, t, previewing) })
 				if previewing {
@@ -630,15 +645,24 @@ func (a *App) workbench(c ui.C) {
 func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
 	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos).Shrink(0)
 	if !previewing {
-		request.Clip()
+		request.Background(c.Theme().Card).Radius(themes.RadiusControl).Border(1, c.Theme().Border).PadX(Space1).Clip()
 	}
 	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
-	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel)
+	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
+		DrawOver(func(d *ui.DrawContext) {
+			color := d.Theme.Input
+			if d.State.Hovered || d.State.FocusVisible || a.mainSplit.Dragging() {
+				color = d.Theme.Primary
+			}
+			width := min(Space6+Space3, d.Rect.Width)
+			d.Canvas.Rounded(gfx.Rect{X: d.Rect.X + (d.Rect.Width-width)/2, Y: d.Rect.Y + (d.Rect.Height-Space1)/2,
+				Width: width, Height: Space1}, gfx.RadiusFull, color)
+		})
 	response := ui.Column(c).FillWidth().MinWidth(0).Basis(0).Grow(1).MinHeight(0)
 	if previewing {
 		return
 	}
-	response.Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
+	response.Background(c.Theme().Card).Radius(themes.RadiusControl).Border(1, c.Theme().Border).PadX(Space1).Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
 }
 
 // dialogs declares every feature's modal dialogs; each returns at once when closed.

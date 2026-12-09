@@ -920,7 +920,7 @@ func (a *App) websocketResponse(c ui.C, t *Tab, s *websocketTab) {
 			ui.Row(c).FillHeight().Gap(Space1).Items(ui.Center).Children(func() {
 				for i, caption := range []string{labels.Messages, a.S.Response.Headers, a.S.Response.Netlog.Title, a.S.Response.Tests} {
 					button := ui.TabBase(c.KeyInt(i), &s.response, i, caption).Height(TabBarHeight).PadX(Space2).
-						Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+						Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 					button.Children(func() {
 						color := theme.MutedForeground
 						if s.response == i {

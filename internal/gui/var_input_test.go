@@ -436,6 +436,11 @@ func TestVarURLBarHighlightsAndHoverCardShowsInfo(t *testing.T) {
 	if h.shows(h.App.S.Request.VarUnresolvedHint) {
 		t.Fatalf("hover card did not close after pointer left")
 	}
+
+	authMust(t, h.D.Click(tokBase.rect.X+tokBase.rect.Width/2, tokBase.rect.Y+tokBase.rect.Height/2))
+	if !h.shows("http://127.0.0.1:8080") || !h.shows("本地开发") || tab.Request.URL != "{{baseUrl}}/users/{{missingVar}}" {
+		t.Fatal("clicking the variable should reveal its environment value and preserve the URL")
+	}
 }
 
 func TestVarHoverCardNoEnvironmentHint(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/i18n"
 	"github.com/apix/apix/internal/model"
 	"github.com/vivaui/viva/gfx"
@@ -192,8 +193,8 @@ func (a *App) studioRailContextMenu(c ui.C, menu *ui.MenuItems) {
 
 func (a *App) studioRail(c ui.C) {
 	theme := c.Theme()
-	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space2).
-		Gap(Space1).Items(ui.Center).FocusGroup(ui.FocusVertical).
+	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space3).
+		Gap(Space2).Items(ui.Center).FocusGroup(ui.FocusVertical).
 		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
 	rail.Children(func() {
 		a.studioRailButton(c.Key("requests"), a.S.Shell.APIs, a.S.Shell.APIs, icons.Send, a.Main == PageWorkbench && a.Section == SectionAPIs, false, func() { a.SelectSection(SectionAPIs) })
@@ -218,10 +219,9 @@ func (a *App) studioRail(c ui.C) {
 		if a.showRailUpdateButton() {
 			a.studioRailUpdateButton(c.Key("update"))
 		}
-		ui.Row(c).Radius(theme.Metrics.RadiusControl).Border(1, theme.Border).Children(func() { a.titlebarThemeButton(c) })
+		ui.Row(c).Radius(themes.RadiusControl).Border(1, theme.Border.WithAlpha(0.5)).Children(func() { a.titlebarThemeButton(c) })
 	})
 	ui.ContextMenu(c, rail, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
-	ui.Divider(c).Vertical()
 }
 
 func (a *App) studioRailUpdateButton(c ui.C) {
@@ -231,14 +231,14 @@ func (a *App) studioRailUpdateButton(c ui.C) {
 	if version := a.settings.latest.Version; version != "" {
 		tooltip = a.S.Settings.UpdateAvailable + " v" + version
 	}
-	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(theme.Metrics.RadiusControl).
+	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
 		Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24)).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton}).Tooltip(tooltip).
 		Hover(ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))).
 		Pressed(ui.Look{}.Background(theme.Muted)).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 	button.Children(func() {
-		ui.Icon(c, icons.Download).Size(Space4, Space4).Color(theme.Primary)
+		ui.Icon(c, icons.Download).Size(compactIconSize, compactIconSize).Color(theme.Primary)
 	})
 	if button.Clicked() {
 		c.After(a.openUpdateDialog)
@@ -248,19 +248,19 @@ func (a *App) studioRailUpdateButton(c ui.C) {
 func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, selected, experimental bool, action func()) {
 	theme := c.Theme()
 	color := theme.MutedForeground
-	hover := ui.Look{}.Background(theme.Hover)
+	hover := ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))
 	if selected {
 		color = theme.Primary
 		hover = ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))
 	}
-	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(theme.Metrics.RadiusControl).
+	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).Tooltip(tooltip).
-		Hover(hover).Focus(ui.Look{}.Ring(2, theme.Ring))
+		Hover(hover).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 	if selected {
-		button.Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24))
+		button.Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24)).Shadow(themes.ShadowControl)
 	}
 	button.Children(func() {
-		glyph := ui.Icon(c, icon).Size(Space4, Space4).Color(color)
+		glyph := ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(color)
 		if !selected {
 			glyph.StateFrom(button).Hover(ui.Look{}.Color(theme.Foreground)).Focus(ui.Look{}.Color(theme.Foreground))
 		}
@@ -284,11 +284,11 @@ func studioCard(c ui.C, title string, icon gfx.Icon, body func()) {
 
 func studioCardWithAction(c ui.C, title string, icon gfx.Icon, action, body func()) {
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Shrink(0).Pad(Space2).Gap(Space1).Background(theme.Card).
-		Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
+	ui.Column(c).FillWidth().Shrink(0).Pad(Space4).Gap(Space2).Background(theme.Card).
+		Border(1, theme.Border.WithAlpha(0.5)).Radius(themes.RadiusCard).Shadow(themes.ShadowCard).Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
-			ui.Icon(c, icon).Size(Space4, Space4).Color(theme.Foreground)
-			ui.Text(c, title).Bold().Grow(1).Ellipsis()
+			ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(theme.Foreground)
+			ui.Text(c, title).Weight(themes.WeightSemibold).FontSize(themes.FontTitle).Grow(1).Ellipsis()
 			if action != nil {
 				action()
 			}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
 	"github.com/apix/apix/internal/vars"
@@ -148,16 +149,17 @@ func (a *App) envSelector(c ui.C) {
 		}
 	}
 	trigger := ui.ButtonBase(c, a.S.Env.SelectEnvironment).Height(Space4*2).MaxWidth(Space6*7).
-		PadX(Space3).Gap(Space2).Radius(theme.Metrics.RadiusControl).
-		Border(1, theme.Border).Background(theme.Card).Tooltip(name).Hover(ui.Look{}.Background(theme.Hover)).
-		Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Children(func() {
+		PadX(Space3).Gap(Space1).Radius(theme.Metrics.RadiusControl).
+		Border(1, theme.Border.WithAlpha(0.65)).Background(theme.Card).Shadow(themes.ShadowControl).
+		Tooltip(name).Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
+		Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition().Children(func() {
 		if hasActive {
 			statusDot(c, theme.Success)
 		} else {
-			ui.Icon(c, icons.Globe).Size(Space4, Space4).Color(theme.MutedForeground)
+			ui.Icon(c, icons.Globe).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
 		}
-		ui.Text(c, name).Ellipsis()
-		ui.Icon(c, icons.ChevronDown).Size(Space4, Space4).Color(theme.MutedForeground)
+		ui.Text(c, name).FontSize(themes.FontAux).Ellipsis()
+		ui.Icon(c, icons.ChevronDown).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
 	})
 	if trigger.Clicked() {
 		s.picker = !s.picker
@@ -337,7 +339,8 @@ func (a *App) envSidebar(c ui.C) {
 				ui.Row(c.Key(env.ID)).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
 					row := ui.ButtonBase(c, env.Name).Grow(1).Height(theme.Metrics.ControlHeight).
 						PadX(Space2).Gap(Space2).Justify(ui.Start).Radius(theme.Metrics.RadiusControl).
-						Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring))
+						Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition()
+					row.Tooltip(env.Name)
 					if s.selected == env.ID {
 						row.Background(a.palette.RailActive)
 					}

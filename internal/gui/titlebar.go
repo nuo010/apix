@@ -10,6 +10,7 @@ import (
 
 	"github.com/apix/apix/assets"
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 )
@@ -68,12 +69,11 @@ func (a *App) titlebarInsets() (leading, trailing float32) {
 // titlebarStrip keeps content clear of native controls. Only the flexible empty
 // space moves the window; Viva supplies dragging and double-click maximize/zoom.
 func (a *App) titlebarStrip(c ui.C) {
-	theme := c.Theme()
 	leading, trailing := a.titlebarInsets()
-	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(theme.Card).
+	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(a.palette.Sidebar).
 		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
 		Children(func() {
-			ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(theme.Border)
+			ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(c.Theme().Border)
 			a.titlebarBrand(c)
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)
@@ -82,14 +82,13 @@ func (a *App) titlebarStrip(c ui.C) {
 }
 
 func (a *App) titlebarBrand(c ui.C) {
-	theme := c.Theme()
 	ui.Row(c).Gap(Space2).Items(ui.Center).Shrink(0).Children(func() {
-		ui.Row(c).Size(Space6, Space6).Radius(theme.Metrics.RadiusControl).
-			Background(a.palette.Brand).
+		ui.Row(c).Size(Space6+Space1, Space6+Space1).Radius(themes.RadiusSurface).
+			Background(a.palette.Brand).Shadow(themes.ShadowControl).
 			Center().Children(func() {
 			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
 		})
-		ui.Text(c, a.S.Common.AppName).Bold().FontSize(theme.Metrics.FontSizeL - Space1)
+		ui.Text(c, a.S.Common.AppName).Weight(themes.WeightSemibold).FontSize(themes.FontTitle)
 	})
 }
 

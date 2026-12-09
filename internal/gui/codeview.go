@@ -57,7 +57,7 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 	b := ui.Control(c, label, &v.input).FillWidth().Grow(1).MinHeight(Space6 * 3)
 	v.snapshot.ScrollbarID = v.input.Parts().At(0)
 	v.snapshot.HorizontalScrollbarID = v.input.Parts().At(1)
-	b.Draw(v.paint)
+	b.Draw(v.paint).Focus(ui.Look{}.Ring(2, c.Theme().Ring)).Transition()
 }
 
 func (v *responseCodeView) draw(d *ui.DrawContext) {
@@ -85,6 +85,9 @@ func (v *responseCodeView) draw(d *ui.DrawContext) {
 		v.snapshot.FoldedLines, v.snapshot.FoldMarkers = nil, nil
 	}
 	v.view.Paint(d.Canvas, theme, d.Rect, v.snapshot)
+	if d.State.FocusVisible {
+		d.Canvas.RoundedOutline(d.Rect.Inset(gfx.All(1)), d.Theme.Metrics.RadiusControl, 2, d.Theme.Ring)
+	}
 }
 
 func (v *responseCodeView) highlight(_ string, line int, _ string, dst []components.CodeEditorRun) []components.CodeEditorRun {

@@ -153,14 +153,16 @@ func TestThemeHierarchyAndContrast(t *testing.T) {
 				assertContrast(t, "status on card", status, theme.Card, 4.5)
 			}
 
-			for _, method := range model.Methods {
+			assertContrast(t, "URL placeholder", palette.Placeholder, theme.Muted, 4.5)
+			for _, method := range append([]model.Method{"WS"}, model.Methods...) {
 				color := palette.MethodColor(method)
 				for _, surface := range []namedColor{
 					{"card", theme.Card},
 					{"sidebar", palette.Sidebar},
-					{"selected request", theme.Accent},
+					{"selected request", palette.TreeSelected},
+					{"hovered request", theme.Hover},
 				} {
-					badgeBackground := color.WithAlpha(0.10).Over(surface.color)
+					badgeBackground := palette.MethodBackground(method).Over(surface.color)
 					assertContrast(t, string(method)+" badge on "+surface.name, color, badgeBackground, 4.5)
 				}
 			}

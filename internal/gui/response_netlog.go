@@ -42,7 +42,7 @@ func (a *App) responseNetlogView(c ui.C, t *Tab, v *responseView) {
 			for i, label := range []string{l.Log, l.Request, l.Response} {
 				tab := ui.TabBase(c.KeyInt(i), &v.netlogTab, i, label).FillWidth().PadX(Space2).PadY(Space1).
 					Radius(theme.Metrics.RadiusControl).
-					Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+					Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 				if v.netlogTab == i {
 					tab.Background(theme.Accent)
 				}

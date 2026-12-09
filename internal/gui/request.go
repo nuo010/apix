@@ -54,6 +54,7 @@ type requestState struct {
 }
 
 type requestTabState struct {
+	sectionArrival                             panelArrival[requestSection]
 	previewOpen                                bool
 	auth                                       authEditorState
 	section                                    requestSection
@@ -112,7 +113,7 @@ func (a *App) requestTab(t *Tab) *requestTabState {
 			s.section = requestBody
 		}
 		s.headers.headers = true
-		s.params.zebra, s.headers.zebra, s.encoded.zebra = true, true, true
+		s.params.requestStyle, s.headers.requestStyle, s.encoded.requestStyle = true, true, true
 		s.params.highlightVars = true
 		s.headers.highlightVars = true
 		s.encoded.highlightVars = true
@@ -154,7 +155,9 @@ func (a *App) requestPane(c ui.C, t *Tab) {
 		requestURLFromParams(&t.Request)
 		s.url = t.Request.URL
 	}
-	ui.Column(c).Fill().Pad(Space3).Gap(Space1).Children(func() {
+	panel := ui.Column(c).Fill().PadX(Space3).PadY(Space3 - 1).Gap(Space1)
+	s.sectionArrival.paint(c.Key("request-section-arrival"), panel, s.section)
+	panel.Children(func() {
 		a.requestURLBar(c, t, s, pastedCurl)
 		a.requestSectionTabs(c, t, s)
 		body := &t.Request.Body
@@ -691,52 +694,71 @@ func (a *App) tryImportPastedCurl(t *Tab, s *requestTabState) bool {
 
 func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool) {
 	theme, labels := c.Theme(), &a.S.Request
-	height := theme.Metrics.ControlHeight + Space1
+	controlHeight := theme.Metrics.ControlHeight
+	height := controlHeight + Space1
 	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
-		method := ui.Select(c, &t.Request.Method, model.Methods, requestMethodLabel).Label(labels.Method).
-			Width(Space6 * 3).Height(height).Shrink(0)
-		color := a.palette.MethodColor(t.Request.Method)
-		method.Color(color).Background(color.WithAlpha(0.08))
-		if method.Changed() {
-			t.Dirty = true
-		}
-		field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
-			height:      height,
-			padX:        Space3,
-			radius:      theme.Metrics.RadiusControl,
-			borderWidth: 1,
-			borderColor: theme.Input,
-			bgColor:     theme.Muted,
-			minWidth:    Space6 * 4,
-			grow:        1,
-		})
-		if field.Changed() && !pastedCurl {
-			if !a.tryImportPastedCurl(t, s) {
-				t.Dirty = true
-				requestParamsFromURL(&t.Request)
-				s.url = t.Request.URL
+		var methodID gfx.ID
+		ui.Row(c.Key("address-bar")).Basis(0).Grow(1).MinWidth(0).PadX(Space1).PadY(Space1/2).Items(ui.Center).
+			Radius(theme.Metrics.RadiusControl).Background(theme.Muted).Border(1, theme.Border).DrawOver(func(d *ui.DrawContext) {
+			focused := d.Canvas.Focused()
+			if !focused.IsZero() && (focused == s.urlField.id || focused == methodID) {
+				d.Canvas.RoundedOutline(d.Rect, d.Theme.Metrics.RadiusControl, 2, d.Theme.Ring)
 			}
-		}
-		if field.Submitted() && !t.Sending && !s.graphQLError {
-			a.Send(t)
-		}
+		}).Children(func() {
+			method := ui.Select(c, &t.Request.Method, model.Methods, requestMethodLabel).Label(labels.Method).
+				Width(Space6 * 3).Height(controlHeight).Shrink(0)
+			methodID = method.N().ID
+			color := a.palette.MethodColor(t.Request.Method)
+			method.Color(color).Background(a.palette.MethodBackground(t.Request.Method)).Radius(theme.Metrics.RadiusControl)
+			if method.Changed() {
+				t.Dirty = true
+			}
+			ui.Divider(c).Vertical().Height(controlHeight - Space1)
+			field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
+				mono: true, placeholderColor: a.palette.Placeholder,
+				height:   controlHeight,
+				padX:     Space3,
+				radius:   theme.Metrics.RadiusControl,
+				bgColor:  theme.Muted,
+				minWidth: Space6 * 4,
+				grow:     1,
+			})
+			if field.Changed() && !pastedCurl {
+				if !a.tryImportPastedCurl(t, s) {
+					t.Dirty = true
+					requestParamsFromURL(&t.Request)
+					s.url = t.Request.URL
+				}
+			}
+			if field.Submitted() && !t.Sending && !s.graphQLError {
+				a.Send(t)
+			}
+		})
 		if t.Sending {
 			caption := labels.Cancel
 			streaming := t.isSSE() || (t.sse != nil && t.sse.status != 0)
 			if streaming {
 				caption = a.S.Response.SSEDisconnect
 			}
-			stop := ui.Button(c, caption).Icon(icons.X).Height(height)
+			var stop ui.Box
 			if streaming {
-				stop.Destructive()
+				stop = ui.Button(c, caption).Icon(icons.X).Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Destructive()
+			} else {
+				stop = controlFeedback(ui.ButtonBase(c, caption).Height(height).PadX(Space2).Gap(Space1).
+					Items(ui.Center).Radius(theme.Metrics.RadiusControl).Background(theme.Accent), theme)
+				stop.Tooltip(caption).Children(func() {
+					ui.Spinner(c).Size(compactIconSize, compactIconSize).Shrink(0)
+					ui.Text(c, labels.Sending).Color(theme.AccentForeground).Weight(gfx.WeightMedium)
+					ui.Text(c, caption).FontSize(theme.Metrics.FontSizeS).Color(theme.AccentForeground).Shrink(0)
+				})
 			}
 			if stop.Clicked() {
 				a.Cancel(t)
 			}
-		} else if ui.Button(c, labels.Send).Icon(icons.Send).Height(height).Disabled(s.graphQLError).Clicked() {
+		} else if ui.Button(c, labels.Send).Icon(icons.Send).Height(height).Shrink(0).Disabled(s.graphQLError).Clicked() {
 			a.Send(t)
 		}
-		save := ui.Button(c, labels.Save).Icon(icons.Save).Outline().Height(height).Shrink(0).Tooltip(labels.Save)
+		save := ui.Button(c, labels.Save).Icon(icons.Save).Outline().Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Tooltip(labels.Save)
 		if c.Bounds().Width-a.sideSplit.Pos-RailWidth < Space6*27 {
 			save.IconOnly()
 		}
@@ -822,8 +844,8 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 			}
 			tab := ui.TabBase(c.KeyInt(int(section)), &s.section, section, caption.accessible).
 				Width(tabWidth).Shrink(0).Height(theme.Metrics.ControlHeight + Space1).PadX(Space1).Gap(Space1).
-				Items(ui.Center).Justify(ui.Center).
-				Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+				Items(ui.Center).Justify(ui.Center)
+			controlFeedback(tab, theme)
 			tab.Radius(theme.Metrics.RadiusControl)
 			tab.Children(func() {
 				title := ui.Text(c, label).Color(fg).FontSize(theme.Metrics.FontSizeM)
@@ -831,8 +853,8 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 					title.Bold()
 				}
 				if counts[i] > 0 {
-					ui.Text(c, caption.countLabel).Color(fg).Background(theme.Accent).FontSize(theme.Metrics.FontSizeS).
-						PadX(Space1 / 2).Radius(theme.Metrics.RadiusControl)
+					ui.Text(c, caption.countLabel).Muted().Background(theme.Muted).FontSize(theme.Metrics.FontSizeS).
+						PadX(Space1 / 2).Radius(theme.Metrics.RadiusControl / 2)
 				}
 				if s.section == section {
 					ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(Space1 / 2).Background(theme.Primary)

@@ -84,8 +84,8 @@ func (a *App) varPanelView(c ui.C, t *Tab) {
 							rk := kc.KeyInt(j)
 							btn := ui.ButtonBase(rk, row.key).FillWidth().Height(theme.Metrics.ControlHeight - 4).
 								PadX(Space2).Radius(theme.Metrics.RadiusControl).
-								Hover(ui.Look{}.Background(theme.Hover)).
-								Focus(ui.Look{}.Ring(2, theme.Ring)).Tooltip(row.tip).
+								Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
+								Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().Tooltip(row.tip).
 								Children(func() {
 									ui.Row(rk).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
 										ui.Text(rk, row.key).Width(Space6*6 + Space2).Shrink(0).

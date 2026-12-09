@@ -70,7 +70,7 @@ func TestResponseShortcutHintMatchesPlatform(t *testing.T) {
 			h.App.Platform = platform
 			h.App.S = i18n.For(language)
 			responsePaint(h)
-			if !h.shows(fmt.Sprintf(h.App.S.Response.EmptyHint, shortcut)) {
+			if !(h.shows(h.App.S.Response.EmptyTitle) && h.shows(h.App.S.Response.EmptyHint) && h.shows(shortcut)) {
 				t.Fatalf("%s/%s: incorrect shortcut hint", language, platform)
 			}
 		}
@@ -844,7 +844,7 @@ func TestResponseEmptyAndSending(t *testing.T) {
 	if h.App.Platform == "darwin" {
 		shortcut = "⌘+Enter"
 	}
-	if !h.shows(fmt.Sprintf(h.App.S.Response.EmptyHint, shortcut)) {
+	if !(h.shows(h.App.S.Response.EmptyTitle) && h.shows(h.App.S.Response.EmptyHint) && h.shows(shortcut)) {
 		t.Fatal("missing empty hint in default language")
 	}
 	h.click(h.App.S.Request.Send)

@@ -139,7 +139,7 @@ func (a *App) scriptSectionTab(c ui.C, label string, active, filled bool, select
 	theme := c.Theme()
 	button := ui.ButtonBase(c, label).FillWidth().Height(theme.Metrics.ControlHeight).
 		PadX(Space2).Gap(Space2).Justify(ui.Start).Radius(0).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring))
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition()
 	if active {
 		button.Background(a.palette.RailActive)
 	}

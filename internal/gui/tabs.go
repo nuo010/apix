@@ -2,6 +2,7 @@ package gui
 
 import (
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
 	"github.com/vivaui/viva/app"
@@ -37,7 +38,7 @@ type requestTabBinding struct {
 	id  int
 }
 
-const requestTabWidth float32 = 176
+const requestTabWidth float32 = 184
 
 // tabBar declares the strip of open request tabs above the editor.
 func (a *App) tabBar(c ui.C) {
@@ -77,8 +78,8 @@ func (a *App) tabBar(c ui.C) {
 	}
 
 	theme := c.Theme()
-	height := TabBarHeight + Space2
-	const newTabSize = TabBarHeight - Space2
+	height := requestTabHeight + Space1
+	const newTabSize = TabBarHeight - Space1
 	const scrollButtonWidth = Space6
 	const overflowWidth = 2*newTabSize + 2*scrollButtonWidth + 4*Space1
 	stripWidth := c.Bounds().Width - RailWidth - a.sideSplit.Pos - Space2 - rightRailWidth
@@ -105,18 +106,21 @@ func (a *App) tabBar(c ui.C) {
 			}
 			s.revealedID, s.revealedWidth = a.Active().ID, viewportWidth
 			area.Children(func() {
-				ui.Row(c).Height(height - 1).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
+				ui.Row(c).Height(height).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
 					for i, t := range a.Tabs() {
 						tc := c.KeyInt(t.ID)
 						title := a.requestTabTitle(t)
-						background, foreground, border, hover := theme.Card, theme.MutedForeground, theme.Border.WithAlpha(0), theme.Hover
+						background, foreground := ui.Color{}, theme.MutedForeground
 						if i == a.active {
-							background, foreground, border, hover = a.palette.RailActive, theme.Foreground, theme.Primary.WithAlpha(0.30), a.palette.RailActive
+							background, foreground = theme.Card, theme.Foreground
 						}
-						row := ui.Row(tc).Width(requestTabWidth).Shrink(0).Height(TabBarHeight).PadX(Space2 - 1).Gap(Space2).Items(ui.Center)
-						row.Radius(theme.Metrics.RadiusControl+Space1).Background(background).Border(1, border).
-							Hover(ui.Look{}.Background(hover)).Pressed(ui.Look{}.Background(theme.Muted)).
+						row := ui.Row(tc).Width(requestTabWidth).Shrink(0).Height(requestTabHeight).PadX(Space2).Gap(Space1).Items(ui.Center)
+						row.Radius(theme.Metrics.RadiusControl).Background(background).
+							Hover(ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))).Pressed(ui.Look{}.Background(theme.Muted)).
 							Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+						if i == a.active {
+							row.Border(1, theme.Border).Shadow(themes.ShadowControl)
+						}
 						var id gfx.ID
 						row.Children(func() {
 							id = ui.ID(tc.Part("tab"))
@@ -133,13 +137,14 @@ func (a *App) tabBar(c ui.C) {
 								row.Tooltip(kind)
 								ui.Icon(tc, icons.Folder).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
 							} else {
+								row.Tooltip(title)
 								a.MethodBadge(tc, t.Request.Method)
 							}
 							caption := title
 							if t.Kind == collectionSettingsTabKind && !a.requestPreviewOpen() {
 								caption = a.collectionSettingsName(t)
 							}
-							label := ui.Text(tc, caption).Basis(0).Grow(1).Ellipsis().Color(foreground)
+							label := ui.Text(tc, caption).Basis(0).Grow(1).Ellipsis().Color(foreground).FontSize(themes.FontAux)
 							if i == a.active {
 								label.Bold()
 							}
@@ -152,18 +157,14 @@ func (a *App) tabBar(c ui.C) {
 									ui.Stack(tc).Fill().Center().Children(func() {
 										if t.Dirty {
 											ui.Row(tc).Fill().Center().StateFrom(row).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0)).Children(func() {
-												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(theme.Metrics.FontSizeS).Color(theme.Primary).
+												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(themes.FontCaption).Color(theme.Primary).
 													StateFrom(close).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0))
 											})
 										}
-										icon := ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
-										if i != a.active || t.Dirty {
-											// Viva tracks hover on the innermost hit: follow both
-											// the tab and the close control as the pointer enters it.
-											icon.Opacity(0).StateFrom(row).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
-											ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground).Opacity(0).
-												StateFrom(close).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
-										}
+										ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground).Opacity(0).
+											StateFrom(row).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
+										ui.Icon(tc, icons.X).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground).Opacity(0).
+											StateFrom(close).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
 									})
 								})
 								if close.Clicked() {
@@ -258,7 +259,6 @@ func (a *App) tabBar(c ui.C) {
 				})
 			}
 		})
-		ui.Row(c).FillWidth().Height(1).Background(theme.Border)
 	})
 
 	ui.Modal(c, &s.confirm, a.S.Tabs.ConfirmTitle, func() {

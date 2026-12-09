@@ -191,7 +191,8 @@ func (a *App) netlogView(c ui.C) {
 					isSel := item.ID == st.selectedID
 					row := ui.ButtonBase(c.Key("nl-"+item.ID), string(item.Method)+" "+item.URL).FillWidth().
 						PadX(Space3).PadY(Space2).Gap(Space2).Justify(ui.Start).Radius(theme.Metrics.RadiusControl).
-						Hover(ui.Look{}.Background(theme.Hover))
+						Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
+						Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 					if isSel {
 						row.Background(theme.Accent)
 					}

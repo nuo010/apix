@@ -179,7 +179,17 @@ func (a *App) searchPalette(c ui.C) {
 				s.selected, s.submit = i, true
 			}
 		})
-	}).Footer(func() { ui.Text(c, a.S.Search.Navigation).FontSize(c.Theme().Metrics.FontSizeS).Muted() })
+	}).Footer(func() {
+		labels := a.S.Search
+		ui.Row(c).Gap(Space3).Items(ui.Center).Children(func() {
+			for _, hint := range []struct{ key, action string }{{"↑ ↓", labels.SelectHint}, {"Enter", labels.OpenHint}, {"Esc", labels.CloseHint}} {
+				ui.Row(c.Key(hint.key)).Gap(Space1).Items(ui.Center).Children(func() {
+					shortcutChip(c, hint.key)
+					ui.Text(c, hint.action).FontSize(c.Theme().Metrics.FontSizeS).Muted()
+				})
+			}
+		})
+	})
 	if dialog.Dismissed() {
 		s.open, s.submit = false, false
 	}

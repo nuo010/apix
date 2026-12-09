@@ -243,7 +243,7 @@ func (a *App) collectionSettingsPane(c ui.C, t *Tab) {
 			for _, section := range sections {
 				tab := ui.TabBase(c.KeyInt(int(section)), &d.section, section, a.collectionSettingsSectionLabel(section)).
 					Height(theme.Metrics.ControlHeight + Space2).PadX(Space2).
-					Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+					Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 				fg := theme.MutedForeground
 				if d.section == section {
 					fg = theme.Primary

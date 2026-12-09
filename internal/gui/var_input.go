@@ -178,28 +178,32 @@ func varStatusColors(theme *ui.Theme, status varStatus) (fg, bg, border ui.Color
 }
 
 type varFieldStyle struct {
-	height      float32
-	padX        float32
-	radius      float32
-	borderWidth float32
-	borderColor ui.Color
-	bgColor     ui.Color
-	minWidth    float32
-	grow        float32
-	basis       float32
-	hasBasis    bool
-	fillWidth   bool
+	mono             bool
+	placeholderColor ui.Color
+	height           float32
+	padX             float32
+	radius           float32
+	borderWidth      float32
+	borderColor      ui.Color
+	bgColor          ui.Color
+	minWidth         float32
+	grow             float32
+	basis            float32
+	hasBasis         bool
+	fillWidth        bool
 }
 
 type varFieldState struct {
-	native    app.TextInput
-	input     ui.Handlers
-	blink     base.CaretBlink
-	id        gfx.ID
-	synced    string
-	committed string
-	changed   bool
-	submitted bool
+	tokenPress   gfx.Point
+	tokenPressed bool
+	native       app.TextInput
+	input        ui.Handlers
+	blink        base.CaretBlink
+	id           gfx.ID
+	synced       string
+	committed    string
+	changed      bool
+	submitted    bool
 
 	completionRange     text.Range
 	completionQuery     string
@@ -280,6 +284,20 @@ func (s *varFieldState) textInput(ctx app.TextInputContext) *app.TextInput {
 
 func (s *varFieldState) pointer(event gfx.PointerEvent) gfx.EventResult {
 	switch event.Kind {
+	case gfx.PointerDown:
+		s.tokenPress = gfx.Point{X: event.X, Y: event.Y}
+		s.tokenPressed = event.Button == gfx.PointerButtonPrimary && event.ClickCount <= 1 && s.tokenAt(s.tokenPress) >= 0
+	case gfx.PointerUp:
+		pressed := s.tokenPressed
+		s.tokenPressed = false
+		point := gfx.Point{X: event.X, Y: event.Y}
+		if pressed && point.X >= s.tokenPress.X-Space1 && point.X <= s.tokenPress.X+Space1 && point.Y >= s.tokenPress.Y-Space1 && point.Y <= s.tokenPress.Y+Space1 {
+			if idx := s.tokenAt(point); idx >= 0 {
+				s.openToken, s.cardOpen = s.tokens[idx], true
+				s.pendingOpen, s.pendingClose = false, false
+				return gfx.EventResult{Repaint: true}
+			}
+		}
 	case gfx.PointerMove:
 		idx := s.tokenAt(gfx.Point{X: event.X, Y: event.Y})
 		if idx != s.hoveredIndex {
@@ -318,7 +336,7 @@ func (p varFieldPlacement) OffsetAt(point gfx.Point) (int, bool) {
 	if canvas == nil {
 		return 0, false
 	}
-	style := gfx.TextStyle{Size: field.textStyleSize}
+	style := gfx.TextStyle{Size: field.textStyleSize, Mono: field.style.mono}
 	origin := canvas.LabelOrigin(value, field.textBounds, style, gfx.AlignStart)
 	return canvas.TextOffsetAtStyle(value, style, point.X-origin), true
 }
@@ -421,7 +439,9 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 	if focused && borderWidth > 0 {
 		borderColor = theme.Primary
 	}
-	if borderWidth > 0 && borderColor.Alpha > 0 {
+	if borderWidth > 0 && borderColor.Alpha > 0 && bg.Alpha == 0 {
+		d.Canvas.RoundedOutline(d.Rect.Inset(gfx.All(1)), st.radius, borderWidth, borderColor)
+	} else if borderWidth > 0 && borderColor.Alpha > 0 {
 		d.Canvas.RoundedBorder(d.Rect, st.radius, borderWidth, borderColor, bg)
 	} else if bg.Alpha > 0 {
 		d.Canvas.Rounded(d.Rect, st.radius, bg)
@@ -466,7 +486,7 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 	}
 	bandTop := content.Y + (content.Height-bandHeight)/2
 
-	textStyle := gfx.TextStyle{Size: fontSize, Color: theme.Foreground}
+	textStyle := gfx.TextStyle{Size: fontSize, Color: theme.Foreground, Mono: st.mono}
 
 	// Compute token rects for text-color highlighting and hover hit-testing.
 	s.tokens = s.tokens[:0]
@@ -524,15 +544,23 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 		CompositionEnd:   compEnd,
 		Blink:            &s.blink,
 	}
-	components.PaintInputContent(d.Canvas, *theme, d.Rect, content, snap)
+	snap.Text.Mono = st.mono
+	inputTheme := *theme
+	if st.placeholderColor.Alpha > 0 {
+		inputTheme.MutedForeground = st.placeholderColor
+	}
+	if len(s.tokens) > 0 {
+		d.Canvas.Clip(content)
+		for _, item := range s.tokens {
+			d.Canvas.Rounded(item.rect, gfx.RadiusFull, theme.Primary.WithAlpha(0.13))
+		}
+		d.Canvas.Unclip()
+	}
+	components.PaintInputContent(d.Canvas, inputTheme, d.Rect, content, snap)
 
 	// Repaint variable token text in its semantic accent color when not overlapped
 	// by an active selection or caret, keeping editing and selection crisp.
 	if len(s.tokens) > 0 && content.Width > 0 && content.Height > 0 {
-		baseBg := bg
-		if baseBg.Alpha < 1 {
-			baseBg = baseBg.Over(theme.Background)
-		}
 		lineRect := gfx.Rect{X: content.X, Y: lineTop, Width: content.Width, Height: lineHeight}
 		d.Canvas.Clip(content)
 		for i, item := range s.tokens {
@@ -549,7 +577,6 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 			}
 			fg, _, _ := varStatusColors(theme, item.status)
 			d.Canvas.Clip(item.rect)
-			d.Canvas.Fill(item.rect, baseBg)
 			coloredStyle := textStyle
 			coloredStyle.Color = fg
 			d.Canvas.LabelAligned(display, lineRect, coloredStyle, gfx.AlignStart)

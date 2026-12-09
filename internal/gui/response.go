@@ -19,6 +19,7 @@ import (
 
 	"github.com/apix/apix/internal/format"
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/i18n"
 	"github.com/apix/apix/internal/model"
 	"github.com/vivaui/viva/app"
@@ -71,6 +72,8 @@ const (
 // responseView keeps each request tab's selection and most recent immutable
 // response. Repainting, switching sections or visiting another tab reuses it.
 type responseView struct {
+	sectionArrival                  panelArrival[responseSection]
+	metricsArrival                  panelArrival[*model.Response]
 	section                         responseSection
 	mode                            responseMode
 	source                          *model.Response
@@ -312,32 +315,39 @@ func (a *App) responsePending(c ui.C, t *Tab) {
 				ui.Text(c, a.S.Response.Canceled).Muted()
 			})
 		case t.Err != "":
-			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
-				ui.Icon(c, icons.CircleX).Size(Space4, Space4).Color(c.Theme().Danger)
-				ui.Text(c, a.S.Response.ErrorTitle).Bold().Color(c.Theme().Danger)
-			})
 			ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
-				ui.Column(c).FillWidth().Gap(Space3).Children(func() {
+				theme := c.Theme()
+				ui.Column(c).FillWidth().Pad(Space4).Gap(Space2).Radius(themes.RadiusCard).
+					Background(theme.Danger.WithAlpha(0.07)).Border(1, theme.Danger.WithAlpha(0.20)).Children(func() {
+					ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+						ui.Icon(c, icons.CircleX).Size(Space4, Space4).Color(theme.Danger)
+						ui.Text(c, a.S.Response.ErrorTitle).Bold().Color(theme.Danger)
+					})
 					message := t.Err
 					if t.failedRedirects != nil {
 						message = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
 					}
-					ui.Paragraph(c, message, 0).Color(c.Theme().Danger)
+					ui.Paragraph(c, message, 0).FillWidth().Color(theme.Danger)
 					if t.failedRedirects != nil {
 						a.responseRedirects(c.Key("failed-redirects"), t.failedRedirects)
 					}
 				})
 			})
 		default:
-			ui.Column(c).Fill().Center().Gap(Space3).Children(func() {
+			ui.Column(c).Fill().Center().Gap(Space2).Children(func() {
 				theme := c.Theme()
-				ui.Row(c).Size(Space6*2, Space6*2).Radius(theme.Metrics.RadiusSurface).Background(theme.Muted).
-					Center().Children(func() { ui.Icon(c, icons.Send).Size(Space6, Space6).Color(theme.MutedForeground) })
+				ui.Row(c).Size(Space6*2, Space6*2).Radius(gfx.RadiusFull).Background(theme.Accent).
+					Center().Children(func() { ui.Icon(c, icons.Send).Size(Space6, Space6).Color(theme.Primary) })
 				shortcut := "Ctrl+Enter"
 				if a.Platform == "darwin" {
 					shortcut = "⌘+Enter"
 				}
-				ui.Paragraph(c, fmt.Sprintf(a.S.Response.EmptyHint, shortcut), 0).Muted()
+				ui.Text(c, a.S.Response.EmptyTitle).FontSize(themes.FontTitle).Bold()
+				ui.Paragraph(c, a.S.Response.EmptyHint, 0).Muted().TextCenter()
+				ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
+					ui.Text(c, a.S.Response.EmptySend).FontSize(theme.Metrics.FontSizeS).Muted()
+					shortcutChip(c, shortcut)
+				})
 			})
 		}
 	})
@@ -379,8 +389,12 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 	labels := &a.S.Response
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space2).Items(ui.Center).
 		Background(theme.Card).Children(func() {
-		a.responseTabs(c, v, sections, ready)
-		ui.Row(c).Width(responseMetricsWidth).Shrink(0).Justify(ui.End).Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Scroll(c.Key("response-tabs-scroll")).Grow(1).MinWidth(0).FillHeight().Sideways().Scrollbars().Children(func() {
+			a.responseTabs(c, v, sections, ready)
+		})
+		metrics := ui.Row(c).MaxWidth(responseMetricsWidth).Shrink(0).Justify(ui.End).Gap(Space2).Items(ui.Center)
+		v.metricsArrival.paint(c.Key("response-metrics-arrival"), metrics, t.Response)
+		metrics.Children(func() {
 			a.responseMetrics(c, t, v, ready)
 		})
 	})
@@ -395,7 +409,9 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 		a.responseBodyView(c, t, v)
 		return
 	}
-	ui.Column(c).FillWidth().Basis(0).Grow(1).MinWidth(0).MinHeight(0).Pad(Space3).Gap(Space2).Children(func() {
+	panel := ui.Column(c).FillWidth().Basis(0).Grow(1).MinWidth(0).MinHeight(0).Pad(Space3).Gap(Space2)
+	v.sectionArrival.paint(c.Key("response-section-arrival"), panel, v.section)
+	panel.Children(func() {
 		switch v.section {
 		case responseEvents:
 			a.responseSSE(c, t)
@@ -462,7 +478,7 @@ func (a *App) responseStatusHover(c ui.C, response *model.Response) {
 		status = strings.TrimSpace(fmt.Sprintf("%d %s", code, http.StatusText(code)))
 	}
 	color := a.palette.StatusColor(theme, code)
-	badge := ui.Text(c, status).FontSize(size).Color(color).
+	badge := ui.Text(c, status).FontSize(size).Weight(gfx.WeightMedium).Color(color).
 		MaxWidth(Space6 * 8).PadX(Space2).Radius(gfx.RadiusFull).
 		Background(color.WithAlpha(0.12)).Ellipsis().Shrink(0)
 	currentDesc := i18n.HTTPStatusDescription(a.S.Lang, code)
@@ -653,7 +669,7 @@ func (a *App) responseSectionTabLabel(section responseSection) string {
 
 func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, ready bool) {
 	theme, canvas := c.Theme(), c.Canvas()
-	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
+	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1 / 2).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, section := range sections {
 			label := a.responseSectionTabLabel(section)
 			streaming := len(sections) > 0 && sections[0] == responseEvents
@@ -679,8 +695,8 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 				tabWidth += 2*Space1 + canvas.TextWidth("00", theme.Metrics.FontSizeS)
 			}
 			tab := ui.TabBase(c.KeyInt(int(section)), &v.section, section, accessibleLabel).
-				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center).
-				Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring))
+				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center)
+			controlFeedback(tab, theme)
 			if v.section == section && !streaming {
 				tab.Background(theme.Accent)
 			}
@@ -693,7 +709,7 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 				}
 				if count > 0 {
 					ui.Text(c, strconv.Itoa(count)).FontSize(theme.Metrics.FontSizeS).Color(fg).Background(theme.Muted).
-						PadX(Space1 / 2).Radius(gfx.RadiusFull).Shrink(0)
+						PadX(Space1 / 2).Radius(theme.Metrics.RadiusControl / 2).Shrink(0)
 				}
 			})
 		}
@@ -716,6 +732,7 @@ func responseToolButton(c ui.C, label string, icon gfx.Icon) ui.Box {
 
 func (a *App) responseBodyView(c ui.C, t *Tab, v *responseView) {
 	pane := ui.Column(c).FillWidth().Grow(1)
+	v.sectionArrival.paint(c.Key("response-section-arrival"), pane, v.section)
 	if pane.Shortcut(ui.Primary, "f") && v.mode != responsePreview {
 		v.find = true
 	}
@@ -747,7 +764,8 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 	theme := c.Theme()
 	body, tokens, limited := v.pretty, v.prettyTokens, v.prettyLimited
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space1).Items(ui.Center).
-		Background(theme.Card).Children(func() {
+		Background(theme.Muted).Children(func() {
+		ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(theme.Border)
 		labels := &a.S.Response
 		modes := responseModes
 		if v.completeJSON {
@@ -768,9 +786,7 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
 				v.mode = responseCompact
 			}
-			if responseToolButton(c.Key("format-json"), labels.FormatJSON, icons.Braces).Clicked() {
-				v.mode = responsePretty
-			}
+
 		}
 		if v.json && v.mode == responsePretty {
 			label := a.S.Response.SortKeys
@@ -817,6 +833,11 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			}
 			if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
 				v.wrap = !v.wrap
+			}
+		}
+		if v.completeJSON {
+			if responseToolButton(c.Key("format-json"), labels.FormatJSON, icons.Braces).Clicked() {
+				v.mode = responsePretty
 			}
 		}
 		if responseToolButton(c.Key("copy"), labels.Copy, icons.Copy).Clicked() {

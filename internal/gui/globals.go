@@ -44,7 +44,7 @@ func (a *App) envGlobalsSidebarRow(c ui.C) {
 	selected := a.env.selected == globalsSidebarID
 	row := ui.ButtonBase(c.Key("globals-row"), a.S.P1.GlobalsTitle).FillWidth().Height(theme.Metrics.ControlHeight).
 		PadX(Space2).Gap(Space2).Justify(ui.Start).Radius(theme.Metrics.RadiusControl).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring))
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition()
 	if selected {
 		row.Background(a.palette.RailActive)
 	}

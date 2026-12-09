@@ -22,7 +22,7 @@ import "github.com/vivaui/viva/gfx"
 // activity is a compiled vector icon.
 var Activity = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -44,7 +44,7 @@ var Activity = gfx.Icon{
 // arrow-down-a-z is a compiled vector icon.
 var ArrowDownAZ = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -70,7 +70,7 @@ var ArrowDownAZ = gfx.Icon{
 // ban is a compiled vector icon.
 var Ban = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -88,7 +88,7 @@ var Ban = gfx.Icon{
 // binary is a compiled vector icon.
 var Binary = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -126,7 +126,7 @@ var Binary = gfx.Icon{
 // book-open is a compiled vector icon.
 var BookOpen = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -153,7 +153,7 @@ var BookOpen = gfx.Icon{
 // braces is a compiled vector icon.
 var Braces = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -181,7 +181,7 @@ var Braces = gfx.Icon{
 // check is a compiled vector icon.
 var Check = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -194,7 +194,7 @@ var Check = gfx.Icon{
 // chevron-down is a compiled vector icon.
 var ChevronDown = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -207,7 +207,7 @@ var ChevronDown = gfx.Icon{
 // chevron-left is a compiled vector icon.
 var ChevronLeft = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -220,7 +220,7 @@ var ChevronLeft = gfx.Icon{
 // chevron-right is a compiled vector icon.
 var ChevronRight = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -233,7 +233,7 @@ var ChevronRight = gfx.Icon{
 // chevron-up is a compiled vector icon.
 var ChevronUp = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -246,7 +246,7 @@ var ChevronUp = gfx.Icon{
 // circle is a compiled vector icon.
 var Circle = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -262,7 +262,7 @@ var Circle = gfx.Icon{
 // circle-check is a compiled vector icon.
 var CircleCheck = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -281,7 +281,7 @@ var CircleCheck = gfx.Icon{
 // circle-help is a compiled vector icon.
 var CircleHelp = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -303,7 +303,7 @@ var CircleHelp = gfx.Icon{
 // circle-x is a compiled vector icon.
 var CircleX = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -323,7 +323,7 @@ var CircleX = gfx.Icon{
 // clock is a compiled vector icon.
 var Clock = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -342,7 +342,7 @@ var Clock = gfx.Icon{
 // code-xml is a compiled vector icon.
 var CodeXml = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -360,7 +360,7 @@ var CodeXml = gfx.Icon{
 // cookie is a compiled vector icon.
 var Cookie = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -388,7 +388,7 @@ var Cookie = gfx.Icon{
 // copy is a compiled vector icon.
 var Copy = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -413,7 +413,7 @@ var Copy = gfx.Icon{
 // download is a compiled vector icon.
 var Download = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -434,7 +434,7 @@ var Download = gfx.Icon{
 // ellipsis is a compiled vector icon.
 var Ellipsis = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -462,7 +462,7 @@ var Ellipsis = gfx.Icon{
 // external-link is a compiled vector icon.
 var ExternalLink = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -485,7 +485,7 @@ var ExternalLink = gfx.Icon{
 // eye is a compiled vector icon.
 var Eye = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -508,7 +508,7 @@ var Eye = gfx.Icon{
 // eye-off is a compiled vector icon.
 var EyeOff = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -532,7 +532,7 @@ var EyeOff = gfx.Icon{
 // file-plus is a compiled vector icon.
 var FilePlus = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -559,7 +559,7 @@ var FilePlus = gfx.Icon{
 // file-text is a compiled vector icon.
 var FileText = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -588,7 +588,7 @@ var FileText = gfx.Icon{
 // fingerprint is a compiled vector icon.
 var Fingerprint = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -621,7 +621,7 @@ var Fingerprint = gfx.Icon{
 // folder is a compiled vector icon.
 var Folder = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -644,7 +644,7 @@ var Folder = gfx.Icon{
 // folder-open is a compiled vector icon.
 var FolderOpen = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -673,7 +673,7 @@ var FolderOpen = gfx.Icon{
 // globe is a compiled vector icon.
 var Globe = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -694,7 +694,7 @@ var Globe = gfx.Icon{
 // hard-drive is a compiled vector icon.
 var HardDrive = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -722,7 +722,7 @@ var HardDrive = gfx.Icon{
 // hash is a compiled vector icon.
 var Hash = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -740,7 +740,7 @@ var Hash = gfx.Icon{
 // history is a compiled vector icon.
 var History = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -762,7 +762,7 @@ var History = gfx.Icon{
 // house is a compiled vector icon.
 var House = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -789,7 +789,7 @@ var House = gfx.Icon{
 // image is a compiled vector icon.
 var Image = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -818,7 +818,7 @@ var Image = gfx.Icon{
 // info is a compiled vector icon.
 var Info = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -838,7 +838,7 @@ var Info = gfx.Icon{
 // layers is a compiled vector icon.
 var Layers = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -867,7 +867,7 @@ var Layers = gfx.Icon{
 // link is a compiled vector icon.
 var Link = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -891,7 +891,7 @@ var Link = gfx.Icon{
 // list-filter is a compiled vector icon.
 var ListFilter = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -907,7 +907,7 @@ var ListFilter = gfx.Icon{
 // lock-keyhole is a compiled vector icon.
 var LockKeyhole = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -937,7 +937,7 @@ var LockKeyhole = gfx.Icon{
 // minimize-2 is a compiled vector icon.
 var Minimize2 = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -957,7 +957,7 @@ var Minimize2 = gfx.Icon{
 // minus is a compiled vector icon.
 var Minus = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -969,7 +969,7 @@ var Minus = gfx.Icon{
 // moon is a compiled vector icon.
 var Moon = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -986,7 +986,7 @@ var Moon = gfx.Icon{
 // package is a compiled vector icon.
 var Package = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1017,7 +1017,7 @@ var Package = gfx.Icon{
 // palette is a compiled vector icon.
 var Palette = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1063,7 +1063,7 @@ var Palette = gfx.Icon{
 // pencil is a compiled vector icon.
 var Pencil = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1086,7 +1086,7 @@ var Pencil = gfx.Icon{
 // play is a compiled vector icon.
 var Play = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1101,7 +1101,7 @@ var Play = gfx.Icon{
 // plus is a compiled vector icon.
 var Plus = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1115,7 +1115,7 @@ var Plus = gfx.Icon{
 // qr-code is a compiled vector icon.
 var QrCode = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1174,7 +1174,7 @@ var QrCode = gfx.Icon{
 // radio is a compiled vector icon.
 var Radio = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1198,7 +1198,7 @@ var Radio = gfx.Icon{
 // refresh-cw is a compiled vector icon.
 var RefreshCw = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1222,7 +1222,7 @@ var RefreshCw = gfx.Icon{
 // regex is a compiled vector icon.
 var Regex = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1248,7 +1248,7 @@ var Regex = gfx.Icon{
 // rocket is a compiled vector icon.
 var Rocket = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1279,7 +1279,7 @@ var Rocket = gfx.Icon{
 // save is a compiled vector icon.
 var Save = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1310,7 +1310,7 @@ var Save = gfx.Icon{
 // search is a compiled vector icon.
 var Search = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1328,7 +1328,7 @@ var Search = gfx.Icon{
 // send is a compiled vector icon.
 var Send = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1352,7 +1352,7 @@ var Send = gfx.Icon{
 // settings is a compiled vector icon.
 var Settings = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1418,7 +1418,7 @@ var Settings = gfx.Icon{
 // square-terminal is a compiled vector icon.
 var SquareTerminal = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1442,7 +1442,7 @@ var SquareTerminal = gfx.Icon{
 // sun is a compiled vector icon.
 var Sun = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1474,7 +1474,7 @@ var Sun = gfx.Icon{
 // timer is a compiled vector icon.
 var Timer = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1494,7 +1494,7 @@ var Timer = gfx.Icon{
 // trash-2 is a compiled vector icon.
 var Trash2 = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1522,7 +1522,7 @@ var Trash2 = gfx.Icon{
 // triangle-alert is a compiled vector icon.
 var TriangleAlert = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1546,7 +1546,7 @@ var TriangleAlert = gfx.Icon{
 // upload is a compiled vector icon.
 var Upload = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1567,7 +1567,7 @@ var Upload = gfx.Icon{
 // user is a compiled vector icon.
 var User = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1589,7 +1589,7 @@ var User = gfx.Icon{
 // variable is a compiled vector icon.
 var Variable = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1609,7 +1609,7 @@ var Variable = gfx.Icon{
 // wrap-text is a compiled vector icon.
 var WrapText = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{
@@ -1631,7 +1631,7 @@ var WrapText = gfx.Icon{
 // x is a compiled vector icon.
 var X = gfx.Icon{
 	ViewBox: 24.0,
-	Stroke:  2.0,
+	Stroke:  1.5,
 	Cap:     gfx.CapRound,
 	Join:    gfx.JoinRound,
 	Commands: []gfx.PathCommand{

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
 	"github.com/vivaui/viva/app"
@@ -231,9 +232,9 @@ func (a *App) collectionsPane(c ui.C) {
 	if s.activeSettings {
 		s.activeRequest = a.Active().TargetID
 	}
-	ui.Column(c).Fill().Pad(Space2).Gap(Space2).Children(func() {
+	ui.Column(c).Fill().Pad(Space3).Gap(Space3).Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-			ui.Text(c, a.S.Shell.APIs).Bold().Grow(1).FontSize(theme.Metrics.FontSizeL)
+			ui.Text(c, a.S.Shell.APIs).Weight(themes.WeightSemibold).Grow(1).FontSize(themes.FontDisplay)
 			add := ui.Button(c, text.Add).Icon(icons.Plus).IconOnly().Tooltip(text.Add)
 			if add.Clicked() {
 				s.addOpen = !s.addOpen
@@ -292,7 +293,14 @@ func (a *App) collectionsPane(c ui.C) {
 			n := s.visible[i]
 			rc := c.KeyInt(n.key)
 			selected := s.node(i).Selected
-			row := ui.Row(rc).Grow(1).FillHeight().Gap(Space1).Items(ui.Center).Radius(theme.Metrics.RadiusControl).HitWith(s.tree.RowID(i), n.name, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected})
+			row := ui.Row(rc).Grow(1).FillHeight().Gap(Space1).PadLeft(Space1).Items(ui.Center).Radius(themes.RadiusControl).HitWith(s.tree.RowID(i), n.name, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected})
+			controlFeedback(row, theme).Tooltip(n.name)
+			if selected {
+				row.Background(a.palette.TreeSelected).Hover(ui.Look{}.Background(a.palette.TreeSelected.Mix(theme.Primary, 0.06))).DrawOver(func(d *ui.DrawContext) {
+					b := d.Rect
+					d.Canvas.Rounded(gfx.Rect{X: b.X, Y: b.Y + Space1, Width: 3, Height: b.Height - 2*Space1}, 1.5, d.Theme.Primary)
+				})
+			}
 			row.Children(func() {
 				if n.branch {
 					icon := icons.Folder
@@ -307,15 +315,17 @@ func (a *App) collectionsPane(c ui.C) {
 				if selected {
 					label.Bold()
 				}
-				if n.branch {
-					ui.Text(rc, n.countLabel).Muted().FontSize(theme.Metrics.FontSizeS).
-						Background(theme.Muted).Radius(theme.Metrics.RadiusControl).PadX(Space1).Shrink(0)
+				if n.branch && n.countLabel != "" {
+					ui.Text(rc, n.countLabel).Muted().FontSize(themes.FontCaption).Shrink(0)
 				}
 				if !n.branch {
-					more := ui.Button(rc, n.actions).Icon(icons.Ellipsis).IconOnly().Ghost().Size(Space6, Space6).Shrink(0)
-					if !selected && !(s.rowMenuOpen && s.rowMenuID == s.nodeKey(n)) {
-						more.Opacity(0).StateFrom(row).Hover(ui.Look{}.Opacity(1)).Focus(ui.Look{}.Opacity(1))
-					}
+					showActions := selected || s.rowMenuOpen && s.rowMenuID == s.nodeKey(n)
+					more := controlFeedback(ui.ButtonBase(rc, n.actions).Size(Space6, Space6).Shrink(0).
+						Radius(theme.Metrics.RadiusControl), theme).Tooltip(n.actions).Draw(func(d *ui.DrawContext) {
+						if showActions || d.State.Hovered || d.State.FocusVisible || d.Canvas.Hovered() == s.tree.RowID(i) {
+							d.Canvas.DrawIcon(icons.Ellipsis, d.Rect.Inset(gfx.All(Space1)), d.Theme.MutedForeground)
+						}
+					})
 					if more.Clicked() {
 						s.selected, s.rowMenuID, s.rowMenuOpen = n, s.nodeKey(n), true
 					}
@@ -326,7 +336,7 @@ func (a *App) collectionsPane(c ui.C) {
 
 			})
 			ui.ContextMenu(rc, row, func(menu *ui.MenuItems) { a.collectionMenu(c, menu, n) })
-		}).FillWidth().Grow(1)
+		}).FillWidth().Grow(1).Scrollbars()
 		if i, ok := s.tree.Toggled(); ok {
 			n := s.visible[i]
 			c.After(func() { s.selected = n; k := s.nodeKey(n); s.closed[k] = !s.closed[k]; s.flattenVisible() })

@@ -96,6 +96,7 @@ func (a *App) studioThemePreview(c ui.C, mode string) {
 					Focus(ui.Look{}.Ring(3, theme.Ring)).Transition()
 				if selected {
 					tile.Border(1, theme.Primary).Background(theme.Accent)
+					tile.Hover(ui.Look{}.Background(theme.Accent).Shadow(themes.ShadowControl))
 				}
 				tile.Children(func() {
 					ui.Slot(c).FillWidth().Height(Space6 * 4).Radius(theme.Metrics.RadiusSurface).Clip().

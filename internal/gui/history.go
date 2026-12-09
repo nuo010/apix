@@ -457,7 +457,7 @@ func (a *App) historyFilterTrigger(c ui.C, label, tip string) ui.Box {
 	theme := c.Theme()
 	return ui.ButtonBase(c, label).Height(theme.Metrics.ControlHeight).PadX(Space2).Gap(Space1).
 		Radius(theme.Metrics.RadiusControl).Border(1, theme.Border).Background(theme.Card).Tooltip(tip).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Children(func() {
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition().Children(func() {
 		ui.Text(c, label).FontSize(theme.Metrics.FontSizeS)
 		ui.Icon(c, icons.ChevronDown).Size(Space4, Space4).Color(theme.MutedForeground)
 	})
@@ -492,7 +492,8 @@ func (a *App) historyRow(row ui.ListRow) {
 	if item.group {
 		row.Element.Height(theme.Metrics.ControlHeight + Space2).Background(a.palette.TableHeader).Children(func() {
 			button := ui.ButtonBase(row.C, item.label).FillWidth().FillHeight().Ghost().Justify(ui.Start).
-				PadX(Space2).Gap(Space2).Items(ui.Center).Hover(ui.Look{}.Background(theme.Hover)).Children(func() {
+				PadX(Space2).Gap(Space2).Items(ui.Center).Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
+				Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().Children(func() {
 				caret := icons.ChevronDown
 				if item.collapsed {
 					caret = icons.ChevronRight
@@ -510,7 +511,7 @@ func (a *App) historyRow(row ui.ListRow) {
 	entry := item.entry
 	sentReq := historySentRequest(entry)
 	box := row.Element.Height(theme.Metrics.ControlHeight + Space2).PadX(Space2).PadY(Space1).Gap(Space2).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(1, theme.Ring))
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(1, theme.Ring)).Transition()
 	if row.Selected() {
 		box.Background(theme.Accent)
 	}

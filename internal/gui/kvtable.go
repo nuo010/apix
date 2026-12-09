@@ -7,6 +7,7 @@ import (
 
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -22,6 +23,9 @@ type kvTableState struct {
 	foldDefaultHeaders bool
 	headers            bool
 	highlightVars      bool
+	requestStyle       bool
+	removedRow         gfx.Rect
+	removeAnimation    int
 	// Optional per-table search and zebra striping. Filtering only skips rows
 	// while painting, so hidden rows keep their identity and edits.
 	searchable               bool
@@ -57,6 +61,7 @@ func (s *kvTableState) rowMatches(r model.KV) bool {
 
 type kvRowState struct {
 	id                                        int
+	bounds                                    gfx.Rect
 	enabled                                   bool
 	key, value, description                   ui.Field
 	varKey, varValue                          varFieldState
@@ -223,6 +228,14 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 	rowHeight := theme.Metrics.ControlHeight
 	checkWidth := rowHeight + Space1
 	const valueWeight = 1
+	divider := func(vertical bool) {
+		if !s.requestStyle {
+			line := ui.Divider(c)
+			if vertical {
+				line.Vertical()
+			}
+		}
+	}
 	ui.Column(c).FillWidth().Gap(Space1).Children(func() {
 		toggle := labels.BulkEdit
 		ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
@@ -268,16 +281,32 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				s.bulk = true
 			}
 		})
-		ui.Column(c).FillWidth().Background(theme.Card).Border(1, theme.Border).
-			Radius(theme.Metrics.RadiusControl).Clip().Children(func() {
+		table := ui.Column(c).FillWidth().Background(theme.Card).Radius(theme.Metrics.RadiusControl).Clip()
+		if !s.requestStyle {
+			table.Border(1, theme.Border)
+		}
+		if s.requestStyle && s.removeAnimation != 0 {
+			id := ui.ID(c.Part("removed-row"))
+			slot := uint8(s.removeAnimation)
+			table.DrawOver(func(d *ui.DrawContext) {
+				if progress, playing := d.Canvas.PlayOnce(id, slot, true, d.Theme.Transition.Duration); playing {
+					remaining := 1 - progress
+					d.Canvas.Rounded(s.removedRow, d.Theme.Metrics.RadiusControl, d.Theme.Danger.WithAlpha(0.12*remaining*remaining))
+				}
+			})
+		}
+		table.Children(func() {
 			ui.Row(c).FillWidth().Height(rowHeight).Items(ui.Center).Background(a.palette.TableHeader).Children(func() {
+				if s.requestStyle {
+					ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(theme.Border)
+				}
 				ui.Row(c).Width(checkWidth).Shrink(0)
-				ui.Divider(c).Vertical()
-				ui.Text(c, key).Basis(0).Grow(1).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Bold()
-				ui.Divider(c).Vertical()
-				ui.Text(c, value).Basis(0).Grow(valueWeight).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Bold()
-				ui.Divider(c).Vertical()
-				ui.Text(c, description).Basis(0).Grow(1).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Bold().Ellipsis()
+				divider(true)
+				ui.Text(c, key).Basis(0).Grow(1).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Weight(gfx.WeightMedium)
+				divider(true)
+				ui.Text(c, value).Basis(0).Grow(valueWeight).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Weight(gfx.WeightMedium)
+				divider(true)
+				ui.Text(c, description).Basis(0).Grow(1).PadX(Space2).FontSize(theme.Metrics.FontSizeS).Muted().Weight(gfx.WeightMedium).Ellipsis()
 				ui.Row(c).Width(rowHeight).Shrink(0)
 			})
 			shown := 0
@@ -286,14 +315,18 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 					if !s.defaultOpen && isFoldedHeaderName(header.Key) {
 						continue
 					}
-					ui.Divider(c)
-					ui.Row(c.Key(header.Key)).FillWidth().Height(rowHeight).Items(ui.Center).Background(a.palette.TableHeader).Children(func() {
+					divider(false)
+					defaultRow := ui.Row(c.Key(header.Key)).FillWidth().Height(rowHeight).Items(ui.Center)
+					if !s.requestStyle {
+						defaultRow.Background(a.palette.TableHeader)
+					}
+					defaultRow.Children(func() {
 						ui.Row(c).Width(checkWidth).Shrink(0)
-						ui.Divider(c).Vertical()
+						divider(true)
 						ui.Text(c, header.Key).Basis(0).Grow(1).PadX(Space2).Muted().Ellipsis()
-						ui.Divider(c).Vertical()
+						divider(true)
 						ui.Text(c, header.Value).Basis(0).Grow(valueWeight).PadX(Space2).Muted().Ellipsis()
-						ui.Divider(c).Vertical()
+						divider(true)
 						ui.Text(c, labels.DefaultHeadersHelp).Basis(0).Grow(1).PadX(Space2).Muted().Ellipsis()
 						ui.Row(c).Width(rowHeight).Shrink(0)
 					})
@@ -313,10 +346,23 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				if s.zebra && shown%2 == 0 {
 					cellBg = a.palette.TableHeader
 				}
-				ui.Divider(c)
+				divider(false)
 				rowContext := c.KeyInt(state.id)
 				row := ui.Row(rowContext).FillWidth().Height(rowHeight).Items(ui.Center).Background(cellBg).
 					Hit(ui.ID(rowContext.Part("row")), key).Hover(ui.Look{}.Background(theme.Hover))
+				var hovered bool
+				if s.requestStyle {
+					page := c.GetPage()
+					row.Draw(func(d *ui.DrawContext) {
+						state.bounds = d.Rect
+						d.Canvas.Fill(gfx.Rect{X: d.Rect.X, Y: d.Rect.Y + d.Rect.Height - 1, Width: d.Rect.Width, Height: 1}, d.Theme.Border.WithAlpha(0.5))
+						hovered = page.GetPointerIn() && rectContains(d.Rect, page.GetPointer())
+						if hovered {
+							d.Canvas.Rounded(d.Rect, theme.Metrics.RadiusControl, theme.Hover)
+						}
+					})
+					cellBg = ui.Color{}
+				}
 				row.Children(func() {
 					ui.Row(c).Width(checkWidth).Shrink(0).Center().Children(func() {
 						if ui.Checkbox(c, &state.enabled, "").Label(a.S.Common.Key).Disabled(i >= len(*rows)).Changed() {
@@ -324,7 +370,7 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 							changed, commit = true, true
 						}
 					})
-					ui.Divider(c).Vertical()
+					divider(true)
 					if s.highlightVars {
 						cellStyle := varFieldStyle{
 							height:   rowHeight,
@@ -334,12 +380,18 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 							hasBasis: true,
 							basis:    0,
 						}
+						if s.requestStyle {
+							cellStyle.borderWidth = 1
+							cellStyle.radius = theme.Metrics.RadiusControl
+							cellStyle.placeholderColor = a.palette.Placeholder
+						}
 						if a.varTextField(c.Part("kv-key"), a.Active(), &state.varKey, &r.Key, a.S.Common.Key, key, cellStyle).Changed() {
 							state.syncedKey = r.Key
 							changed = true
 						}
-						ui.Divider(c).Vertical()
+						divider(true)
 						cellStyle.grow = valueWeight
+						cellStyle.mono = s.requestStyle
 						if a.varTextField(c.Part("kv-val"), a.Active(), &state.varValue, &r.Value, a.S.Common.Value, value, cellStyle).Changed() {
 							state.syncedValue = r.Value
 							changed = true
@@ -354,7 +406,7 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 							r.Key, state.syncedKey = state.key.Text(), state.key.Text()
 							changed = true
 						}
-						ui.Divider(c).Vertical()
+						divider(true)
 						valueField := ui.TextField(c, &state.value, a.S.Common.Value, value).Basis(0).Grow(valueWeight).Height(rowHeight).Border(0, theme.Border).Radius(0).Background(cellBg).PadX(Space2)
 						if s.onCommit != nil {
 							ui.FocusBind(valueField, &s.focusCell, state.id*3+1)
@@ -365,18 +417,41 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 							changed = true
 						}
 					}
-					ui.Divider(c).Vertical()
+					divider(true)
 					descriptionField := ui.TextField(c, &state.description, labels.Description, labels.Description).Basis(0).Grow(1).Height(rowHeight).Border(0, theme.Border).Radius(0).Background(cellBg).PadX(Space2)
 					if s.onCommit != nil {
 						ui.FocusBind(descriptionField, &s.focusCell, state.id*3+2)
 						commit = descriptionField.Submitted() || commit
+					}
+					if s.requestStyle {
+						descriptionField.Radius(theme.Metrics.RadiusControl).Shadow(gfx.ShadowNone).DrawOver(func(d *ui.DrawContext) {
+							if d.State.Focused {
+								d.Canvas.RoundedOutline(d.Rect.Inset(gfx.All(1)), d.Theme.Metrics.RadiusControl, 1, d.Theme.Ring)
+							}
+						})
 					}
 					if descriptionField.Changed() {
 						r.Description, state.syncedDescription = state.description.Text(), state.description.Text()
 						changed = true
 					}
 					if i < len(*rows) {
-						if ui.Button(c, a.S.Common.Delete).Icon(icons.Trash2).IconOnly().Ghost().Size(rowHeight, rowHeight).Shrink(0).Clicked() {
+						var remove ui.Box
+						if s.requestStyle {
+							remove = ui.ButtonBase(c, a.S.Common.Delete).Size(rowHeight, rowHeight).Shrink(0).
+								Radius(theme.Metrics.RadiusControl).Tooltip(a.S.Common.Delete).
+								Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().Draw(func(d *ui.DrawContext) {
+								if hovered || d.State.FocusVisible {
+									color := d.Theme.MutedForeground
+									if d.State.Hovered {
+										color = d.Theme.Danger
+									}
+									d.Canvas.DrawIcon(icons.Trash2, d.Rect.Inset(gfx.All((rowHeight-compactIconSize)/2)), color)
+								}
+							})
+						} else {
+							remove = ui.Button(c, a.S.Common.Delete).Icon(icons.Trash2).IconOnly().Ghost().Size(rowHeight, rowHeight).Shrink(0)
+						}
+						if remove.Clicked() {
 							changed = true
 							c.After(func() {
 								*rows = slices.Delete(*rows, i, i+1)

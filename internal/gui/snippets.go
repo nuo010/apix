@@ -16,7 +16,7 @@ var snippetLangs = []string{"cURL", "Go", "Python", "JavaScript"}
 // studioRightRail is the thin icon rail on the workbench's right edge, the
 // way EasyPostman carries its panel toggles there.
 func (a *App) studioRightRail(c ui.C) {
-	ui.Column(c).Width(rightRailWidth).Shrink(0).FillHeight().Background(a.palette.Rail).
+	ui.Column(c).Width(rightRailWidth).Shrink(0).FillHeight().Background(a.palette.Sidebar).
 		PadY(Space2).Gap(Space1).Items(ui.Center).Children(func() {
 		infoVisible := (a.showRequestInspector || a.inspectorOverlay) && !a.snippetsOpen && !a.varPanelOpen && a.workbenchPanelsFit(c)
 		a.railToggle(c, icons.FileText, a.S.Snippets.InfoPanel, infoVisible || a.inspectorOverlay, func() {
@@ -63,7 +63,7 @@ func (a *App) railToggle(c ui.C, icon gfx.Icon, label string, active bool, flip 
 	}
 	button := ui.ButtonBase(c, label).Size(railButtonSize, railButtonSize).
 		Radius(theme.Metrics.RadiusControl).Background(bg).
-		Hover(ui.Look{}.Background(theme.Hover)).Focus(ui.Look{}.Ring(2, theme.Ring)).
+		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().
 		Tooltip(label).Children(func() {
 		ui.Icon(c, icon).Size(Space4+Space1, Space4+Space1).Color(fg)
 	})

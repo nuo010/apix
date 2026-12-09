@@ -2,6 +2,7 @@ package i18n
 
 // Request holds the strings of the request editor. Owned by that feature's PR.
 type Request struct {
+	Sending                                                                                                            string
 	Preview, PreviewTitle, PreviewClose, PreviewPhase, PreviewLimits                                                   string
 	PreviewMaskHelp, PreviewMasked, PreviewURLInvalid                                                                  string
 	PreviewVariables, PreviewVariableRow, PreviewNoVariables                                                           string
@@ -49,6 +50,7 @@ type Request struct {
 }
 
 var requestZh = Request{
+	Sending:           "发送中…",
 	ResponseDisplayKB: "响应正文最大显示大小（KiB）", ResponseDownloadMB: "最大响应下载大小（MiB）", ResponseDisplayDescription: "限制正文编辑器显示的大小，完整下载和复制不受此项影响。", ResponseDownloadDescription: "单个请求未覆盖时使用。输入 0 表示不限制。", ResponseLimitsHelp: "留空继承全局设置。下载大小输入 0 表示不限制。",
 	ConnectionGroup: "连接", SecurityGroup: "安全", CaptureGroup: "记录与诊断", CookiesGroup: "Cookie 会话",
 	CookieSessionEnabled: "使用临时 Cookie 会话", CookieSessionClear: "清空手动 Cookie 会话", CookieSessionHistoryError: "请求失败（未保存错误详情）",
@@ -113,6 +115,7 @@ var requestZh = Request{
 }
 
 var requestEn = Request{
+	Sending:           "Sending…",
 	ResponseDisplayKB: "Response display limit (KiB)", ResponseDownloadMB: "Response download limit (MiB)", ResponseDisplayDescription: "Limits the body editor without changing downloads or clipboard contents.", ResponseDownloadDescription: "Used when the request has no override. Enter 0 for unlimited downloads.", ResponseLimitsHelp: "Leave fields empty to inherit global settings. Enter 0 for unlimited downloads.",
 	ConnectionGroup: "Connection", SecurityGroup: "Security", CaptureGroup: "History and diagnostics", CookiesGroup: "Cookie session",
 	CookieSessionEnabled: "Use temporary cookie sessions", CookieSessionClear: "Clear manual cookie sessions", CookieSessionHistoryError: "Request failed (details not saved)",
