@@ -1,14 +1,24 @@
 {
-  "version": "1.0.8",
+  "version": "1.0.9",
   "date": "2026-12-09",
-  "title": "统一实时连接的断开操作",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.8/",
+  "title": "把接口文档带到离线",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.9/",
   "releaseNotes": [
-    "WebSocket 和 SSE 的「断开连接」统一使用红色样式。",
-    "SSE 的断开操作移到请求栏，事件流工具栏移除重复按钮。",
-    "桌面应用标题栏采用新版蓝底白色 {A} 图标。"
+    "集合和文件夹概览新增「导出离线接口文档」，支持单文件 HTML 与 Markdown。",
+    "离线文档包含参数、继承认证与请求头、cURL 示例和已保存的响应示例。",
+    "导出前可检查源码并确认脱敏，不发送请求、不执行脚本、不导出变量值。"
   ],
   "history": [
+    {
+      "version": "1.0.8",
+      "date": "2026-12-09",
+      "title": "统一实时连接的断开操作",
+      "releaseNotes": [
+        "WebSocket 和 SSE 的「断开连接」统一使用红色样式。",
+        "SSE 的断开操作移到请求栏，事件流工具栏移除重复按钮。",
+        "桌面应用标题栏采用新版蓝底白色 {A} 图标。"
+      ]
+    },
     {
       "version": "1.0.7",
       "date": "2026-12-08",
@@ -40,11 +50,11 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.8-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.8-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.8-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.8-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.8-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.8-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.9-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.9-darwin-amd64.dmg",
+    "windows-amd64-zip": "apix-1.0.9-windows-amd64.zip",
+    "windows-arm64-zip": "apix-1.0.9-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.9-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.9-linux-arm64.tar.gz"
   }
 }

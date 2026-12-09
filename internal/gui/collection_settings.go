@@ -36,6 +36,7 @@ type collectionSettingsDraft struct {
 	preEditor, testEditor       scriptCodeEditor
 	table, headerTable          kvTableState
 	shareExport                 collectionShareExportState
+	documentExport              collectionDocumentExportState
 	missing, saveFailed         bool
 }
 
@@ -286,6 +287,7 @@ func (a *App) collectionSettingsPane(c ui.C, t *Tab) {
 	})
 	a.syncCollectionSettingsDirty(t)
 	a.collectionShareExportDialog(c, t, d)
+	a.collectionDocumentExportDialog(c, t, d)
 	if ui.Shortcut(c, ui.Primary, "s") {
 		c.After(func() { a.saveCollectionSettings(t) })
 	}
@@ -399,6 +401,7 @@ func (a *App) collectionOverviewActions(c ui.C, t *Tab, col model.Collection, it
 				}
 			})
 		}
+		a.collectionDocumentExportEntry(c, t, exists)
 	})
 }
 

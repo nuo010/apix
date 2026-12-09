@@ -9,6 +9,7 @@ import (
 // left empty in the other.
 func TestEveryStringIsTranslated(t *testing.T) {
 	check(t, "", reflect.ValueOf(zh), reflect.ValueOf(en))
+	check(t, ".DocumentExport", reflect.ValueOf(DocumentExportFor(Zh)), reflect.ValueOf(DocumentExportFor(En)))
 }
 
 func check(t *testing.T, path string, a, b reflect.Value) {
