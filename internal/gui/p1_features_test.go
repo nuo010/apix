@@ -224,6 +224,55 @@ func TestP1SettingsProxyMTLSAndCookieManagerUI(t *testing.T) {
 	}
 }
 
+func TestP1ProxySaveFeedbackAndIndependentCookieControls(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	for _, lang := range []string{"zh", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.Language = lang
+			authMust(t, svc.Settings.Save(settings))
+			h := newHarness(t, svc)
+			authMust(t, h.D.Resize(1280, 1600))
+			h.click(h.App.S.Settings.Title)
+			h.click(h.App.S.Settings.Requests)
+			s := h.App.S.P1
+			if !h.shows(s.CookiesSection) || !settingsShowsWrapped(h, h.App.S.Settings.RequestSaveHint) || !h.shows(s.ProxySaved) {
+				t.Fatal("missing cookie grouping or save guidance")
+			}
+			manager := collectionLayoutHit(t, h, s.CookiesManager).Bounds
+			toggle := collectionLayoutHit(t, h, s.CookiesPersistent).Bounds
+			if manager.Y <= toggle.Y+toggle.Height {
+				t.Fatal("cookie manager is not separated from the persistence toggle")
+			}
+			h.click(s.CookiesManager)
+			if !h.shows(s.CookiesManagerTitle) {
+				t.Fatal("cookie manager is unavailable while persistence is off")
+			}
+			h.click(h.App.S.Settings.Close)
+			h.typeInto(s.ProxyURL, "http://127.0.0.1:8080")
+			h.click(s.CookiesPersistent)
+			if !h.Svc.Settings.Get().PersistentCookies || h.Svc.Settings.Get().ProxyURL != "" || !h.shows(s.ProxyUnsaved) {
+				t.Fatal("proxy draft was saved implicitly or did not show pending changes")
+			}
+			h.click(h.App.S.Settings.Save)
+			if h.Svc.Settings.Get().ProxyURL != "http://127.0.0.1:8080" || !h.shows(s.ProxySaved) || h.shows(s.ProxyUnsaved) {
+				t.Fatal("successful proxy save did not clear the pending status")
+			}
+			if !collectionLayoutHit(t, h, h.App.S.Settings.Save).Disabled {
+				t.Fatal("save remains enabled without changes")
+			}
+			h.typeInto(s.NoProxy, "localhost")
+			h.Svc.Settings = &settingsSaveFailure{Settings: svc.Settings.(*fake.Settings)}
+			h.App.Svc.Settings = h.Svc.Settings
+			h.click(h.App.S.Settings.Save)
+			if h.Svc.Settings.Get().NoProxy != "" || !h.shows(s.ProxyUnsaved) || !h.shows("settings cannot be saved") {
+				t.Fatal("failed save lost its draft or falsely claimed success")
+			}
+		})
+	}
+}
+
 func TestP1NetworkLogCapturesTransportError(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	svc := fake.New()

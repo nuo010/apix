@@ -14,6 +14,9 @@ type Response struct {
 	Size                                 string
 	HeaderSizeEstimate                   string
 	BodySize, KeptBody                   string
+	RequestHeaderSize, RequestBodySize   string
+	GzipBodySize, DecodedBodySize        string
+	GzipRate, GzipSaved, GzipAdded       string
 	Truncated                            string
 	Body                                 string
 	Headers                              string
@@ -143,6 +146,9 @@ var responseZh = Response{
 	Yes: "是", No: "否", SessionCookie: "会话", NoTimeline: "没有时间线数据。", Total: "总耗时",
 	PhaseTotal:         "阶段合计: %s",
 	HeaderSizeEstimate: "响应头（估算）", BodySize: "响应正文", KeptBody: "已保留正文",
+	RequestHeaderSize: "请求头（估算）", RequestBodySize: "请求正文",
+	GzipBodySize: "响应正文（gzip）", DecodedBodySize: "解压后",
+	GzipRate: "gzip 压缩率", GzipSaved: "节省", GzipAdded: "增加",
 	ConnHTTP: "HTTP版本", ConnLocal: "本地地址", ConnCipher: "加密套件", ConnIssuer: "颁发者CN",
 	ConnOverview: "网络信息", ConnTLS: "TLS协议", ConnRemote: "远程地址", ConnCert: "证书CN", ConnExpiry: "有效期至", ConnNone: "无",
 	PhaseDNS: "DNS 查询", PhaseConnect: "建立连接", PhaseTLS: "TLS 握手", PhaseSend: "发送请求", PhaseWait: "等待响应", PhaseDownload: "下载响应", PhaseOther: "其他",
@@ -193,6 +199,9 @@ var responseEn = Response{
 	Yes: "Yes", No: "No", SessionCookie: "Session", NoTimeline: "No timeline data.", Total: "Total",
 	PhaseTotal:         "Phases total: %s",
 	HeaderSizeEstimate: "Headers (estimated)", BodySize: "Response body", KeptBody: "Body retained",
+	RequestHeaderSize: "Request headers (estimated)", RequestBodySize: "Request body",
+	GzipBodySize: "Response body (gzip)", DecodedBodySize: "Decompressed",
+	GzipRate: "Gzip savings rate", GzipSaved: "Saved", GzipAdded: "Added",
 	ConnHTTP: "HTTP version", ConnLocal: "Local address", ConnCipher: "Cipher suite", ConnIssuer: "Issuer CN",
 	ConnOverview: "Network information", ConnTLS: "TLS protocol", ConnRemote: "Remote address", ConnCert: "Certificate CN", ConnExpiry: "Valid until", ConnNone: "None",
 	PhaseDNS: "DNS lookup", PhaseConnect: "Connect", PhaseTLS: "TLS handshake", PhaseSend: "Send request", PhaseWait: "Wait for response", PhaseDownload: "Download", PhaseOther: "Other",

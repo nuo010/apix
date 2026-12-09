@@ -97,41 +97,6 @@ func (c *conversion) metadata(m object, path string, known ...string) {
 		}
 	}
 }
-func (c *conversion) curlWarnings(input string) {
-	words, _ := shellWords(input)
-	for i := 1; i < len(words); i++ {
-		a := words[i]
-		if a == "--" {
-			break
-		}
-		if !strings.HasPrefix(a, "-") {
-			continue
-		}
-		option, _, attached := strings.Cut(a, "=")
-		if option == "--insecure" || option == "--location" || option == "--compressed" {
-			c.warn("transport_flags_ignored", "$")
-			continue
-		}
-		if strings.HasPrefix(a, "--") {
-			switch option {
-			case "--request", "--url", "--header", "--data", "--data-raw", "--data-binary", "--data-ascii", "--data-urlencode", "--form", "--user", "--user-agent", "--referer", "--cookie":
-				if !attached {
-					i++
-				}
-			}
-			continue
-		}
-		if len(a) > 1 && strings.ContainsAny(a[1:2], "XHdFuAeb") {
-			if len(a) == 2 {
-				i++
-			}
-			continue
-		}
-		if strings.ContainsAny(a[1:], "kL") {
-			c.warn("transport_flags_ignored", "$")
-		}
-	}
-}
 func (c *conversion) checkRequest(r *model.Request, path string) {
 	c.row(len(r.Params)+len(r.Headers)+len(r.Body.Form)+len(r.Body.URLEncoded), path)
 	if r.Body.Mode == model.BodyBinary {

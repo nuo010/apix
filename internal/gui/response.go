@@ -518,30 +518,69 @@ func (a *App) responseStatusHover(c ui.C, response *model.Response) {
 }
 
 func (a *App) responseSizeHover(c ui.C, response *model.Response, value string) {
-	labels, canvas := &a.S.Response, c.Canvas()
-	size := c.Theme().Metrics.FontSizeS
-	var headerBytes int64
-	for _, header := range response.Headers {
-		headerBytes += int64(len(header.Key) + len(header.Value) + len(": \r\n"))
+	labels, theme, canvas := &a.S.Response, c.Theme(), c.Canvas()
+	size := theme.Metrics.FontSizeS
+	var headerBytes, gzipBytes int64
+	requestHeaders, requestBody := "—", "—"
+	if stats := response.HTTPSize; stats != nil {
+		headerBytes, gzipBytes = stats.ResponseHeaders, stats.GzipBody
+		requestHeaders = format.ByteSize(stats.RequestHeaders)
+		requestBody = format.ByteSize(stats.RequestBody)
+	} else {
+		for _, header := range response.Headers {
+			headerBytes += int64(len(header.Key) + len(header.Value) + len(": \r\n"))
+		}
 	}
-	rows := [3]struct{ label, value string }{
-		{labels.HeaderSizeEstimate, format.ByteSize(headerBytes)},
-		{labels.BodySize, value},
-		{labels.KeptBody, format.ByteSize(int64(len(response.Body)))},
+	type sizeRow struct{ label, value string }
+	responseRows := []sizeRow{{labels.HeaderSizeEstimate, format.ByteSize(headerBytes)}}
+	if gzipBytes > 0 {
+		responseRows = append(responseRows, sizeRow{labels.GzipBodySize, format.ByteSize(gzipBytes)}, sizeRow{labels.DecodedBodySize, value})
+	} else {
+		responseRows = append(responseRows, sizeRow{labels.BodySize, value})
 	}
-	count := 2
 	if response.Truncated {
-		count++
+		responseRows = append(responseRows, sizeRow{labels.KeptBody, format.ByteSize(int64(len(response.Body)))})
 	}
-	var labelWidth, valueWidth float32
-	for _, row := range rows[:count] {
-		labelWidth = max(labelWidth, canvas.TextWidth(row.label, size))
-		valueWidth = max(valueWidth, canvas.TextWidthStyle(row.value, gfx.TextStyle{Size: size, Mono: true}))
+	requestRows := []sizeRow{{labels.RequestHeaderSize, requestHeaders}, {labels.RequestBodySize, requestBody}}
+	var compressionRows []sizeRow
+	compressionColor, compressionBackground := theme.Success, theme.Success.WithAlpha(0.10)
+	if gzipBytes > 0 && response.Size > 0 {
+		difference := response.Size - gzipBytes
+		rate := float64(difference) / float64(response.Size) * 100
+		label := labels.GzipSaved
+		if difference < 0 {
+			label, difference = labels.GzipAdded, -difference
+			compressionColor, compressionBackground = theme.PopoverForeground, theme.Muted
+		}
+		compressionRows = []sizeRow{{labels.GzipRate, fmt.Sprintf("%.1f%%", rate)}, {label, format.ByteSize(difference)}}
 	}
-	width := max(canvas.TextWidthWeight(labels.Size, size, gfx.WeightBold), labelWidth+Space2+valueWidth)
+	width := Space6 * 9
+	for _, rows := range [][]sizeRow{responseRows, requestRows, compressionRows} {
+		for _, row := range rows {
+			width = max(width, canvas.TextWidth(row.label, size)+Space2*3+
+				canvas.TextWidthStyle(row.value, gfx.TextStyle{Size: size, Mono: true}))
+		}
+	}
 	a.responseMetricHover(c, "size", labels.Size, value, icons.HardDrive, width+2*Space2+Space1, func() {
-		for i, row := range rows[:count] {
+		ui.Text(c, labels.Title).FontSize(size).Bold().Color(theme.Primary)
+		for i, row := range responseRows {
 			a.responseMetricRow(c.KeyInt(i), row.label, row.value)
+		}
+		if len(compressionRows) > 0 {
+			ui.Column(c).FillWidth().Pad(Space2).Gap(Space1).Radius(theme.Metrics.RadiusControl).
+				Background(compressionBackground).Children(func() {
+				for i, row := range compressionRows {
+					ui.Row(c.KeyInt(i)).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+						ui.Text(c, row.label).Grow(1).FontSize(size).Color(compressionColor)
+						ui.Text(c, row.value).Mono().Bold().Shrink(0).FontSize(size).Color(compressionColor)
+					})
+				}
+			})
+		}
+		ui.Divider(c)
+		ui.Text(c, labels.Netlog.Request).FontSize(size).Bold().Color(theme.Primary)
+		for i, row := range requestRows {
+			a.responseMetricRow(c.KeyInt(len(responseRows)+i), row.label, row.value)
 		}
 	})
 }

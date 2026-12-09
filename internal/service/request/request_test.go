@@ -1,6 +1,7 @@
 package request_test
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -423,22 +424,50 @@ func TestResponseDownloadLimit(t *testing.T) {
 
 func TestSendDefaultCapAndGzip(t *testing.T) {
 	const size = request.DefaultMaxBodyBytes + 17
+	const payload = "outbound"
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := io.WriteString(writer, strings.Repeat("z", size)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		if r.Header.Get("Accept-Encoding") != "gzip" {
 			t.Error("transport did not request gzip")
 		}
 		w.Header().Set("Content-Encoding", "gzip")
-		writer := gzip.NewWriter(w)
-		io.WriteString(writer, strings.Repeat("z", size))
-		writer.Close()
+		w.(http.Flusher).Flush()
+		_, _ = w.Write(compressed.Bytes())
 	}))
 	defer server.Close()
-	resp, err := new(request.Service).Send(context.Background(), model.Request{URL: server.URL}, nil)
+	req := model.Request{URL: server.URL, Method: model.MethodPost,
+		Body: model.Body{Mode: model.BodyRaw, Text: payload}, Options: model.RequestOptions{CaptureNetlog: model.ToggleOff}}
+	svc := new(request.Service)
+	resp, err := svc.Send(context.Background(), req, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(resp.Body) != request.DefaultMaxBodyBytes || resp.Size != size || !resp.Truncated || resp.Body[0] != 'z' {
 		t.Errorf("body length=%d size=%d truncated=%v", len(resp.Body), resp.Size, resp.Truncated)
+	}
+	stats := resp.HTTPSize
+	if stats == nil || stats.GzipBody != int64(compressed.Len()) || stats.RequestBody != int64(len(payload)) ||
+		stats.RequestHeaders == 0 || stats.ResponseHeaders < int64(len("Content-Encoding: gzip\r\n")) || resp.NetworkRequest != nil {
+		t.Fatalf("unexpected transfer sizes with network logging off: %+v", stats)
+	}
+
+	req.Options.ResponseDownloadMB = 1
+	resp, err = svc.Send(context.Background(), req, nil)
+	if err != nil || resp.HTTPSize == nil || resp.HTTPSize.GzipBody != 0 || !resp.Truncated {
+		t.Fatalf("capped gzip response incorrectly reported complete transfer: %+v, %v", resp.HTTPSize, err)
+	}
+
+	req.Headers = []model.KV{{Key: "Accept-Encoding", Value: "gzip"}}
+	resp, err = svc.Send(context.Background(), req, nil)
+	if err != nil || resp.HTTPSize == nil || resp.HTTPSize.GzipBody != 0 || resp.Header("Content-Encoding") != "gzip" || !bytes.Equal(resp.Body, compressed.Bytes()) {
+		t.Fatalf("explicit gzip must remain encoded: %+v, %v", resp.HTTPSize, err)
 	}
 }
 

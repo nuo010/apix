@@ -320,15 +320,32 @@ func TestImportHARVersionBoundaries(t *testing.T) {
 	}
 }
 
-func TestImportCurlTransportWarnings(t *testing.T) {
-	for _, flags := range []string{"-k", "--insecure", "-L", "--location", "--compressed", "-sSILk"} {
-		r := parseOK(t, "curl https://example.test "+flags)
-		if !hasWarning(r, "transport_flags_ignored") || r.Request.Options != (model.RequestOptions{}) {
-			t.Fatalf("transport flag changed defaults or disappeared: %s", flags)
+func TestImportCurlTransportOptions(t *testing.T) {
+	for _, tc := range []struct {
+		flags string
+		want  model.RequestOptions
+	}{
+		{"-k", model.RequestOptions{VerifyTLS: model.ToggleOff}},
+		{"--insecure", model.RequestOptions{VerifyTLS: model.ToggleOff}},
+		{"-L", model.RequestOptions{FollowRedirects: model.ToggleOn}},
+		{"--location", model.RequestOptions{FollowRedirects: model.ToggleOn}},
+		{"-sSILk", model.RequestOptions{VerifyTLS: model.ToggleOff, FollowRedirects: model.ToggleOn}},
+		{"--compressed", model.RequestOptions{}},
+	} {
+		r := parseOK(t, "curl https://example.test "+tc.flags)
+		if r.Request.Options != tc.want || len(r.Warnings) != 0 {
+			t.Fatalf("%s: options = %+v, want %+v; warnings = %v", tc.flags, r.Request.Options, tc.want, r.Warnings)
+		}
+	}
+	for _, flags := range []string{`-I`, `-X HEAD`, `-H 'aCcEpT-EnCoDiNg: br'`, `-H 'Accept-Encoding:'`, `-H 'Range: bytes=0-99'`} {
+		r := parseOK(t, "curl https://example.test --compressed "+flags)
+		if !hasWarning(r, "transport_flags_ignored") {
+			t.Fatalf("missing compression warning for %s", flags)
 		}
 	}
 	for _, cmd := range []string{`curl https://example.test -H 'X: --insecure'`, `curl https://example.test -u user:-k`, `curl https://example.test --data=-L`, `curl -- https://example.test/-k`} {
-		if hasWarning(parseOK(t, cmd), "transport_flags_ignored") {
+		r := parseOK(t, cmd)
+		if r.Request.Options != (model.RequestOptions{}) || len(r.Warnings) != 0 {
 			t.Fatalf("argument value mistaken for flag: %s", cmd)
 		}
 	}

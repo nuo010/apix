@@ -15,6 +15,10 @@ type Settings struct {
 	ConfirmCloseUnsaved, ConfirmCloseUnsavedDescription                     string
 	NavigationRail, NavigationRailDescription                               string
 	ShowRailItem, ResetRail, CustomizeRail, Experimental                    string
+	RequestSaveHint, RequestDefaults                                        string
+	ResponseSaveHint, ResponseUnsaved, ResponseSaved                        string
+	ResponseDisplayInvalid, ResponseDownloadInvalid                         string
+	SoftwareUpdates                                                         string
 	Timeout, TimeoutDescription, NoTimeout                                  string
 	FollowRedirects, FollowRedirectsDescription                             string
 	VerifyTLS, VerifyTLSDescription, TLSWarning                             string
@@ -62,7 +66,11 @@ var settingsZh = Settings{
 	ConfirmCloseUnsaved: "关闭未保存标签时提示", ConfirmCloseUnsavedDescription: "关闭有未保存内容的标签前确认；关闭此开关后直接丢弃未保存内容，不自动保存。",
 	NavigationRail: "左侧导航栏", NavigationRailDescription: "自定义左侧导航栏显示的功能图标。接口与设置始终显示，也可在导航栏右键快捷配置。",
 	ShowRailItem: "显示%s", ResetRail: "恢复默认", CustomizeRail: "在设置中管理…", Experimental: "实验性",
-	Timeout: "默认超时（秒）", TimeoutDescription: "未单独设置时，请求等待响应的最长时间。", NoTimeout: "不超时",
+	RequestSaveHint: "开关和选项修改后自动保存；代理配置需单独点击保存。", RequestDefaults: "请求默认行为",
+	ResponseSaveHint: "修改响应限制后，点击保存生效；留空使用默认值。", ResponseUnsaved: "有未保存的修改", ResponseSaved: "当前配置已保存",
+	ResponseDisplayInvalid: "显示大小须为 1–%d 的整数，或留空。", ResponseDownloadInvalid: "下载大小须为 0–%d 的整数，或留空。",
+	SoftwareUpdates: "软件更新",
+	Timeout:         "默认超时（秒）", TimeoutDescription: "未单独设置时，请求等待响应的最长时间。", NoTimeout: "不超时",
 	FollowRedirects: "跟随重定向", FollowRedirectsDescription: "自动跟随服务器返回的重定向。",
 	VerifyTLS: "验证 TLS 证书", VerifyTLSDescription: "验证 HTTPS 服务器的证书。", TLSWarning: "证书验证已关闭，HTTPS 连接可能不安全。",
 	HistoryLimit: "历史记录上限", HistoryDescription: "保留的最近请求数量。",
@@ -70,7 +78,7 @@ var settingsZh = Settings{
 	BuildInfo: "构建信息", Version: "版本", Runtime: "运行环境",
 	CopyDiagnostics: "复制诊断信息", DiagnosticsCopied: "已复制诊断信息", CopyDiagnosticsError: "复制诊断信息失败",
 	CheckUpdates: "检查更新", CheckingUpdates: "正在检查更新…", UpdateAvailable: "发现新版本",
-	AutoUpdate: "自动更新", AutoUpdateDescription: "启动时发现新版本自动弹出更新提示；选择“否”时在左侧栏底部显示下载按钮。", AutoUpdateYes: "是", AutoUpdateNo: "否",
+	AutoUpdate: "启动时提示更新", AutoUpdateDescription: "发现新版本时弹出提示，不会自动安装；选择“否”时仅在左侧栏底部显示下载按钮。", AutoUpdateYes: "是", AutoUpdateNo: "否",
 	UpToDate: "已是最新版本", NoRelease: "尚无已发布版本", UpdateFailed: "检查更新失败",
 	DownloadUpdate: "下载更新", InstallUpdate: "安装并重启", UpdateConfirm: "安装 apix 更新",
 	RestartWarning:   "下载并校验后，apix 会关闭、安装更新并重新打开。继续前请保存未保存的修改。",
@@ -117,7 +125,11 @@ var settingsEn = Settings{
 	ConfirmCloseUnsaved: "Confirm before closing unsaved tabs", ConfirmCloseUnsavedDescription: "Confirm before closing tabs with unsaved content. When off, discard unsaved content directly without saving.",
 	NavigationRail: "Navigation rail", NavigationRailDescription: "Choose which feature icons appear in the left navigation rail. APIs and Settings are always shown; you can also right-click the rail.",
 	ShowRailItem: "Show %s", ResetRail: "Reset to defaults", CustomizeRail: "Customize in Settings…", Experimental: "Experimental",
-	Timeout: "Default timeout (seconds)", TimeoutDescription: "Maximum wait for requests without their own timeout.", NoTimeout: "No timeout",
+	RequestSaveHint: "Switches and options save automatically. Proxy changes require Save.", RequestDefaults: "Request defaults",
+	ResponseSaveHint: "Click Save to apply response limits. Leave blank to use defaults.", ResponseUnsaved: "Unsaved changes", ResponseSaved: "Current configuration saved",
+	ResponseDisplayInvalid: "Display size must be an integer from 1 to %d, or blank.", ResponseDownloadInvalid: "Download size must be an integer from 0 to %d, or blank.",
+	SoftwareUpdates: "Software updates",
+	Timeout:         "Default timeout (seconds)", TimeoutDescription: "Maximum wait for requests without their own timeout.", NoTimeout: "No timeout",
 	FollowRedirects: "Follow redirects", FollowRedirectsDescription: "Automatically follow server redirects.",
 	VerifyTLS: "Verify TLS certificates", VerifyTLSDescription: "Validate the HTTPS server certificate.", TLSWarning: "Certificate verification is off. HTTPS connections may be unsafe.",
 	HistoryLimit: "History limit", HistoryDescription: "Number of recent requests to keep.",
@@ -125,7 +137,7 @@ var settingsEn = Settings{
 	BuildInfo: "Build info", Version: "Version", Runtime: "Runtime",
 	CopyDiagnostics: "Copy diagnostic info", DiagnosticsCopied: "Diagnostic info copied", CopyDiagnosticsError: "Failed to copy diagnostic info",
 	CheckUpdates: "Check for updates", CheckingUpdates: "Checking for updates…", UpdateAvailable: "New version available",
-	AutoUpdate: "Auto update", AutoUpdateDescription: "Automatically prompt when a new version is found on startup; choose No to show a download button in the rail instead.", AutoUpdateYes: "Yes", AutoUpdateNo: "No",
+	AutoUpdate: "Update prompt on startup", AutoUpdateDescription: "Prompt for new versions without installing automatically. Choose No to only show a download button in the rail.", AutoUpdateYes: "Yes", AutoUpdateNo: "No",
 	UpToDate: "You're up to date", NoRelease: "No published release yet", UpdateFailed: "Update check failed",
 	DownloadUpdate: "Download update", InstallUpdate: "Install and restart", UpdateConfirm: "Install apix update",
 	RestartWarning:   "apix will download and verify the update, then close, install it, and reopen. Save any unsaved work before continuing.",

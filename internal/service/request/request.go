@@ -211,6 +211,7 @@ func (s *Service) send(ctx context.Context, req model.Request, variables []model
 		Redirects:      trace.redirects.hops,
 		Conn:           trace.conn(),
 		NetworkRequest: trace.networkRequest(),
+		HTTPSize:       trace.httpSize(),
 	}
 	applyCapture(&result, req.Options)
 	if err != nil {

@@ -73,11 +73,10 @@ func ParseWithOptions(input string, options Options) (result Result, err error) 
 	}
 	c := &conversion{}
 	if curlCandidate(input) {
-		r, e := Curl(input)
+		r, e := c.curl(input)
 		if e != nil {
 			fail("invalid_curl", "$")
 		}
-		c.curlWarnings(input)
 		c.checkRequest(&r, "$")
 		c.nativeDynamics(&r, "$")
 		return Result{Kind: KindCurl, Request: &r, Warnings: c.warnings}, nil

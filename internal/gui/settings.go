@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/apix/apix/internal/format"
@@ -381,7 +382,7 @@ func (a *App) settingsPage(c ui.C) {
 	s := &a.S.Settings
 	theme := c.Theme()
 	appearance := func() {
-		settingsCard(c, s.Appearance, func() {
+		settingsCard(c, "", func() {
 			settingsRow(c, s.Theme, s.ThemeDescription, func() {
 				if ui.Choice(c, &mode, settingsThemes, a.settingsThemeLabel).Width(Space6 * 15).Changed() {
 					state.current.Theme = mode
@@ -413,7 +414,7 @@ func (a *App) settingsPage(c ui.C) {
 			})
 			ui.Divider(c)
 			settingsRow(c, s.ShowRequestInspector, s.ShowRequestInspectorDescription, func() {
-				if ui.Switch(c, &state.showRequestInspector, "").Label(s.ShowRequestInspector).Changed() {
+				if settingsSwitch(c, &state.showRequestInspector, "").Label(s.ShowRequestInspector).Changed() {
 					state.current.ShowRequestInspector = state.showRequestInspector
 					a.saveSettingsAfter(c, state.current)
 				}
@@ -423,16 +424,16 @@ func (a *App) settingsPage(c ui.C) {
 	}
 	general := func() {
 		a.railVisibilitySettingsCard(c)
-		settingsCard(c, s.General, func() {
+		settingsCard(c, "", func() {
 			settingsRow(c, s.AllowMultipleInstances, s.AllowMultipleInstancesDescription, func() {
-				if ui.Switch(c, &state.allowMultipleInstances, "").Label(s.AllowMultipleInstances).Changed() {
+				if settingsSwitch(c, &state.allowMultipleInstances, "").Label(s.AllowMultipleInstances).Changed() {
 					state.current.AllowMultipleInstances = state.allowMultipleInstances
 					a.saveSettingsAfter(c, state.current)
 				}
 			})
 			ui.Divider(c)
 			settingsRow(c, s.ConfirmCloseUnsaved, s.ConfirmCloseUnsavedDescription, func() {
-				if ui.Switch(c, &state.confirmCloseUnsaved, "").Label(s.ConfirmCloseUnsaved).Changed() {
+				if settingsSwitch(c, &state.confirmCloseUnsaved, "").Label(s.ConfirmCloseUnsaved).Changed() {
 					state.current.DisableCloseConfirmation = !state.confirmCloseUnsaved
 					a.saveSettingsAfter(c, state.current)
 				}
@@ -440,7 +441,8 @@ func (a *App) settingsPage(c ui.C) {
 		})
 	}
 	requests := func() {
-		settingsCard(c, s.Requests, func() {
+		ui.Wrap(c, s.RequestSaveHint).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS)
+		settingsCard(c, s.RequestDefaults, func() {
 			settingsRow(c, s.Timeout, s.TimeoutDescription, func() {
 				if ui.Select(c, &state.timeout, settingsTimeouts, a.settingsTimeoutLabel).
 					Label(s.Timeout).Width(Space6 * 6).Changed() {
@@ -450,14 +452,14 @@ func (a *App) settingsPage(c ui.C) {
 			})
 			ui.Divider(c)
 			settingsRow(c, s.FollowRedirects, s.FollowRedirectsDescription, func() {
-				if ui.Switch(c, &state.followRedirects, "").Label(s.FollowRedirects).Changed() {
+				if settingsSwitch(c, &state.followRedirects, "").Label(s.FollowRedirects).Changed() {
 					state.current.NoFollowRedirects = !state.followRedirects
 					a.saveSettingsAfter(c, state.current)
 				}
 			})
 			ui.Divider(c)
 			settingsRow(c, s.VerifyTLS, s.VerifyTLSDescription, func() {
-				if ui.Switch(c, &state.verifyTLS, "").Label(s.VerifyTLS).Changed() {
+				if settingsSwitch(c, &state.verifyTLS, "").Label(s.VerifyTLS).Changed() {
 					state.current.InsecureTLS = !state.verifyTLS
 					a.saveSettingsAfter(c, state.current)
 				}
@@ -483,7 +485,8 @@ func (a *App) settingsPage(c ui.C) {
 			state.responseLimitsDraft, state.responseLimitsSaved = current, current
 		}
 		draft := &state.responseLimitsDraft
-		settingsCard(c, a.S.Response.Title, func() {
+		ui.Wrap(c, s.ResponseSaveHint).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS)
+		settingsCard(c, "", func() {
 			settingsRow(c, labels.ResponseDisplayKB, labels.ResponseDisplayDescription, func() {
 				draft[0], _ = state.responseDisplay.input(c.Key("display-limit"), labels.ResponseDisplayKB, strconv.Itoa(responseDisplayLimit/1024), draft[0], uint64(maxResponseDisplayKB), false)
 			})
@@ -491,8 +494,22 @@ func (a *App) settingsPage(c ui.C) {
 			settingsRow(c, labels.ResponseDownloadMB, labels.ResponseDownloadDescription, func() {
 				draft[1], _ = state.responseDownload.input(c.Key("download-limit"), labels.ResponseDownloadMB, responseDownloadPlaceholder(0), draft[1], maxResponseDownloadMB, true)
 			})
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				if ui.Button(c, s.Save).Icon(icons.Check).Small().Disabled(*draft == current).Clicked() {
+			dirty := *draft != current
+			displayValid := settingsResponseLimitValid(state.responseDisplay.text, uint64(maxResponseDisplayKB), false)
+			downloadValid := settingsResponseLimitValid(state.responseDownload.text, maxResponseDownloadMB, true)
+			ui.Divider(c)
+			ui.Row(c).FillWidth().Items(ui.Center).Gap(Space3).PadY(Space2).Children(func() {
+				status, color := s.ResponseSaved, theme.MutedForeground
+				switch {
+				case !displayValid:
+					status, color = fmt.Sprintf(s.ResponseDisplayInvalid, maxResponseDisplayKB), theme.Danger
+				case !downloadValid:
+					status, color = fmt.Sprintf(s.ResponseDownloadInvalid, maxResponseDownloadMB), theme.Danger
+				case dirty:
+					status, color = s.ResponseUnsaved, a.palette.Warning
+				}
+				ui.Wrap(c, status).Grow(1).MinWidth(0).FontSize(theme.Metrics.FontSizeS).Color(color)
+				if ui.Button(c, s.Save).Icon(icons.Check).Disabled(!dirty || !displayValid || !downloadValid).Clicked() {
 					next := state.current
 					next.ResponseDisplayKB, next.ResponseDownloadMB = draft[0], draft[1]
 					a.saveSettingsAfter(c, next)
@@ -501,7 +518,7 @@ func (a *App) settingsPage(c ui.C) {
 		})
 	}
 	data := func() {
-		settingsCard(c, s.Data, func() {
+		settingsCard(c, "", func() {
 			directory := state.dir
 			if state.dirError != nil {
 				directory = state.dirError.Error()
@@ -520,9 +537,8 @@ func (a *App) settingsPage(c ui.C) {
 	about := func() {
 		autoUpdate := !state.current.DisableAutoUpdate
 		a.buildInfoCard(c)
-		settingsCard(c, s.About, func() {
-			settingsRow(c, s.About, a.S.Common.AppName, func() {
-				ui.Text(c, "v"+settingsVersion).Muted()
+		settingsCard(c, "", func() {
+			settingsRow(c, s.SoftwareUpdates, "", func() {
 				if ui.Button(c, s.CheckUpdates).Icon(icons.RefreshCw).Outline().Disabled(state.checking != nil).Clicked() {
 					c.After(func() { a.startUpdateCheck(false) })
 				}
@@ -559,13 +575,22 @@ func (a *App) settingsPage(c ui.C) {
 	a.studioSettingsPage(c, mode, appearance, general, requests, responses, data, integrations, about)
 }
 
+func settingsResponseLimitValid(text string, maxValue uint64, zeroUnlimited bool) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return true
+	}
+	value, err := strconv.Atoi(text)
+	return err == nil && value >= 0 && uint64(value) <= maxValue && (value > 0 || zeroUnlimited)
+}
+
 func (a *App) railVisibilitySettingsCard(c ui.C) {
 	state, s, theme := &a.settings, &a.S.Settings, c.Theme()
 	ui.Column(c).FillWidth().PadX(Space4).PadY(Space2).Gap(Space1).
 		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
 			ui.Text(c, s.NavigationRail).Bold().Color(theme.Primary).Grow(1).Ellipsis()
-			if ui.Button(c, s.ResetRail).Small().Outline().Disabled(!state.current.HiddenRail.AnyHidden()).Clicked() {
+			if ui.Button(c, s.ResetRail).Outline().Disabled(!state.current.HiddenRail.AnyHidden()).Clicked() {
 				state.current.HiddenRail = model.RailHidden{}
 				a.saveSettingsAfter(c, state.current)
 			}
@@ -602,7 +627,7 @@ func (a *App) railVisibilityToggleCell(c ui.C, id railItemID) {
 			}
 			ui.Spacer(c)
 		})
-		sw := ui.Switch(c, &state.railVisible[id], "").Label(state.railSwitchLabels[id])
+		sw := settingsSwitch(c, &state.railVisible[id], "").Label(state.railSwitchLabels[id])
 		if experimental {
 			sw.Tooltip(a.S.Settings.Experimental)
 		}
@@ -643,7 +668,7 @@ func (a *App) buildInfoCard(c ui.C) {
 		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).MarginBottom(Space1).Children(func() {
 			ui.Text(c, s.BuildInfo).Bold().Color(theme.Primary).Grow(1).MinWidth(0).Ellipsis()
-			if ui.Button(c, s.CopyDiagnostics).Icon(icons.Copy).Small().Outline().Shrink(0).Clicked() {
+			if ui.Button(c, s.CopyDiagnostics).Icon(icons.Copy).Outline().Shrink(0).Clicked() {
 				report := state.diagReport
 				c.After(func() {
 					if err := app.SetClipboardText(report); err != nil {
@@ -674,20 +699,22 @@ func settingsCard(c ui.C, title string, body func()) {
 	theme := c.Theme()
 	ui.Column(c).FillWidth().PadX(Space4).PadY(Space2).
 		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
-		ui.Text(c, title).Bold().Color(theme.Primary).MarginBottom(Space1)
+		if title != "" {
+			ui.Text(c, title).Bold().Color(theme.Primary).MarginBottom(Space1)
+		}
 		body()
 	})
 }
 
 func settingsRow(c ui.C, title, description string, control func()) {
 	ui.Row(c).FillWidth().Gap(Space4).PadY(Space2).Items(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Gap(Space1).Children(func() {
-			ui.Text(c, title)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
+			ui.Wrap(c, title).FillWidth()
 			if description != "" {
 				ui.Wrap(c, description).FillWidth().Muted().FontSize(c.Theme().Metrics.FontSizeS)
 			}
 		})
-		ui.Row(c).Shrink(0).Items(ui.Center).Children(control)
+		ui.Row(c).Shrink(0).Items(ui.Center).Gap(Space2).Children(control)
 	})
 }
 

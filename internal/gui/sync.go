@@ -126,8 +126,7 @@ func (a *App) syncSettings(c ui.C) {
 			}
 		})
 		ui.Divider(c)
-		ui.Text(c, labels.BackupFile).Bold().MarginTop(Space2)
-		settingsRow(c, labels.BackupDescription, "", func() {
+		settingsRow(c, labels.BackupFile, labels.BackupDescription, func() {
 			if ui.Button(c, labels.Export).Icon(icons.Download).Outline().Disabled(!hasPassword || s.running).Clicked() {
 				c.After(func() { a.chooseBackupFile("export") })
 			}
@@ -172,7 +171,7 @@ func (a *App) syncSettings(c ui.C) {
 		}
 		ui.Divider(c)
 		settingsRow(c, labels.ScheduledUpload, labels.ScheduledUploadDescription, func() {
-			if ui.Switch(c, &s.config.Scheduled, "").Label(labels.ScheduledUpload).Changed() {
+			if settingsSwitch(c, &s.config.Scheduled, "").Label(labels.ScheduledUpload).Changed() {
 				s.nextUpload = time.Now().Add(uploadInterval(s.config))
 				c.After(func() { a.saveSyncConfig() })
 			}
@@ -241,7 +240,7 @@ func (a *App) syncDialog(c ui.C) {
 					ui.TextField(c, &s.editFile, labels.ObjectKey, s3.DefaultKey).FillWidth()
 					ui.TextField(c, &s.editAccessKey, labels.AccessKey, "").FillWidth()
 					ui.TextField(c, &s.editServerPassword, labels.SecretKey, "").FillWidth().Secure()
-					ui.Switch(c, &s.editPathStyle, "").Label(labels.PathStyle)
+					settingsSwitch(c, &s.editPathStyle, "").Label(labels.PathStyle)
 				case "github", "gitee":
 					ui.TextField(c, &s.editSnippetID, labels.SnippetID, "").FillWidth()
 					ui.TextField(c, &s.editFile, labels.SnippetFile, gist.DefaultFile).FillWidth()

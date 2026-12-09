@@ -615,6 +615,21 @@ func TestResponseFloatingSearchOptions(t *testing.T) {
 	}
 }
 
+func TestResponseSizeHoverShowsGzipSavings(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Size: 400,
+		HTTPSize: &model.HTTPSize{ResponseHeaders: 70, RequestHeaders: 110, GzipBody: 100}}, nil)
+	labels := h.App.S.Response
+	bounds := collectionLayoutHit(t, h, labels.Size).Bounds
+	authMust(t, h.D.Move(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2))
+	authMust(t, h.D.Advance(250*time.Millisecond))
+	for _, text := range []string{labels.GzipBodySize, labels.DecodedBodySize, labels.GzipRate, labels.GzipSaved,
+		"100 B", "400 B", "300 B", "75.0%", "0 B"} {
+		if !h.shows(text) {
+			t.Errorf("gzip size popup missing %q", text)
+		}
+	}
+}
+
 func TestResponseSummaryHoverShowsDetails(t *testing.T) {
 	h := responseHarness(t, model.Response{
 		StatusCode: 200, Status: "200 OK",
@@ -622,7 +637,8 @@ func TestResponseSummaryHoverShowsDetails(t *testing.T) {
 		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 5 * time.Millisecond}},
 		Headers:  []model.KV{{Key: "X-Test", Value: "abc"}},
 		Body:     []byte("hello"), Size: 20, Truncated: true,
-		Proto: "HTTP/2.0",
+		Proto:    "HTTP/2.0",
+		HTTPSize: &model.HTTPSize{ResponseHeaders: 13, RequestHeaders: 129, RequestBody: 8},
 		Conn: model.ConnFacts{
 			LocalAddr: "127.0.0.1:54321", RemoteAddr: "192.0.2.1:443", TLSVersion: "TLS 1.3",
 			TLSCipher: "TLS_AES_128_GCM_SHA256", CertCN: "example.test", CertIssuer: "Test CA",
@@ -687,7 +703,8 @@ func TestResponseSummaryHoverShowsDetails(t *testing.T) {
 		t.Fatalf("unexpected spacing between the phase and duration: %v", gap)
 	}
 	hover(labels.Size)
-	for _, label := range []string{labels.HeaderSizeEstimate, labels.BodySize, labels.KeptBody, format.ByteSize(13), format.ByteSize(5)} {
+	for _, label := range []string{labels.HeaderSizeEstimate, labels.BodySize, labels.KeptBody,
+		labels.RequestHeaderSize, labels.RequestBodySize, "13 B", "5 B", "129 B", "8 B"} {
 		if !h.shows(label) {
 			t.Errorf("size hover missing %q", label)
 		}

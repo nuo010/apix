@@ -91,7 +91,7 @@ var importZh = Import{
 	ScriptsOmitted: "Postman 脚本已省略，请手动迁移并检查后再发送。", MetadataOmitted: "无法表示的备注、扩展或元数据已省略。", ExamplesOmitted: "保存的示例和响应已省略。",
 	PathVariablesUnresolved: "请求局部路径变量保留为原文，请在发送前替换或配置。", DynamicVariablesUnsupported: "动态或 vault 变量保留为原文，apix 不会自动解析。",
 	LocalFileReferences: "本地文件路径仅保留为引用；未读取文件，发送前请检查并重新选择。", FormMetadataOmitted: "表单字段的部分说明或内容类型已省略。",
-	TransportFlagsIgnored: "curl 的 TLS、重定向或压缩选项未应用；请检查请求选项。", HARResponseOmitted: "仅提取 HAR 请求；响应、页面和耗时不会导入历史记录。", HARCookiesOmitted: "HAR cookie 列表未转换为 Cookie 请求头，请在发送前补充。",
+	TransportFlagsIgnored: "此请求无法自动应用 curl 的 --compressed；请检查请求方法、Accept-Encoding 和 Range 请求头。", HARResponseOmitted: "仅提取 HAR 请求；响应、页面和耗时不会导入历史记录。", HARCookiesOmitted: "HAR cookie 列表未转换为 Cookie 请求头，请在发送前补充。",
 }
 
 var importEn = Import{
@@ -153,7 +153,7 @@ var importEn = Import{
 	ScriptsOmitted: "Postman scripts were omitted. Migrate and review them manually before sending.", MetadataOmitted: "Notes, extensions, or metadata that cannot be represented were omitted.", ExamplesOmitted: "Saved examples and responses were omitted.",
 	PathVariablesUnresolved: "Request-local path variables remain literal. Replace or configure them before sending.", DynamicVariablesUnsupported: "Dynamic or vault variables remain literal and will not be resolved automatically.",
 	LocalFileReferences: "Local file paths remain references. No files were read; check and reselect them before sending.", FormMetadataOmitted: "Some form field descriptions or content types were omitted.",
-	TransportFlagsIgnored: "curl TLS, redirect, or compression flags were not applied. Review request options.", HARResponseOmitted: "Only HAR requests are extracted. Responses, pages, and timings are not imported into history.", HARCookiesOmitted: "HAR cookie lists were not converted to a Cookie header. Supply one before sending.",
+	TransportFlagsIgnored: "curl’s --compressed could not be applied automatically. Check the request method and the Accept-Encoding and Range headers.", HARResponseOmitted: "Only HAR requests are extracted. Responses, pages, and timings are not imported into history.", HARCookiesOmitted: "HAR cookie lists were not converted to a Cookie header. Supply one before sending.",
 }
 
 // ErrorMessage maps the parser's stable codes without exposing decoder text.

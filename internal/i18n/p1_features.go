@@ -14,6 +14,9 @@ type P1Features struct {
 	PersistScriptVarsDesc string
 
 	// Proxy
+	ProxySaveHint      string
+	ProxyUnsaved       string
+	ProxySaved         string
 	ProxySection       string
 	ProxyURL           string
 	ProxyURLDesc       string
@@ -49,6 +52,9 @@ type P1Features struct {
 	CertPrivateHint string
 
 	// Persistent Cookie Manager
+	CookiesSection        string
+	CookiesStored         string
+	CookiesManageDesc     string
 	CookiesPersistent     string
 	CookiesPersistentDesc string
 	CookiesManager        string
@@ -125,6 +131,9 @@ var p1Zh = P1Features{
 	PersistScriptVars:     "持久化脚本变量写回",
 	PersistScriptVarsDesc: "允许 pm.environment.set 和 pm.globals.set 将变更写回活动环境或全局变量存储。",
 
+	ProxySaveHint:      "修改代理地址或绕过规则后，点击保存生效。",
+	ProxyUnsaved:       "有未保存的修改",
+	ProxySaved:         "当前配置已保存",
 	ProxySection:       "代理配置",
 	ProxyURL:           "代理地址",
 	ProxyURLDesc:       "全局 HTTP / HTTPS / SOCKS5 代理地址，留空则直连。",
@@ -158,6 +167,9 @@ var p1Zh = P1Features{
 	CertInvalid:     "请填写主机、有效的证书和私钥。",
 	CertPrivateHint: "私钥已保存（已隐藏）",
 
+	CookiesSection:        "Cookie",
+	CookiesStored:         "已存储的 Cookie",
+	CookiesManageDesc:     "查看和管理本地 Cookie，关闭自动存储后仍可使用。",
 	CookiesPersistent:     "启用持久化 Cookie 存储",
 	CookiesPersistentDesc: "跨请求按域名自动发送和保存 Cookie。",
 	CookiesManager:        "Cookie 管理器",
@@ -231,6 +243,9 @@ var p1En = P1Features{
 	PersistScriptVars:     "Persist script variable updates",
 	PersistScriptVarsDesc: "Allow pm.environment.set and pm.globals.set to write back to the active environment or global store.",
 
+	ProxySaveHint:      "Click Save to apply changes to the proxy address or bypass rules.",
+	ProxyUnsaved:       "Unsaved changes",
+	ProxySaved:         "Current configuration saved",
 	ProxySection:       "Proxy",
 	ProxyURL:           "Proxy URL",
 	ProxyURLDesc:       "Global HTTP / HTTPS / SOCKS5 proxy URL. Leave empty for direct connections.",
@@ -264,6 +279,9 @@ var p1En = P1Features{
 	CertInvalid:     "Enter a host and valid certificate/private key.",
 	CertPrivateHint: "Private key stored (hidden)",
 
+	CookiesSection:        "Cookies",
+	CookiesStored:         "Stored cookies",
+	CookiesManageDesc:     "View and manage local cookies, even when automatic storage is off.",
 	CookiesPersistent:     "Use persistent cookie jar",
 	CookiesPersistentDesc: "Automatically send and store domain cookies across requests.",
 	CookiesManager:        "Cookie Manager",

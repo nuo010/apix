@@ -37,33 +37,35 @@ func (a *App) p1RequestSettings(c ui.C) {
 		p.proxyUI.loaded = true
 	}
 
-	// Script variable persistence & persistent cookie jar toggles
 	settingsCard(c, a.S.Scripts.Title, func() {
 		persist := current.PersistScriptVars
 		settingsRow(c, s.PersistScriptVars, s.PersistScriptVarsDesc, func() {
-			if ui.Switch(c, &persist, "").Label(s.PersistScriptVars).Changed() {
+			if settingsSwitch(c, &persist, "").Label(s.PersistScriptVars).Changed() {
 				current.PersistScriptVars = persist
 				a.saveSettingsAfter(c, current)
 			}
 		})
-		ui.Divider(c)
+	})
+	settingsCard(c, s.CookiesSection, func() {
 		persistCookies := current.PersistentCookies
 		settingsRow(c, s.CookiesPersistent, s.CookiesPersistentDesc, func() {
-			ui.Row(c).Gap(Space2).Items(ui.Center).Children(func() {
-				if ui.Button(c, s.CookiesManager).Icon(icons.Cookie).Small().Outline().Clicked() {
-					p.cookiesUI.open = true
-				}
-				if ui.Switch(c, &persistCookies, "").Label(s.CookiesPersistent).Changed() {
-					current.PersistentCookies = persistCookies
-					a.saveSettingsAfter(c, current)
-				}
-			})
+			if settingsSwitch(c, &persistCookies, "").Label(s.CookiesPersistent).Changed() {
+				current.PersistentCookies = persistCookies
+				a.saveSettingsAfter(c, current)
+			}
+		})
+		ui.Divider(c)
+		settingsRow(c, s.CookiesStored, s.CookiesManageDesc, func() {
+			if ui.Button(c, s.CookiesManager).Icon(icons.Cookie).Outline().Clicked() {
+				p.cookiesUI.open = true
+			}
 		})
 	})
 
 	// Global Proxy settings card
 	settingsCard(c, s.ProxySection, func() {
 		ui.Column(c).FillWidth().Gap(Space2).PadY(Space2).Children(func() {
+			ui.Wrap(c, s.ProxySaveHint).FillWidth().Muted().FontSize(c.Theme().Metrics.FontSizeS)
 			ui.Text(c, s.ProxyURL)
 			ui.Wrap(c, s.ProxyURLDesc).Muted().FontSize(c.Theme().Metrics.FontSizeS).FillWidth()
 			ui.TextField(c, &p.proxyUI.proxyURL, s.ProxyURL, s.ProxyURLHint).FillWidth()
@@ -74,8 +76,13 @@ func (a *App) p1RequestSettings(c ui.C) {
 
 			dirty := strings.TrimSpace(p.proxyUI.proxyURL) != strings.TrimSpace(current.ProxyURL) ||
 				strings.TrimSpace(p.proxyUI.noProxy) != strings.TrimSpace(current.NoProxy)
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				if ui.Button(c, a.S.Settings.Save).Icon(icons.Check).Small().Disabled(!dirty).Clicked() {
+			ui.Row(c).FillWidth().Items(ui.Center).Gap(Space3).Children(func() {
+				status, color := s.ProxySaved, c.Theme().MutedForeground
+				if dirty {
+					status, color = s.ProxyUnsaved, a.palette.Warning
+				}
+				ui.Wrap(c, status).Grow(1).MinWidth(0).FontSize(c.Theme().Metrics.FontSizeS).Color(color)
+				if ui.Button(c, a.S.Settings.Save).Icon(icons.Check).Disabled(!dirty).Clicked() {
 					next := current
 					next.ProxyURL = strings.TrimSpace(p.proxyUI.proxyURL)
 					next.NoProxy = strings.TrimSpace(p.proxyUI.noProxy)
@@ -90,7 +97,7 @@ func (a *App) p1RequestSettings(c ui.C) {
 		theme := c.Theme()
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).PadY(Space1).Children(func() {
 			ui.Wrap(c, s.CertsDesc).Muted().FontSize(theme.Metrics.FontSizeS).Grow(1)
-			if ui.Button(c, s.CertsAdd).Icon(icons.Plus).Small().Outline().Clicked() {
+			if ui.Button(c, s.CertsAdd).Icon(icons.Plus).Outline().Clicked() {
 				p.mtlsUI = mtlsUIState{addOpen: true}
 			}
 		})
@@ -117,7 +124,7 @@ func (a *App) p1RequestSettings(c ui.C) {
 					ui.Text(c, detail).Muted().FontSize(theme.Metrics.FontSizeS).Ellipsis()
 				})
 				enabled := entry.Enabled
-				if ui.Switch(c, &enabled, "").Label(s.CertEnabled + " " + entry.Host).Changed() {
+				if settingsSwitch(c, &enabled, "").Label(s.CertEnabled + " " + entry.Host).Changed() {
 					c.After(func() {
 						entry.Enabled = enabled
 						if _, err := p.certs.Upsert(entry); err != nil {
@@ -125,7 +132,7 @@ func (a *App) p1RequestSettings(c ui.C) {
 						}
 					})
 				}
-				if ui.Button(c, s.CertDelete).Icon(icons.Trash2).Small().Ghost().Color(theme.Danger).Clicked() {
+				if ui.Button(c, s.CertDelete).Icon(icons.Trash2).Ghost().Color(theme.Danger).Clicked() {
 					c.After(func() {
 						if err := p.certs.Delete(entry.ID); err != nil {
 							a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)

@@ -27,7 +27,7 @@ func TestImportCurlFromClipboard(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := newHarness(t, svc)
-			h.D.SetClipboard(`curl 'https://example.test/orders?status=open' -H 'Authorization: Bearer {{token}}' -d '{"item":"book"}'`)
+			h.D.SetClipboard(`curl -kL --compressed 'https://example.test/orders?status=open' -H 'Authorization: Bearer {{token}}' -d '{"item":"book"}'`)
 
 			h.App.importCurlFromClipboard()
 			collectionsPaint(h)
@@ -37,8 +37,14 @@ func TestImportCurlFromClipboard(t *testing.T) {
 			if !h.App.importer.open || h.App.importer.source != importCurl || !h.App.importer.paste {
 				t.Fatalf("unexpected importer state: open=%t source=%v paste=%t", h.App.importer.open, h.App.importer.source, h.App.importer.paste)
 			}
+			if len(h.App.importer.preview.Warnings) != 0 || h.shows(h.App.S.Import.Acknowledge) {
+				t.Fatal("supported curl options should not require acknowledgement")
+			}
 			h.click(h.App.S.Import.Submit)
 			r := h.App.Active().Request
+			if r.Options.VerifyTLS != model.ToggleOff || r.Options.FollowRedirects != model.ToggleOn {
+				t.Fatalf("imported request options = %+v", r.Options)
+			}
 			if r.URL != "https://example.test/orders?status=open" || r.Method != model.MethodPost || r.Body.Mode != model.BodyJSON || r.Body.Text != `{"item":"book"}` || len(r.Params) != 1 || r.Params[0] != (model.KV{Key: "status", Value: "open"}) || len(r.Headers) != 1 || r.Headers[0].Key != "Authorization" {
 				t.Fatalf("imported request = %#v", r)
 			}
@@ -129,17 +135,18 @@ func TestImportCurlFromClipboardErrors(t *testing.T) {
 
 	t.Run("warnings require acknowledgement", func(t *testing.T) {
 		h := newHarness(t)
-		h.D.SetClipboard("curl -k https://example.test/insecure")
+		h.D.SetClipboard(`curl --compressed -H 'Accept-Encoding: br' https://example.test/encoded`)
 		h.App.importCurlFromClipboard()
 		collectionsPaint(h)
 		h.waitFor("warning review", func() bool { return !h.App.importer.parsing && h.App.importer.preview != nil })
 		h.pump()
-		if len(h.App.importer.preview.Warnings) == 0 {
-			t.Fatal("expected transport warning for -k")
+		warnings := h.App.importer.preview.Warnings
+		if len(warnings) != 1 || warnings[0].Code != "transport_flags_ignored" {
+			t.Fatalf("expected compression warning, got %v", warnings)
 		}
 		h.click(h.App.S.Import.Acknowledge)
 		h.click(h.App.S.Import.Submit)
-		if h.App.importer.open || h.App.Active().Request.URL != "https://example.test/insecure" {
+		if h.App.importer.open || h.App.Active().Request.URL != "https://example.test/encoded" {
 			t.Fatalf("acknowledged clipboard curl did not import: url=%q", h.App.Active().Request.URL)
 		}
 	})
@@ -328,7 +335,7 @@ func TestNewTabClipboardImportDeduplication(t *testing.T) {
 
 func TestNewTabClipboardWarningsOpenReviewDialog(t *testing.T) {
 	h := newClipboardMonitorHarness(t, i18n.En)
-	h.D.SetClipboard("curl -k https://example.test/insecure")
+	h.D.SetClipboard(`curl --compressed -H 'Accept-Encoding: br' https://example.test/encoded`)
 	h.pump()
 	clickClipboardNewTab(h)
 	h.waitFor("warned clipboard curl review", func() bool { return !h.App.importer.parsing && h.App.importer.preview != nil })

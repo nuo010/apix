@@ -18,6 +18,10 @@ import (
 // variables, or opening files. Unsupported options are errors rather than being
 // silently reinterpreted as URLs.
 func Curl(cmd string) (model.Request, error) {
+	return (&conversion{}).curl(cmd)
+}
+
+func (c *conversion) curl(cmd string) (model.Request, error) {
 	r := model.NewRequest(storage.NewID())
 	words, err := shellWords(strings.TrimSpace(strings.TrimPrefix(cmd, "\ufeff")))
 	if err != nil {
@@ -29,7 +33,7 @@ func Curl(cmd string) (model.Request, error) {
 	var target, explicitMethod string
 	var data []string
 	var binaryPath string
-	var hasData, get, head, digest, positional bool
+	var hasData, get, head, digest, positional, compressed bool
 	for i := 1; i < len(words); i++ {
 		arg := words[i]
 		if arg == "--" && !positional {
@@ -57,7 +61,11 @@ func Curl(cmd string) (model.Request, error) {
 						get = true
 					case 'I':
 						head = true
-					case 'k', 'L', 's', 'S', 'v', 'i':
+					case 'k':
+						r.Options.VerifyTLS = model.ToggleOff
+					case 'L':
+						r.Options.FollowRedirects = model.ToggleOn
+					case 's', 'S', 'v', 'i':
 					default:
 						return r, fmt.Errorf("unsupported curl option -%c", flag)
 					}
@@ -75,7 +83,16 @@ func Curl(cmd string) (model.Request, error) {
 		case "--digest":
 			digest = true
 			continue
-		case "--compressed", "-k", "--insecure", "-L", "--location", "-s", "--silent", "-S", "--show-error", "-v", "--verbose", "-i", "--include", "--globoff", "-g":
+		case "-k", "--insecure":
+			r.Options.VerifyTLS = model.ToggleOff
+			continue
+		case "-L", "--location":
+			r.Options.FollowRedirects = model.ToggleOn
+			continue
+		case "--compressed":
+			compressed = true
+			continue
+		case "-s", "--silent", "-S", "--show-error", "-v", "--verbose", "-i", "--include", "--globoff", "-g":
 			continue
 		case "-X", "--request", "--url", "-H", "--header", "-d", "--data", "--data-raw", "--data-binary", "--data-ascii", "--data-urlencode", "-F", "--form", "-u", "--user", "-A", "--user-agent", "-e", "--referer", "-b", "--cookie":
 		default:
@@ -209,6 +226,12 @@ func Curl(cmd string) (model.Request, error) {
 		if strings.EqualFold(header.Key, "Content-Type") && r.Body.Mode == model.BodyRaw {
 			r.Body.ContentType = header.Value
 		}
+	}
+	if compressed && (r.Method == model.MethodHead || slices.ContainsFunc(r.Headers, func(header model.KV) bool {
+		return strings.EqualFold(header.Key, "Accept-Encoding") ||
+			(strings.EqualFold(header.Key, "Range") && header.Value != "")
+	})) {
+		c.warn("transport_flags_ignored", "$")
 	}
 	return r, nil
 }

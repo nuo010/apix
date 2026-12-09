@@ -312,6 +312,13 @@ type Response struct {
 	// Conn holds transport observations (addresses, TLS, reuse) for the log.
 	Conn           ConnFacts       `json:"conn,omitempty"`
 	NetworkRequest *NetworkRequest `json:"-"`
+	HTTPSize       *HTTPSize       `json:"-"`
+}
+
+// HTTPSize describes the final HTTP exchange. Header sizes are text estimates.
+// GzipBody is set only when an automatically decompressed stream reached EOF.
+type HTTPSize struct {
+	RequestHeaders, RequestBody, ResponseHeaders, GzipBody int64
 }
 
 type NetworkRequest struct {

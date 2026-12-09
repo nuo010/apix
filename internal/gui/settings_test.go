@@ -3,12 +3,14 @@ package gui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/apix/apix/internal/i18n"
 	"github.com/apix/apix/internal/model"
@@ -281,25 +283,34 @@ func settingsAssertModalLayout(t *testing.T, h *harness) {
 
 func TestSettingsAutoUpdatePreferenceDefaultAndSaves(t *testing.T) {
 	t.Setenv(storage.EnvHome, t.TempDir())
-	h := newHarness(t)
-	if h.Svc.Settings.Get().DisableAutoUpdate {
-		t.Fatal("default settings disabled auto update")
+	for _, lang := range []string{"zh", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.Language = lang
+			authMust(t, svc.Settings.Save(settings))
+			h := newHarness(t, svc)
+			if h.Svc.Settings.Get().DisableAutoUpdate {
+				t.Fatal("default settings disabled startup prompts")
+			}
+			h.click(h.App.S.Settings.Title)
+			h.click(h.App.S.Settings.About)
+			if !h.shows(h.App.S.Settings.AutoUpdate) || !settingsShowsWrapped(h, h.App.S.Settings.AutoUpdateDescription) {
+				t.Fatal("missing localized startup update preference")
+			}
+			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
+			h.click(h.App.S.Settings.AutoUpdateNo)
+			if !h.Svc.Settings.Get().DisableAutoUpdate {
+				t.Fatal("selecting No did not save DisableAutoUpdate")
+			}
+			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateNo)
+			h.click(h.App.S.Settings.AutoUpdateYes)
+			if h.Svc.Settings.Get().DisableAutoUpdate {
+				t.Fatal("selecting Yes did not re-enable startup prompts")
+			}
+			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
+		})
 	}
-	h.click(h.App.S.Settings.Title)
-	h.click(h.App.S.Settings.About)
-	settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
-
-	h.click(h.App.S.Settings.AutoUpdateNo)
-	if !h.Svc.Settings.Get().DisableAutoUpdate {
-		t.Fatal("selecting No did not save DisableAutoUpdate")
-	}
-	settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateNo)
-
-	h.click(h.App.S.Settings.AutoUpdateYes)
-	if h.Svc.Settings.Get().DisableAutoUpdate {
-		t.Fatal("selecting Yes did not re-enable auto update")
-	}
-	settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
 }
 
 func TestSettingsAllowMultipleInstancesDefaultAndSaves(t *testing.T) {
@@ -701,6 +712,102 @@ func TestSettingsResponseLimitsSaveAndInherit(t *testing.T) {
 	}
 }
 
+func TestSettingsResponseSaveFeedbackAndRetry(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	for _, lang := range []string{"zh", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.Language = lang
+			authMust(t, svc.Settings.Save(settings))
+			h := newHarness(t, svc)
+			s := h.App.S.Settings
+			h.click(s.Title)
+			h.click(h.App.S.Response.Title)
+			if !settingsShowsWrapped(h, s.ResponseSaveHint) || !h.shows(s.ResponseSaved) || !collectionLayoutHit(t, h, s.Save).Disabled {
+				t.Fatal("response settings lack saved state or guidance")
+			}
+			requestType(h, h.App.S.Request.ResponseDisplayKB, "1024", true)
+			requestType(h, h.App.S.Request.ResponseDownloadMB, "12", true)
+			if !h.shows(s.ResponseUnsaved) || h.shows(s.ResponseSaved) || h.Svc.Settings.Get() != settings {
+				t.Fatal("response draft was saved implicitly or lacks pending feedback")
+			}
+			stored := svc.Settings.(*fake.Settings)
+			h.Svc.Settings = &settingsSaveFailure{Settings: stored}
+			h.App.Svc.Settings = h.Svc.Settings
+			h.click(s.Save)
+			if !h.shows("settings cannot be saved") || !h.shows(s.ResponseUnsaved) || h.shows(s.ResponseSaved) || h.Svc.Settings.Get() != settings {
+				t.Fatal("failed response save lost its pending state or changed storage")
+			}
+			if h.App.settings.responseLimitsDraft != [2]int{1024, 12} || collectionLayoutHit(t, h, s.Save).Disabled {
+				t.Fatal("failed response save discarded the draft or disabled retry")
+			}
+			h.Svc.Settings, h.App.Svc.Settings = stored, stored
+			h.click(s.Save)
+			if got := stored.Get(); got.ResponseDisplayKB != 1024 || got.ResponseDownloadMB != 12 {
+				t.Fatalf("retry did not save the original draft: %+v", got)
+			}
+			if !h.shows(s.ResponseSaved) || h.shows(s.ResponseUnsaved) || !collectionLayoutHit(t, h, s.Save).Disabled {
+				t.Fatal("successful retry did not return to saved state")
+			}
+		})
+	}
+}
+
+func TestSettingsResponseInvalidInputDoesNotClaimSaved(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	for _, lang := range []string{"zh", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.Language = lang
+			settings.ResponseDisplayKB, settings.ResponseDownloadMB = 1024, 12
+			authMust(t, svc.Settings.Save(settings))
+			h := newHarness(t, svc)
+			authMust(t, h.D.Resize(960, 600))
+			s, labels := h.App.S.Settings, h.App.S.Request
+			h.click(s.Title)
+			h.click(h.App.S.Response.Title)
+			for _, tc := range []struct {
+				label, valid, errorText string
+				invalid                 []string
+			}{
+				{labels.ResponseDisplayKB, "1024", fmt.Sprintf(s.ResponseDisplayInvalid, maxResponseDisplayKB), []string{"abc", "0", "-1", "1.5", strconv.FormatUint(uint64(maxResponseDisplayKB)+1, 10)}},
+				{labels.ResponseDownloadMB, "12", fmt.Sprintf(s.ResponseDownloadInvalid, maxResponseDownloadMB), []string{"abc", "-1", "1.5", strconv.FormatUint(maxResponseDownloadMB+1, 10)}},
+			} {
+				for _, input := range tc.invalid {
+					requestType(h, tc.label, input, true)
+					if !settingsShowsWrapped(h, tc.errorText) || h.shows(s.ResponseSaved) || !collectionLayoutHit(t, h, s.Save).Disabled {
+						t.Fatalf("%s input %q lacks validation or falsely claims saved", tc.label, input)
+					}
+					settingsAssertLayout(t, h)
+					requestType(h, tc.label, tc.valid, true)
+					if !h.shows(s.ResponseSaved) {
+						t.Fatal("correcting invalid input did not restore the saved state")
+					}
+				}
+			}
+			requestType(h, labels.ResponseDisplayKB, "2048", true)
+			requestType(h, labels.ResponseDownloadMB, "bad", true)
+			h.click(s.Save)
+			if svc.Settings.Get() != settings || !collectionLayoutHit(t, h, s.Save).Disabled {
+				t.Fatal("invalid input allowed a partial save")
+			}
+			requestType(h, labels.ResponseDownloadMB, "0", true)
+			h.click(s.Save)
+			if got := svc.Settings.Get(); got.ResponseDisplayKB != 2048 || got.ResponseDownloadMB != -1 || !h.shows(s.ResponseSaved) {
+				t.Fatalf("valid unlimited download did not save: %+v", got)
+			}
+			requestType(h, labels.ResponseDisplayKB, " ", true)
+			requestType(h, labels.ResponseDownloadMB, " ", true)
+			h.click(s.Save)
+			if got := svc.Settings.Get(); got.ResponseDisplayKB != 0 || got.ResponseDownloadMB != 0 || !h.shows(s.ResponseSaved) {
+				t.Fatalf("blank inputs did not restore defaults: %+v", got)
+			}
+		})
+	}
+}
+
 func TestSettingsLegacyZeroTimeoutDisplaysEffectiveDefault(t *testing.T) {
 	t.Setenv(storage.EnvHome, t.TempDir())
 	svc := fake.New()
@@ -1068,6 +1175,207 @@ func TestSettingsPageScrollsAtMinimumWindowSize(t *testing.T) {
 		}
 	}
 	t.Fatal("Open folder is not reachable by scrolling at the minimum window size")
+}
+
+func TestSettingsSwitchGeometryAndKeyboard(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.Theme = mode
+			authMust(t, svc.Settings.Save(settings))
+			a := New(svc)
+			value, disabled, parentDisabled := false, false, false
+			page := ui.NewPage(ui.PageConfig{Theme: &a.theme, View: func(c ui.C) {
+				ui.Row(c).Pad(Space4).Disabled(parentDisabled).Children(func() {
+					settingsSwitch(c, &value, "toggle").Disabled(disabled)
+				})
+			}})
+			d, err := app.NewDriver(ui.Configure(page, app.Config{Width: 200, Height: 100}), nil)
+			authMust(t, err)
+			t.Cleanup(d.Close)
+			geometry := func(on bool) app.Primitive {
+				t.Helper()
+				authMust(t, d.Advance(time.Second))
+				var track, thumb app.Primitive
+				for _, primitive := range d.Snapshot().Primitives {
+					if primitive.Kind != app.RectanglePrimitive {
+						continue
+					}
+					if primitive.Bounds.Width == 36 && primitive.Bounds.Height == 20 {
+						track = primitive
+					}
+					if primitive.Bounds.Width == 16 && primitive.Bounds.Height == 16 {
+						thumb = primitive
+					}
+				}
+				gap := thumb.Bounds.X - track.Bounds.X
+				if on {
+					gap = track.Bounds.X + track.Bounds.Width - thumb.Bounds.X - thumb.Bounds.Width
+				}
+				if gap != 2 || thumb.Bounds.Y-track.Bounds.Y != 2 {
+					t.Fatalf("uneven thumb inset: track=%+v thumb=%+v", track.Bounds, thumb.Bounds)
+				}
+				return track
+			}
+			off := geometry(false)
+			hit := d.Snapshot().Hits[0]
+			if hit.Role != gfx.RoleSwitch || hit.Bounds.Width < 44 || hit.Bounds.Height < 36 {
+				t.Fatalf("switch lost its semantics or generous hit area: %+v", hit)
+			}
+			authMust(t, d.Key(gfx.KeyTab, 0))
+			if d.Snapshot().Focused != hit.ID {
+				t.Fatal("switch cannot receive keyboard focus")
+			}
+			authMust(t, d.Key(gfx.KeySpace, 0))
+			if !value || !d.Snapshot().Hits[0].Checked {
+				t.Fatal("Space did not toggle the switch")
+			}
+			geometry(true)
+			authMust(t, d.Click(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2))
+			if value {
+				t.Fatal("pointer did not toggle the switch")
+			}
+			geometry(false)
+			for _, ancestor := range []bool{false, true} {
+				disabled, parentDisabled = !ancestor, ancestor
+				authMust(t, d.Resize(200, 100))
+				muted := geometry(false)
+				if !d.Snapshot().Hits[0].Disabled || muted.Color.Alpha >= off.Color.Alpha {
+					t.Fatal("disabled switch is indistinguishable from an enabled off switch")
+				}
+				authMust(t, d.Click(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2))
+				authMust(t, d.Key(gfx.KeySpace, 0))
+				if value {
+					t.Fatal("disabled switch changed")
+				}
+			}
+		})
+	}
+}
+
+func TestSettingsRequestControlsAlignAcrossWindowSizes(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	for _, lang := range []string{"zh", "en"} {
+		for _, fontSize := range []string{"small", "medium", "large"} {
+			t.Run(lang+"/"+fontSize, func(t *testing.T) {
+				svc := fake.New()
+				settings := svc.Settings.Get()
+				settings.Language, settings.FontSize = lang, fontSize
+				authMust(t, svc.Settings.Save(settings))
+				h := newHarness(t, svc)
+				h.click(h.App.S.Settings.Title)
+				h.click(h.App.S.Settings.Requests)
+				for _, width := range []int{960, 1440, 1920} {
+					authMust(t, h.D.Resize(width, 900))
+					settingsAssertLayout(t, h)
+					field := collectionLayoutHit(t, h, h.App.S.Settings.Timeout).Bounds
+					toggle := collectionLayoutHit(t, h, h.App.S.Settings.FollowRedirects).Bounds
+					if field.X+field.Width != toggle.X+toggle.Width-Space1 {
+						t.Fatalf("visible right edges differ: field=%+v switch hit=%+v", field, toggle)
+					}
+					margin := float32(width) - field.X - field.Width
+					if margin < 2*Space4 || margin > 2*Space4+2 {
+						t.Fatalf("request controls leave an unexpected right margin: %v", margin)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSettingsCardsFillAvailableWidth(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	h := newHarness(t)
+	h.click(h.App.S.Settings.Title)
+	s := h.App.S.Settings
+	for _, section := range []string{s.Appearance, s.General, s.Requests, h.App.S.Response.Title, s.Data, s.Integrations, s.About} {
+		h.click(section)
+		for _, width := range []int{960, 1440, 1920} {
+			authMust(t, h.D.Resize(width, 900))
+			var card gfx.Rect
+			for _, primitive := range h.D.Snapshot().Primitives {
+				if primitive.Kind == app.RectanglePrimitive && primitive.Color == h.App.theme.Card &&
+					primitive.Radius > 0 && primitive.Bounds.X > RailWidth+Space6*8 && primitive.Bounds.Width > card.Width {
+					card = primitive.Bounds
+				}
+			}
+			margin := float32(width) - card.X - card.Width
+			if card.Width == 0 || margin < Space4-1 || margin > Space4+2 {
+				t.Fatalf("%s at width %d: card %+v leaves right margin %v, want normal page padding", section, width, card, margin)
+			}
+		}
+	}
+}
+
+func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	for _, lang := range []string{"zh", "en"} {
+		for _, fontSize := range []string{"small", "medium", "large"} {
+			for _, mode := range []string{"light", "dark"} {
+				t.Run(lang+"/"+fontSize+"/"+mode, func(t *testing.T) {
+					svc := fake.New()
+					settings := svc.Settings.Get()
+					settings.Language, settings.FontSize, settings.Theme = lang, fontSize, mode
+					authMust(t, svc.Settings.Save(settings))
+					h := newHarness(t, svc)
+					h.click(h.App.S.Settings.Title)
+					s, p := h.App.S.Settings, h.App.S.P1
+					for _, width := range []int{960, 1440} {
+						authMust(t, h.D.Resize(width, 1800))
+						for _, page := range []struct {
+							label   string
+							buttons []string
+						}{
+							{s.Appearance, nil},
+							{s.General, []string{s.ResetRail}},
+							{s.Requests, []string{p.CookiesManager, p.CertsAdd, s.Save}},
+							{h.App.S.Response.Title, []string{s.Save}},
+							{s.Data, []string{s.OpenFolder, s.SetBackupPassword, s.Export, s.Restore, s.WebDAV, s.S3, s.GitHub, s.Gitee, s.UploadToServer, s.RestoreRemote}},
+							{s.About, []string{s.CopyDiagnostics, s.CheckUpdates}},
+						} {
+							h.click(page.label)
+							settingsAssertLayout(t, h)
+							count := 0
+							for _, label := range h.D.Snapshot().Labels {
+								if label.Bounds.X > RailWidth+Space6*8 && label.Value == page.label {
+									count++
+								}
+							}
+							if count != 1 {
+								t.Fatalf("%s has %d repeated content titles", page.label, count)
+							}
+							for _, label := range page.buttons {
+								if hit := collectionLayoutHit(t, h, label); hit.Bounds.Height != h.App.theme.Metrics.ControlHeight {
+									t.Fatalf("%s height = %v, want %v", label, hit.Bounds.Height, h.App.theme.Metrics.ControlHeight)
+								}
+							}
+							if page.label == s.Data {
+								for _, pair := range [][2]string{{s.Export, s.Restore}, {s.WebDAV, s.S3}, {s.S3, s.GitHub}, {s.GitHub, s.Gitee}, {s.UploadToServer, s.RestoreRemote}} {
+									left, right := collectionLayoutHit(t, h, pair[0]).Bounds, collectionLayoutHit(t, h, pair[1]).Bounds
+									if gap := right.X - left.X - left.Width; gap < Space2 || left.Y != right.Y {
+										t.Fatalf("%v actions are not separated and aligned: left=%+v right=%+v", pair, left, right)
+									}
+								}
+								found := false
+								for _, label := range h.D.Snapshot().Labels {
+									if label.Value != "" && strings.HasPrefix(s.BackupDescription, label.Value) {
+										found = true
+										if label.FontSize != h.App.theme.Metrics.FontSizeS || label.Color != h.App.theme.MutedForeground {
+											t.Fatal("backup description has primary-text emphasis")
+										}
+									}
+								}
+								if !found {
+									t.Fatal("backup description is not visible")
+								}
+							}
+						}
+					}
+				})
+			}
+		}
+	}
 }
 
 func settingsAssertLayout(t *testing.T, h *harness) {

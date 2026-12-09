@@ -1,12 +1,14 @@
 package request
 
 import (
+	"compress/gzip"
 	"crypto/tls"
 	"io"
 	"net/http"
 	"net/http/httptrace"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,13 +38,17 @@ type hopTrace struct {
 	firstByte                     time.Time
 	facts                         model.ConnFacts
 	request                       model.NetworkRequest
+	requestHeaderBytes            int64
+	responseHeaderBytes           int64
+	gzip                          *gzipResponseBody
 }
 
 const networkBodyLimit = 64 << 10
 
 type tracedRequestBody struct {
 	io.ReadCloser
-	hop *hopTrace
+	hop     *hopTrace
+	capture bool
 }
 
 func (body tracedRequestBody) Read(p []byte) (int, error) {
@@ -50,9 +56,57 @@ func (body tracedRequestBody) Read(p []byte) (int, error) {
 	body.hop.mu.Lock()
 	r := &body.hop.request
 	r.BodyBytes += int64(n)
-	r.Body = append(r.Body, p[:min(n, networkBodyLimit-len(r.Body))]...)
+	if body.capture {
+		r.Body = append(r.Body, p[:min(n, networkBodyLimit-len(r.Body))]...)
+	}
 	body.hop.mu.Unlock()
 	return n, err
+}
+
+type countedResponseBody struct {
+	io.ReadCloser
+	bytes int64
+}
+
+func (body *countedResponseBody) Read(p []byte) (int, error) {
+	n, err := body.ReadCloser.Read(p)
+	body.bytes += int64(n)
+	return n, err
+}
+
+type gzipResponseBody struct {
+	*countedResponseBody
+	decoder *gzip.Reader
+	err     error
+}
+
+func (body *gzipResponseBody) Read(p []byte) (int, error) {
+	if body.err != nil {
+		return 0, body.err
+	}
+	if body.decoder == nil {
+		body.decoder, body.err = gzip.NewReader(body.countedResponseBody)
+		if body.err != nil {
+			return 0, body.err
+		}
+	}
+	var n int
+	n, body.err = body.decoder.Read(p)
+	return n, body.err
+}
+
+func headerFieldBytes(key, value string) int64 {
+	return int64(len(key) + len(value) + len(": \r\n"))
+}
+
+func httpHeaderBytes(headers http.Header) int64 {
+	var size int64
+	for key, values := range headers {
+		for _, value := range values {
+			size += headerFieldBytes(key, value)
+		}
+	}
+	return size
 }
 
 func (s *sendTrace) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -131,49 +185,80 @@ func (s *sendTrace) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.redirects.lastHadAuth = s.redirects.hasAuth(req.Header)
 	if s.capture {
 		h.request.Method, h.request.URL = req.Method, req.URL.Redacted()
-		trace.WroteHeaderField = func(key string, values []string) {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			h.request.HeadersObserved = true
-			for _, value := range values {
+	}
+	trace.WroteHeaderField = func(key string, values []string) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.request.HeadersObserved = true
+		for _, value := range values {
+			h.requestHeaderBytes += headerFieldBytes(key, value)
+			if s.capture {
 				h.request.Headers = append(h.request.Headers, model.KV{Key: key, Value: value})
 			}
 		}
 	}
 	outbound := req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
-	if s.capture && req.Body != nil && req.Body != http.NoBody {
-		outbound.Body = tracedRequestBody{ReadCloser: req.Body, hop: h}
+	if req.Body != nil && req.Body != http.NoBody {
+		outbound.Body = tracedRequestBody{ReadCloser: req.Body, hop: h, capture: s.capture}
+	}
+	transport, standard := s.base.(*http.Transport)
+	autoGzip := standard && !transport.DisableCompression && req.Method != http.MethodHead &&
+		req.Header.Get("Accept-Encoding") == "" && req.Header.Get("Range") == ""
+	if autoGzip {
+		// Match the standard transport's negotiation while counting before decompression.
+		outbound.Header = req.Header.Clone()
+		outbound.Header.Set("Accept-Encoding", "gzip")
 	}
 	started := time.Now()
 	resp, err := s.base.RoundTrip(outbound)
-	if s.capture {
-		h.mu.Lock()
-		if !h.request.HeadersObserved {
-			headers := req.Header.Clone()
-			headers.Del("Host")
-			host := req.Host
-			if host == "" {
-				host = req.URL.Host
-			}
-			if resp != nil && resp.ProtoMajor == 2 {
-				headers.Del("Connection")
-				headers.Del("Transfer-Encoding")
-				headers[":authority"] = []string{host}
-			} else {
-				headers.Set("Host", host)
-			}
-			if req.ContentLength > 0 && headers.Get("Content-Length") == "" {
-				headers.Set("Content-Length", strconv.FormatInt(req.ContentLength, 10))
-			}
-			if transport, ok := s.base.(*http.Transport); ok && !transport.DisableCompression && headers.Get("Accept-Encoding") == "" && headers.Get("Range") == "" && req.Method != http.MethodHead {
-				headers.Set("Accept-Encoding", "gzip")
-			}
+	h.mu.Lock()
+	if !h.request.HeadersObserved {
+		headers := outbound.Header.Clone()
+		headers.Del("Host")
+		host := req.Host
+		if host == "" {
+			host = req.URL.Host
+		}
+		if resp != nil && resp.ProtoMajor == 2 {
+			headers.Del("Connection")
+			headers.Del("Transfer-Encoding")
+			headers[":authority"] = []string{host}
+		} else {
+			headers.Set("Host", host)
+		}
+		if req.ContentLength > 0 && headers.Get("Content-Length") == "" {
+			headers.Set("Content-Length", strconv.FormatInt(req.ContentLength, 10))
+		}
+		h.requestHeaderBytes = httpHeaderBytes(headers)
+		if s.capture {
 			h.request.Headers = responseHeaders(headers)
 		}
-		h.mu.Unlock()
+	}
+	h.mu.Unlock()
+	if resp != nil {
+		h.responseHeaderBytes = httpHeaderBytes(resp.Header)
+		if autoGzip && resp.StatusCode != http.StatusSwitchingProtocols && resp.Body != nil && resp.Body != http.NoBody && strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+			h.gzip = &gzipResponseBody{countedResponseBody: &countedResponseBody{ReadCloser: resp.Body}}
+			resp.Body = h.gzip
+			resp.Header.Del("Content-Encoding")
+			resp.Header.Del("Content-Length")
+			resp.ContentLength = -1
+			resp.Uncompressed = true
+		}
 	}
 	s.redirects.observe(req, method, resp, err, time.Since(started))
 	return resp, err
+}
+
+func (s *sendTrace) httpSize() *model.HTTPSize {
+	h := s.last
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	size := &model.HTTPSize{RequestHeaders: h.requestHeaderBytes, RequestBody: h.request.BodyBytes, ResponseHeaders: h.responseHeaderBytes}
+	if h.gzip != nil && h.gzip.decoder != nil && h.gzip.err == io.EOF {
+		size.GzipBody = h.gzip.bytes
+	}
+	return size
 }
 
 func (s *sendTrace) networkRequest() *model.NetworkRequest {

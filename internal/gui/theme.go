@@ -50,6 +50,48 @@ func (a *App) MethodBadge(c ui.C, method model.Method) ui.Box {
 	})
 }
 
+func settingsSwitch(c ui.C, value *bool, label string) ui.Box {
+	return ui.SwitchBase(c, value, label).Size(Space6+Space3, Space4+Space1).
+		Shrink(0).HitOutset(Space2, Space1, Space2, Space1).Draw(paintSettingsSwitch)
+}
+
+func paintSettingsSwitch(d *ui.DrawContext) {
+	r, state := d.Rect, d.State
+	state.Disabled = d.Frame.Disabled(d.Node)
+	target := float32(0)
+	if state.Checked {
+		target = 1
+	}
+	progress := d.Canvas.Animate(d.Node.ID, components.SwitchCheckedSlot, target, d.Theme.Transition)
+	look := components.SwitchRecipe(*d.Theme, state, progress)
+	look.Track = d.Theme.Input.Mix(d.Theme.MutedForeground, 0.25).Mix(d.Theme.Primary, progress)
+	if !state.Disabled {
+		if state.Pressed {
+			look.Track = look.Track.Mix(d.Theme.Foreground, 0.16)
+		} else if state.Hovered {
+			look.Track = look.Track.Mix(d.Theme.Foreground, 0.08)
+		}
+	}
+	border := d.Theme.MutedForeground.Mix(d.Theme.Primary, progress).WithAlpha(0.45)
+	if state.Disabled {
+		look.Track.Alpha *= 0.45
+		border.Alpha *= 0.45
+	}
+	d.Canvas.Rounded(r, r.Height/2, look.Track)
+	d.Canvas.RoundedOutline(r, r.Height/2, 1, border)
+	if look.Bordered {
+		width := look.RingWidth
+		ring := gfx.Rect{X: r.X - width, Y: r.Y - width, Width: r.Width + 2*width, Height: r.Height + 2*width}
+		d.Canvas.RoundedOutline(ring, ring.Height/2, width, look.Ring)
+	}
+	inset := Space1 / 2
+	size := r.Height - 2*inset
+	d.Canvas.Rounded(gfx.Rect{
+		X: r.X + inset + (r.Width-size-2*inset)*progress, Y: r.Y + inset,
+		Width: size, Height: size,
+	}, size/2, look.Thumb)
+}
+
 func statusDot(c ui.C, color ui.Color) {
 	ui.Slot(c).Size(Space2+1, Space2+1).Radius(gfx.RadiusFull).Background(color).Shrink(0)
 }

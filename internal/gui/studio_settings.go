@@ -64,7 +64,7 @@ func (a *App) studioSettingsPage(c ui.C, mode string, appearance, general, reque
 		ui.Divider(c).Vertical()
 		section := a.settings.section
 		ui.Scroll(c.KeyInt(int(section))).Grow(1).MinWidth(0).FillHeight().Scrollbars().Children(func() {
-			ui.Column(c).FillWidth().Pad(Space4).Gap(Space4).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Pad(Space4).Gap(Space4).Children(func() {
 				ui.Text(c, sections[section].label).FontSize(theme.Metrics.FontSizeL).Bold().Ellipsis()
 				sections[section].view()
 
