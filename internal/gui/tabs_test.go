@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -504,7 +505,7 @@ func TestTabsOverflowControlsStayFixedAndHideWhenTabsFit(t *testing.T) {
 	h.App.active = 0
 	repaintTabs(t, h)
 	add, left, right, more := bounds(labels.New), bounds(labels.ScrollLeft), bounds(labels.ScrollRight), bounds(labels.AllTabs)
-	if add.Width == 0 || left.Width == 0 || right.Width == 0 || more.Width == 0 || !(add.X < left.X && left.X < right.X && right.X < more.X) {
+	if add.Width == 0 || left.Width == 0 || right.Width == 0 || more.Width == 0 || !(add.X < left.X && left.X < right.X && right.X < more.X) || !h.shows(strconv.Itoa(len(h.App.Tabs()))) {
 		t.Fatal("fixed controls are missing or out of order")
 	}
 	second := h.App.Tabs()[1].Request.Name
@@ -522,6 +523,19 @@ func TestTabsOverflowControlsStayFixedAndHideWhenTabsFit(t *testing.T) {
 	}
 	repaintTabs(t, h)
 	assertFit()
+}
+
+func TestHiddenTabCounts(t *testing.T) {
+	step := requestTabWidth + Space1
+	viewport := Space1 + 2*requestTabWidth + Space1
+	left, right := hiddenTabCounts(0, viewport, 5)
+	if left != 0 || right != 3 {
+		t.Fatalf("at start: left=%d right=%d", left, right)
+	}
+	left, right = hiddenTabCounts(step, viewport, 5)
+	if left != 1 || right != 2 {
+		t.Fatalf("after one tab: left=%d right=%d", left, right)
+	}
 }
 
 func TestTabsSidewaysScrollAndRevealSelection(t *testing.T) {

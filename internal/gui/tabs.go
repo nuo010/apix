@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/apix/apix/internal/gui/icons"
@@ -18,12 +20,13 @@ type tabsState struct {
 	revealedID    int
 	revealedWidth float32
 	// Tab IDs keep pending closes stable as earlier tabs disappear.
-	pending  []int
-	menu     bool
-	closed   []closedRequestTab
-	drag     ui.DragState
-	bindings []requestTabBinding
-	drop     func(source, target gfx.ID)
+	pending                     []int
+	menu                        bool
+	closed                      []closedRequestTab
+	drag                        ui.DragState
+	bindings                    []requestTabBinding
+	overflowLeft, overflowRight int
+	drop                        func(source, target gfx.ID)
 }
 
 type closedRequestTab struct {
@@ -41,6 +44,8 @@ type requestTabBinding struct {
 }
 
 const requestTabWidth float32 = 184
+const tabCountIcon float32 = 12
+const tabCountPad float32 = 2
 
 // tabBar declares the strip of open request tabs above the editor.
 func (a *App) tabBar(c ui.C) {
@@ -82,8 +87,22 @@ func (a *App) tabBar(c ui.C) {
 	theme := c.Theme()
 	height := requestTabHeight + Space1
 	const newTabSize = TabBarHeight - Space1
-	const scrollButtonWidth = Space6
-	const overflowWidth = 2*newTabSize + 2*scrollButtonWidth + 4*Space1
+	small := tabCountFontSize(theme)
+	digitW := small * 0.55
+	if canvas := c.Canvas(); canvas != nil {
+		if measured := canvas.TextWidth("0", small); measured > 0 {
+			digitW = measured
+		}
+	}
+	countText := strconv.Itoa(len(a.Tabs()))
+	sideWidth := func(n int) float32 {
+		return tabCountIcon + 1 + float32(tabCountDigits(n))*digitW + tabCountPad*2
+	}
+	sideLeftWidth := sideWidth(s.overflowLeft)
+	sideRightWidth := sideWidth(s.overflowRight)
+	mergedWidth := float32(len(countText))*digitW + 1 + tabCountIcon + tabCountPad*2
+	// New, the two scroll buttons, and the count menu. Pads and the gap between the pair are included.
+	overflowWidth := newTabSize + sideLeftWidth + sideRightWidth + mergedWidth + 5*Space1
 	stripWidth := c.Bounds().Width - RailWidth - a.sideSplit.Pos - Space2 - rightRailWidth
 	tabsWidth := float32(len(a.Tabs()))*(requestTabWidth+Space1) + Space1
 	overflow := tabsWidth+newTabSize+Space1 > stripWidth
@@ -227,19 +246,29 @@ func (a *App) tabBar(c ui.C) {
 			if overflow {
 				ui.Row(c.Key("overflow-controls")).Width(overflowWidth).Shrink(0).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
 					a.tabBarNewButton(c, newTabSize)
-					ui.Row(c).Gap(0).Items(ui.Center).Children(func() {
-						offset := min(scroll.OffsetX, maxOffset)
-						if ui.Button(c, "").Icon(icons.ChevronLeft).Label(a.S.Tabs.ScrollLeft).Tooltip(a.S.Tabs.ScrollLeft).
-							Ghost().IconOnly().Size(scrollButtonWidth, newTabSize).Disabled(offset <= 0).Clicked() {
+					offset := min(scroll.OffsetX, maxOffset)
+					hiddenLeft, hiddenRight := hiddenTabCounts(offset, viewportWidth, len(a.Tabs()))
+					s.overflowLeft, s.overflowRight = hiddenLeft, hiddenRight
+					ui.Row(c).Gap(Space1).Items(ui.Center).Children(func() {
+						a.tabScrollButton(c, icons.ChevronLeft, a.S.Tabs.ScrollLeft, fmt.Sprintf(a.S.Tabs.HiddenLeft, hiddenLeft), hiddenLeft, sideLeftWidth, newTabSize, small, false, offset <= 0, func() {
 							scroll.ScrollToX(offset - requestTabWidth - Space1)
-						}
-						if ui.Button(c, "").Icon(icons.ChevronRight).Label(a.S.Tabs.ScrollRight).Tooltip(a.S.Tabs.ScrollRight).
-							Ghost().IconOnly().Size(scrollButtonWidth, newTabSize).Disabled(offset >= maxOffset).Clicked() {
+						})
+						a.tabScrollButton(c, icons.ChevronRight, a.S.Tabs.ScrollRight, fmt.Sprintf(a.S.Tabs.HiddenRight, hiddenRight), hiddenRight, sideRightWidth, newTabSize, small, true, offset >= maxOffset, func() {
 							scroll.ScrollToX(min(maxOffset, offset+requestTabWidth+Space1))
-						}
+						})
 					})
-					more := ui.Button(c, "").Icon(icons.ChevronDown).Label(a.S.Tabs.AllTabs).Tooltip(a.S.Tabs.AllTabs).
-						Ghost().IconOnly().Size(newTabSize, newTabSize)
+					countTip := fmt.Sprintf(a.S.Tabs.Count, len(a.Tabs()))
+					more := ui.ButtonBase(c, a.S.Tabs.AllTabs).Size(mergedWidth, newTabSize).
+						Radius(theme.Metrics.RadiusControl).Tooltip(countTip).
+						Hover(ui.Look{}.Background(theme.Hover)).
+						Pressed(ui.Look{}.Background(theme.Secondary)).
+						Focus(ui.Look{}.Ring(2, theme.Ring))
+					more.Children(func() {
+						ui.Row(c).Fill().Center().Gap(1).Children(func() {
+							ui.Text(c, countText).FontSize(small).Color(theme.MutedForeground)
+							ui.Icon(c, icons.ChevronDown).Size(tabCountIcon, tabCountIcon).Color(theme.Foreground)
+						})
+					})
 					if more.Clicked() {
 						s.menu = !s.menu
 					}
@@ -350,6 +379,71 @@ func (a *App) paintTabMenuItem(parts ui.MenuItemParts) {
 		parts.Canvas.DrawIcon(icons.Check, gfx.Rect{
 			X: pill.Right() - Space2 - check, Y: pill.Y + (pill.Height-check)/2, Width: check, Height: check,
 		}, theme.Primary)
+	}
+}
+
+func tabCountDigits(n int) int {
+	if n < 0 {
+		n = 0
+	}
+	digits := 1
+	for n >= 10 {
+		digits++
+		n /= 10
+	}
+	return digits
+}
+
+func tabCountFontSize(theme *ui.Theme) float32 {
+	size := theme.Metrics.FontSizeS - 2
+	if size < 9 {
+		size = 9
+	}
+	return size
+}
+
+// hiddenTabCounts is how many tabs sit fully outside the sideways viewport.
+func hiddenTabCounts(offset, viewport float32, n int) (left, right int) {
+	if n <= 0 || viewport <= 0 {
+		return 0, 0
+	}
+	step := requestTabWidth + Space1
+	visibleRight := offset + viewport
+	for i := 0; i < n; i++ {
+		tabLeft := Space1 + float32(i)*step
+		tabRight := tabLeft + requestTabWidth
+		switch {
+		case tabRight <= offset+0.5:
+			left++
+		case tabLeft >= visibleRight-0.5:
+			right++
+		}
+	}
+	return left, right
+}
+
+func (a *App) tabScrollButton(c ui.C, icon gfx.Icon, label, tip string, hidden int, width, height, font float32, numberFirst, disabled bool, click func()) {
+	theme := c.Theme()
+	button := ui.ButtonBase(c, label).Size(width, height).Radius(theme.Metrics.RadiusControl).Tooltip(tip).
+		Hover(ui.Look{}.Background(theme.Hover)).
+		Pressed(ui.Look{}.Background(theme.Secondary)).
+		Focus(ui.Look{}.Ring(2, theme.Ring))
+	if disabled {
+		button.Disabled(true)
+	}
+	button.Children(func() {
+		ui.Row(c).Fill().Center().Gap(0).Children(func() {
+			if numberFirst {
+				ui.Text(c, strconv.Itoa(hidden)).FontSize(font).Color(theme.MutedForeground)
+				ui.Icon(c, icon).Size(tabCountIcon, tabCountIcon).Color(theme.Foreground)
+				return
+			}
+			ui.Icon(c, icon).Size(tabCountIcon, tabCountIcon).Color(theme.Foreground)
+			ui.Text(c, strconv.Itoa(hidden)).FontSize(font).Color(theme.MutedForeground)
+		})
+	})
+	if !disabled && button.Clicked() {
+		click()
 	}
 }
 
