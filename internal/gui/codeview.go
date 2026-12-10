@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"strings"
+
 	"github.com/apix/apix/internal/format"
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -24,6 +26,16 @@ type responseCodeView struct {
 	marks                  []text.Span
 	cellWidth              float32
 	frame                  bool
+	hTrack, hThumb         gfx.Rect
+	dragH                  bool
+	jsonMenu               bool
+	jsonMenuAt             gfx.Point
+	jsonHit                jsonPick
+	jsonCopyKey            string
+	jsonCopyValue          string
+	jsonCopyObject         string
+	jsonCopyArray          string
+	copyText               func(string)
 }
 
 func (v *responseCodeView) set(value string, tokens [][]format.Token) {
@@ -65,6 +77,27 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 			d.Canvas.RoundedOutline(d.Rect, d.Theme.Metrics.RadiusControl, 1, d.Theme.Border)
 		})
 	}
+	if v.json && v.jsonMenu {
+		ui.ContextMenuAt(c, b, &v.jsonMenu, v.jsonMenuAt, func(menu *ui.MenuItems) {
+			hit := v.jsonHit
+			if hit.hasKey && menu.Item(v.jsonCopyKey).Clicked() && v.copyText != nil {
+				v.copyText(hit.key)
+				v.selectSource(hit.keySpan)
+			}
+			if hit.hasValue && menu.Item(v.jsonCopyValue).Clicked() && v.copyText != nil {
+				v.copyText(hit.value)
+				v.selectSource(hit.valueSpan)
+			}
+			if hit.hasObject && menu.Item(v.jsonCopyObject).Clicked() && v.copyText != nil {
+				v.copyText(hit.object)
+				v.selectSource(hit.objectSpan)
+			}
+			if hit.hasArray && menu.Item(v.jsonCopyArray).Clicked() && v.copyText != nil {
+				v.copyText(hit.array)
+				v.selectSource(hit.arraySpan)
+			}
+		})
+	}
 }
 
 func (v *responseCodeView) draw(d *ui.DrawContext) {
@@ -83,6 +116,11 @@ func (v *responseCodeView) draw(d *ui.DrawContext) {
 		theme.Metrics.RadiusControl = 0
 	}
 	theme.Primary = theme.Input // Viva uses Primary for the focused editor border.
+	if v.frame && !v.snapshot.Wrap {
+		// The built-in bar starts after the line numbers, so at scroll 0 the
+		// thumb looks like it can still move left. Draw our own across the box.
+		v.snapshot.HorizontalScrollbarID = gfx.ID{}
+	}
 	v.snapshot.MarkLayers = []components.CodeEditorMarkLayer{{Spans: v.marks, Color: theme.Selection}}
 	if v.json {
 		v.structure.reveal(v.snapshot.Caret)
@@ -91,10 +129,100 @@ func (v *responseCodeView) draw(d *ui.DrawContext) {
 		v.snapshot.FoldGutter = false
 		v.snapshot.FoldedLines, v.snapshot.FoldMarkers = nil, nil
 	}
+	if v.frame {
+		v.paintSnippetChrome(d, &theme)
+		theme.Background = theme.Card
+		theme.Background.Alpha = 0
+		theme.Background.Red = 1
+	}
 	v.view.Paint(d.Canvas, theme, d.Rect, v.snapshot)
+	if v.frame && !v.snapshot.Wrap {
+		v.paintSnippetScrollbar(d)
+	} else {
+		v.hTrack, v.hThumb = gfx.Rect{}, gfx.Rect{}
+	}
 	if d.State.FocusVisible {
 		d.Canvas.RoundedOutline(d.Rect.Inset(gfx.All(1)), d.Theme.Metrics.RadiusControl, 2, d.Theme.Ring)
 	}
+}
+
+func (v *responseCodeView) paintSnippetChrome(d *ui.DrawContext, theme *ui.Theme) {
+	d.Canvas.Fill(d.Rect, d.Fade(theme.Card))
+	gw := v.snippetGutterWidth(theme)
+	if gw <= 0 {
+		return
+	}
+	if gw > d.Rect.Width {
+		gw = d.Rect.Width
+	}
+	d.Canvas.Fill(gfx.Rect{X: d.Rect.X, Y: d.Rect.Y, Width: gw, Height: d.Rect.Height}, d.Fade(theme.Muted))
+	d.Canvas.Fill(gfx.Rect{X: d.Rect.X + gw - 1, Y: d.Rect.Y, Width: 1, Height: d.Rect.Height}, d.Fade(theme.Border))
+}
+
+func (v *responseCodeView) snippetGutterWidth(theme *ui.Theme) float32 {
+	if !v.snapshot.LineNumbers || v.cellWidth <= 0 {
+		return 0
+	}
+	lines := strings.Count(v.snapshot.Value, "\n") + 1
+	digits := 1
+	for n := lines; n >= 10; n /= 10 {
+		digits++
+	}
+	if digits < 2 {
+		digits = 2
+	}
+	return theme.Metrics.TextInsetX() + float32(digits+2)*v.cellWidth
+}
+
+func (v *responseCodeView) paintSnippetScrollbar(d *ui.DrawContext) {
+	maxX := v.view.MaxScrollX()
+	v.hTrack, v.hThumb = gfx.Rect{}, gfx.Rect{}
+	if maxX <= 0 || d.Rect.Width <= 4 || d.Rect.Height <= 10 {
+		return
+	}
+	track := gfx.Rect{X: d.Rect.X + 2, Y: d.Rect.Y + d.Rect.Height - 8, Width: d.Rect.Width - 4, Height: 6}
+	viewW := d.Rect.Width
+	thumbW := track.Width * (viewW / (viewW + maxX))
+	if thumbW < 18 {
+		thumbW = 18
+	}
+	if thumbW > track.Width {
+		thumbW = track.Width
+	}
+	travel := track.Width - thumbW
+	pos := float32(0)
+	if travel > 0 {
+		pos = v.view.ScrollX() / maxX * travel
+	}
+	thumb := gfx.Rect{X: track.X + pos, Y: track.Y, Width: thumbW, Height: track.Height}
+	d.Canvas.Rounded(track, 3, d.Fade(d.Theme.Muted))
+	d.Canvas.Rounded(thumb, 3, d.Fade(d.Theme.Border))
+	v.hTrack, v.hThumb = track, thumb
+}
+
+func (v *responseCodeView) selectSource(span text.Span) {
+	if v.editor == nil || span.End <= span.Start {
+		return
+	}
+	v.structure.reveal(span.Start)
+	v.structure.reveal(span.End - 1)
+	v.editor.SetSelection(text.Range{Start: v.editor.RuneIndex(span.Start), End: v.editor.RuneIndex(span.End)})
+}
+
+func (v *responseCodeView) scrubSnippet(x float32) {
+	maxX := v.view.MaxScrollX()
+	travel := v.hTrack.Width - v.hThumb.Width
+	if maxX <= 0 || travel <= 0 {
+		return
+	}
+	pos := x - v.hTrack.X - v.hThumb.Width/2
+	if pos < 0 {
+		pos = 0
+	}
+	if pos > travel {
+		pos = travel
+	}
+	v.view.SetScrollX(pos / travel * maxX)
 }
 
 func (v *responseCodeView) highlight(_ string, line int, _ string, dst []components.CodeEditorRun) []components.CodeEditorRun {
@@ -125,6 +253,41 @@ func (v *responseCodeView) highlight(_ string, line int, _ string, dst []compone
 }
 
 func (v *responseCodeView) pointer(event gfx.PointerEvent) gfx.EventResult {
+	point := gfx.Point{X: event.X, Y: event.Y}
+	if v.frame && v.hTrack.Width > 0 {
+		switch event.Kind {
+		case gfx.PointerDown:
+			if event.Button == gfx.PointerButtonPrimary && rectContains(v.hTrack, point) {
+				v.dragH = true
+				v.scrubSnippet(event.X)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		case gfx.PointerMove:
+			if v.dragH {
+				v.scrubSnippet(event.X)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		case gfx.PointerUp:
+			if v.dragH {
+				v.dragH = false
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		}
+	}
+	if v.json && event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary {
+		offset, ok := v.view.OffsetAt(point)
+		if !ok {
+			offset, ok = v.view.OffsetAt(gfx.Point{X: event.X - v.cellWidth/2, Y: event.Y})
+		}
+		if ok {
+			if hit, found := v.structure.pick(offset); found {
+				v.jsonMenu = true
+				v.jsonMenuAt = point
+				v.jsonHit = hit
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		}
+	}
 	if v.json && event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
 		if result := v.toggleFold(event.Target); result.Handled {
 			return result

@@ -60,7 +60,7 @@ func TestSnippetsPanelGeneratesCopiesAndCloses(t *testing.T) {
 	}
 	h.click(l.Copy)
 	h.pump()
-	if got, want := h.D.Clipboard(), h.App.buildSnippet(tab); got != want {
+	if got, want := h.D.Clipboard(), strings.TrimSpace(h.App.buildSnippet(tab)); got != want {
 		t.Fatalf("clipboard = %q, want %q", got, want)
 	}
 	h.click(l.CodePanel)

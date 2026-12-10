@@ -357,6 +357,56 @@ func TestJSONCodeLargeInput(t *testing.T) {
 	}
 }
 
+func TestJSONCodePickKeyValueObjectAndArray(t *testing.T) {
+	const source = `{
+  "data": {
+    "records": [
+      {
+        "constructionId": "c4ee",
+        "inspectStatus": "正常"
+      }
+    ]
+  }
+}`
+	var state jsonCodeState
+	state.update(source)
+	keyAt := strings.Index(source, `"constructionId"`)
+	got, ok := state.pick(keyAt + 2)
+	if !ok || got.key != "constructionId" || got.value != "c4ee" || !strings.Contains(got.object, `"inspectStatus"`) || got.hasArray {
+		t.Fatalf("key pick = %+v ok=%t", got, ok)
+	}
+	if !strings.HasPrefix(got.object, "{") || !strings.Contains(got.object, "\n}") {
+		t.Fatalf("object braces are not aligned:\n%s", got.object)
+	}
+	valAt := strings.Index(source, `"c4ee"`)
+	got, ok = state.pick(valAt + 1)
+	if !ok || got.key != "constructionId" || got.value != "c4ee" {
+		t.Fatalf("value pick = %+v ok=%t", got, ok)
+	}
+	arrayAt := strings.Index(source, `"records"`)
+	got, ok = state.pick(arrayAt + 2)
+	if !ok || got.key != "records" || !strings.HasPrefix(got.value, "[") || !strings.Contains(got.array, `"constructionId"`) || !strings.Contains(got.object, `"records"`) {
+		t.Fatalf("array property pick = %+v ok=%t", got, ok)
+	}
+	spaced := "{\n  \"total\": 218   ,\n  \"size\": 20\n}"
+	var spacedState jsonCodeState
+	spacedState.update(spaced)
+	blank := strings.Index(spaced, "218") + len("218") + 2
+	got, ok = spacedState.pick(blank)
+	if !ok || got.key != "total" || got.value != "218" || strings.Contains(got.value, "size") {
+		t.Fatalf("blank after value pick = %+v ok=%t", got, ok)
+	}
+	got, ok = spacedState.pick(strings.Index(spaced, "\n  \"size\""))
+	if !ok || got.key != "total" || got.value != "218" || got.valueSpan.End-got.valueSpan.Start != len("218") {
+		t.Fatalf("newline after value pick = %+v ok=%t", got, ok)
+	}
+	bracket := strings.Index(source, "[")
+	got, ok = state.pick(bracket)
+	if !ok || !got.hasArray || !strings.Contains(got.array, "c4ee") || got.key != "records" {
+		t.Fatalf("bracket pick = %+v ok=%t", got, ok)
+	}
+}
+
 func BenchmarkJSONCodeUpdate(b *testing.B) {
 	for _, count := range []int{1000, 10000} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {

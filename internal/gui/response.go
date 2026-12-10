@@ -34,7 +34,7 @@ const (
 	responseSortLimit    = 500 * 1024
 )
 
-var responseSections = []responseSection{responseBody, responseHeaders, responseTests, responseNetlog, responseTimeline, responseCookies, responseLifecycle}
+var responseSections = []responseSection{responseBody, responseHeaders, responseTests, responseNetlog, responseTimeline, responseCookies, responseLifecycle, responseExample}
 
 // responseMetricsWidth reserves the status, duration and size columns so the
 // tabs keep their positions when a response arrives.
@@ -60,6 +60,7 @@ const (
 	responseTests
 	responseEvents
 	responseLifecycle
+	responseExample
 )
 
 type responseMode int
@@ -84,6 +85,7 @@ type responseView struct {
 	section                         responseSection
 	mode                            responseMode
 	jsonCompact                     bool
+	showImage, showHTML             bool
 	source                          *model.Response
 	displayLimit, jsonIndent        int
 	raw, pretty, duration, size     string
@@ -118,6 +120,7 @@ type responseView struct {
 	previewText                     string
 	previewHTML                     bool
 	previewImage                    gfx.Bitmap
+	exampleCode                     responseCodeView
 	cookieExpires                   []string
 	headerRows, cookieRows          ui.TableRows
 	headerTable, cookieTable        ui.TableState
@@ -195,6 +198,7 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 	}
 	if fresh {
 		v.jsonCompact = false
+		v.showImage, v.showHTML = false, false
 		v.mode = responseRaw
 		switch {
 		case v.json:
@@ -222,6 +226,9 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 		v.previewText = format.HTMLText(v.raw)
 	} else if strings.HasPrefix(contentType, "image/") {
 		v.previewImage = responseImage(r.Body)
+		if fresh && len(v.previewImage.Pix) > 0 {
+			v.showImage = true
+		}
 	}
 	v.cookieExpires = make([]string, len(r.Cookies))
 	for i, cookie := range r.Cookies {
@@ -464,7 +471,7 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 			a.responseMetrics(c, t, v, ready)
 		})
 	})
-	if !ready && !streaming && v.section != responseTests && v.section != responseNetlog {
+	if !ready && !streaming && v.section != responseTests && v.section != responseNetlog && v.section != responseExample {
 		a.responsePending(c, t)
 		return
 	}
@@ -503,6 +510,8 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 			a.responseLifecycleView(c, t)
 		case responseTests:
 			a.testsSection(c, t)
+		case responseExample:
+			a.responseExampleView(c, t, v)
 		}
 	})
 }
@@ -766,6 +775,8 @@ func (a *App) responseSectionTabLabel(section responseSection) string {
 		return labels.Timeline
 	case responseLifecycle:
 		return labels.Events
+	case responseExample:
+		return labels.Example
 	case responseTests:
 		return labels.Tests
 	}
@@ -881,8 +892,10 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space1).Items(ui.Center).
 		Background(theme.Card).Children(func() {
 		labels := &a.S.Response
-		ui.Select(c.Key("response-mode"), &v.mode, responseLanguages, a.responseModeLabel).
-			Label(a.S.Response.ViewMode).Small().Width(Space6 * 6).Shrink(0)
+		if ui.Select(c.Key("response-mode"), &v.mode, responseLanguages, a.responseModeLabel).
+			Label(a.S.Response.ViewMode).Small().Width(Space6 * 6).Shrink(0).Changed() {
+			v.showImage, v.showHTML = false, false
+		}
 		body, tokens, limited = v.displayedBody()
 		if v.displayMode != v.mode || v.displayCompact != v.jsonCompact {
 			v.displayMode = v.mode
@@ -891,11 +904,52 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 		}
 		v.code.set(body, tokens)
 		v.code.json = v.mode == responseJSON && v.json && !v.jsonCompact
+		v.code.copyText = func(text string) { a.responseCopy(c, text) }
+		v.code.jsonCopyKey = labels.CopyJSONKey
+		v.code.jsonCopyValue = labels.CopyJSONValue
+		v.code.jsonCopyObject = labels.CopyJSONObject
+		v.code.jsonCopyArray = labels.CopyJSONArray
 		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
 		if v.code.json {
 			v.code.structure.update(body)
 		}
 		ui.Spacer(c)
+		if t.Response != nil {
+			pinned := responseMatchesExample(t)
+			tip := labels.ExampleSave
+			pinBg := theme.Card.WithAlpha(0)
+			if pinned {
+				tip = labels.ExampleClear
+				pinBg = theme.Secondary
+			}
+			if responseToolButton(c.Key("pin-example"), tip, icons.BookOpen).Background(pinBg).Clicked() {
+				a.toggleResponseExample(t)
+			}
+		}
+		if len(v.previewImage.Pix) > 0 {
+			imageBg := theme.Card.WithAlpha(0)
+			if v.showImage {
+				imageBg = theme.Secondary
+			}
+			if responseToolButton(c.Key("view-image"), labels.ViewImage, icons.Image).Background(imageBg).Clicked() {
+				v.showImage = !v.showImage
+				if v.showImage {
+					v.showHTML = false
+				}
+			}
+		}
+		if v.previewHTML {
+			htmlBg := theme.Card.WithAlpha(0)
+			if v.showHTML {
+				htmlBg = theme.Secondary
+			}
+			if responseToolButton(c.Key("view-html"), labels.Preview, icons.Eye).Background(htmlBg).Clicked() {
+				v.showHTML = !v.showHTML
+				if v.showHTML {
+					v.showImage = false
+				}
+			}
+		}
 		if v.completeJSON {
 			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
 				v.mode, v.jsonCompact = responseJSON, true
@@ -950,6 +1004,20 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			})
 		}
 	})
+	if v.showImage && len(v.previewImage.Pix) > 0 {
+		a.responseImageView(c, v)
+		return
+	}
+	if v.showHTML && v.previewHTML {
+		ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Pad(Space3).Children(func() {
+			if v.previewText == "" {
+				ui.Text(c, a.S.Response.EmptyPreview).Muted()
+			} else {
+				ui.Paragraph(c, v.previewText, 0).FillWidth()
+			}
+		})
+		return
+	}
 	if limited {
 		ui.Paragraph(c, a.S.Response.DisplayLimit, 0).Pad(Space2).Muted()
 	}
@@ -1070,6 +1138,115 @@ func (a *App) responseFindBar(c ui.C, v *responseView) {
 		if ui.Button(c, a.S.Response.CloseSearch).Icon(icons.X).IconOnly().Ghost().Clicked() {
 			v.find = false
 		}
+	})
+}
+
+func responseMatchesExample(t *Tab) bool {
+	if t == nil || t.Response == nil || t.Request.Example == nil {
+		return false
+	}
+	ex := t.Request.Example
+	return ex.StatusCode == t.Response.StatusCode && bytes.Equal(ex.Body, t.Response.Body)
+}
+
+func (a *App) toggleResponseExample(t *Tab) {
+	if t == nil || t.Response == nil {
+		return
+	}
+	if responseMatchesExample(t) {
+		t.Request.Example = nil
+		a.Toast(a.S.Response.ExampleRemoved, "", ui.ToastSuccess)
+	} else {
+		t.Request.Example = t.Response.Clone()
+		a.Toast(a.S.Response.ExamplePinned, "", ui.ToastSuccess)
+	}
+	t.Dirty = true
+	if t.CollectionID == "" {
+		return
+	}
+	if _, ok := a.Svc.Collections.Get(t.CollectionID); !ok {
+		return
+	}
+	saved, err := a.Svc.Collections.SaveRequest(t.CollectionID, "", t.Request.Clone())
+	if err != nil {
+		a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
+		return
+	}
+	t.Request, t.Dirty = saved, false
+}
+
+func (a *App) responseExampleView(c ui.C, t *Tab, v *responseView) {
+	ex := t.Request.Example
+	if ex == nil {
+		ui.Text(c, a.S.Response.ExampleEmpty).Muted()
+		return
+	}
+	theme := c.Theme()
+	status := ex.Status
+	if status == "" && ex.StatusCode > 0 {
+		status = strconv.Itoa(ex.StatusCode)
+	}
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		if status != "" {
+			ui.Text(c, status).Color(a.palette.StatusColor(theme, ex.StatusCode)).Shrink(0)
+		}
+		if ex.Size > 0 {
+			ui.Text(c, format.ByteSize(ex.Size)).Muted().FontSize(theme.Metrics.FontSizeS)
+		}
+	})
+	if contentType := exampleContentType(ex); strings.HasPrefix(strings.ToLower(contentType), "image/") {
+		if img := responseImage(ex.Body); len(img.Pix) > 0 {
+			ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Children(func() {
+				width := min(float32(img.Width), max(c.Bounds().Width-Space6, Space6))
+				ui.Image(c, img).Size(width, width*float32(img.Height)/float32(img.Width))
+			})
+			return
+		}
+	}
+	body := string(ex.Body)
+	var tokens [][]format.Token
+	if pretty, err := format.PrettyJSON(ex.Body, strings.Repeat(" ", a.Svc.Settings.Get().JSONIndentWidth())); err == nil {
+		body = pretty
+		tokens = format.TokenizeJSON(body)
+	}
+	v.exampleCode.flat = true
+	v.exampleCode.json = tokens != nil
+	v.exampleCode.copyText = func(text string) { a.responseCopy(c, text) }
+	labels := &a.S.Response
+	v.exampleCode.jsonCopyKey = labels.CopyJSONKey
+	v.exampleCode.jsonCopyValue = labels.CopyJSONValue
+	v.exampleCode.jsonCopyObject = labels.CopyJSONObject
+	v.exampleCode.jsonCopyArray = labels.CopyJSONArray
+	v.exampleCode.set(body, tokens)
+	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+		v.exampleCode.declare(c, a.S.Response.Example, a.palette, true, nil)
+	})
+}
+
+func exampleContentType(ex *model.Response) string {
+	if ex == nil {
+		return ""
+	}
+	for _, header := range ex.Headers {
+		if strings.EqualFold(header.Key, "Content-Type") {
+			return header.Value
+		}
+	}
+	return ""
+}
+
+func (a *App) responseImageView(c ui.C, v *responseView) {
+	ui.Scroll(c).FillWidth().Grow(1).Scrollbars().Pad(Space3).Children(func() {
+		img := v.previewImage
+		if img.Width <= 0 || img.Height <= 0 {
+			return
+		}
+		maxW := c.Bounds().Width - Space6*2
+		if maxW < Space6 {
+			maxW = Space6
+		}
+		width := min(float32(img.Width), maxW)
+		ui.Image(c, img).Size(width, width*float32(img.Height)/float32(img.Width))
 	})
 }
 

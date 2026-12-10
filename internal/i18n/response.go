@@ -27,6 +27,12 @@ type Response struct {
 	BodyJSON, BodyXML, BodyHTML, BodyYAML string
 	BodyJavaScript, BodyMarkdown          string
 	BodyHex, BodyBase64                   string
+	ViewImage                             string
+	Example, ExampleEmpty                 string
+	ExampleSave, ExampleClear             string
+	ExamplePinned, ExampleRemoved         string
+	CopyJSONKey, CopyJSONValue            string
+	CopyJSONObject, CopyJSONArray         string
 	SortKeys                              string
 	SortKeysLimit                         string
 	Raw                                   string
@@ -141,7 +147,18 @@ var responseZh = Response{
 	ViewMode: "正文视图", Pretty: "美化", Raw: "Raw", Copy: "复制正文", Download: "下载响应", CopyError: "无法复制正文",
 	BodyJSON: "JSON", BodyXML: "XML", BodyHTML: "HTML", BodyYAML: "YAML",
 	BodyJavaScript: "JavaScript", BodyMarkdown: "Markdown", BodyHex: "Hex", BodyBase64: "Base64",
-	CompactJSON: "压缩 JSON", FormatJSON: "格式化 JSON", CompactView: "压缩",
+	ViewImage:      "查看图片",
+	Example:        "示例",
+	ExampleEmpty:   "还没有示例响应。发送后可把本次结果写入，并和接口一起保存。",
+	ExampleSave:    "写入示例",
+	ExampleClear:   "取消示例",
+	ExamplePinned:  "已写入示例，将和接口一起保存",
+	ExampleRemoved: "已取消示例响应",
+	CopyJSONKey:    "复制 key",
+	CopyJSONValue:  "复制 value",
+	CopyJSONObject: "复制对象",
+	CopyJSONArray:  "复制数组",
+	CompactJSON:    "压缩 JSON", FormatJSON: "格式化 JSON", CompactView: "压缩",
 	SortKeys: "JSON Key 排序", SortKeysLimit: "响应正文超过 500 KiB，无法排序 JSON Key；仅影响美化视图。",
 	DisplayLimit: "正文已达到显示上限；复制按钮可复制完整的已接收正文。",
 	HeaderName:   "名称", HeaderValue: "值", NoHeaders: "没有响应头。",
@@ -196,7 +213,18 @@ var responseEn = Response{
 	ViewMode: "Body view", Pretty: "Pretty", Raw: "Raw", Copy: "Copy body", Download: "Download response", CopyError: "Could not copy body",
 	BodyJSON: "JSON", BodyXML: "XML", BodyHTML: "HTML", BodyYAML: "YAML",
 	BodyJavaScript: "JavaScript", BodyMarkdown: "Markdown", BodyHex: "Hex", BodyBase64: "Base64",
-	CompactJSON: "Compact JSON", FormatJSON: "Format JSON", CompactView: "Compact",
+	ViewImage:      "View image",
+	Example:        "Example",
+	ExampleEmpty:   "No example response yet. After a send, save this result with the request.",
+	ExampleSave:    "Save as example",
+	ExampleClear:   "Remove example",
+	ExamplePinned:  "Saved this response as the example",
+	ExampleRemoved: "Removed the example response",
+	CopyJSONKey:    "Copy key",
+	CopyJSONValue:  "Copy value",
+	CopyJSONObject: "Copy object",
+	CopyJSONArray:  "Copy array",
+	CompactJSON:    "Compact JSON", FormatJSON: "Format JSON", CompactView: "Compact",
 	SortKeys: "Sort JSON keys", SortKeysLimit: "Response bodies over 500 KiB cannot be sorted; sorting only affects Pretty view.",
 	DisplayLimit: "Body display limit reached; Copy copies the full received body.",
 	HeaderName:   "Name", HeaderValue: "Value", NoHeaders: "No response headers.",

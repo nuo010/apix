@@ -99,7 +99,7 @@ func (a *App) snippetsPanel(c ui.C, t *Tab) {
 				a.snippetWrap = !a.snippetWrap
 			}
 			if ui.Button(c, l.Copy).Icon(icons.Copy).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(l.Copy).Shrink(0).Clicked() {
-				a.responseCopy(c, a.buildSnippet(t))
+				a.responseCopy(c, strings.TrimSpace(a.buildSnippet(t)))
 			}
 			if ui.Button(c, a.S.Common.Close).Icon(icons.X).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(a.S.Common.Close).Shrink(0).Clicked() {
 				a.snippetsOpen = false

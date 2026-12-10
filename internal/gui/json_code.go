@@ -3,6 +3,8 @@ package gui
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -226,6 +228,285 @@ func (s *jsonCodeState) selection(offset int) (text.Span, bool) {
 		return s.tokens[i].span, true
 	}
 	return text.Span{}, false
+}
+
+// jsonPick is what a right-click can copy at one byte of a JSON document.
+type jsonPick struct {
+	key, value, object, array             string
+	keySpan, valueSpan, objectSpan        text.Span
+	arraySpan                             text.Span
+	hasKey, hasValue, hasObject, hasArray bool
+}
+
+// pick reports the key, value, owning object, or array under offset.
+// A key and the value after its colon share one result. An array bracket
+// copies that array, and a property whose value is an array does too.
+func (s *jsonCodeState) pick(offset int) (jsonPick, bool) {
+	if s == nil || offset < 0 || offset >= len(s.source) {
+		return jsonPick{}, false
+	}
+	// A click in the blank area after a value still belongs to that value,
+	// not to the surrounding object.
+	offset = s.snapAfterValue(offset)
+	bestLen := len(s.source) + 1
+	var best jsonPick
+	found := false
+	for _, tok := range s.tokens {
+		if tok.start >= len(s.source) || s.source[tok.start] != '"' {
+			continue
+		}
+		colon := jsonSkipSpace(s.source, tok.end)
+		if colon >= len(s.source) || s.source[colon] != ':' {
+			continue
+		}
+		valueStart := jsonSkipSpace(s.source, colon+1)
+		valueEnd, kind := s.valueEnd(valueStart)
+		if valueEnd <= valueStart || offset < tok.start || offset >= valueEnd {
+			continue
+		}
+		if span := valueEnd - tok.start; span >= bestLen {
+			continue
+		}
+		key, err := jsonUnquote(s.source[tok.start:tok.end])
+		if err != nil {
+			continue
+		}
+		raw := s.source[valueStart:valueEnd]
+		val := raw
+		switch kind {
+		case "string":
+			if decoded, err := jsonUnquote(raw); err == nil {
+				val = decoded
+			}
+		case "{}", "[]":
+			val = jsonAlignCopy(raw)
+		}
+		pick := jsonPick{
+			key: key, value: val, hasKey: true, hasValue: true,
+			keySpan:   text.Span{Start: tok.start, End: tok.end},
+			valueSpan: text.Span{Start: valueStart, End: valueEnd},
+		}
+		if span, obj, ok := s.enclosingSpan(tok.start, "{}"); ok {
+			pick.object, pick.objectSpan, pick.hasObject = jsonAlignCopy(obj), span, true
+		}
+		if kind == "[]" {
+			pick.array, pick.arraySpan, pick.hasArray = val, pick.valueSpan, true
+		}
+		best, bestLen, found = pick, valueEnd-tok.start, true
+	}
+	if found {
+		return best, true
+	}
+	for _, tok := range s.tokens {
+		if offset < tok.start || offset >= tok.end {
+			continue
+		}
+		if colon := jsonSkipSpace(s.source, tok.end); colon < len(s.source) && s.source[colon] == ':' && s.source[tok.start] == '"' {
+			continue
+		}
+		raw := s.source[tok.start:tok.end]
+		val := raw
+		if s.source[tok.start] == '"' {
+			if decoded, err := jsonUnquote(raw); err == nil {
+				val = decoded
+			}
+		}
+		pick := jsonPick{value: val, hasValue: true}
+		if span, arr, ok := s.enclosingSpan(tok.start, "[]"); ok {
+			pick.array, pick.arraySpan, pick.hasArray = jsonAlignCopy(arr), span, true
+		}
+		if span, obj, ok := s.enclosingSpan(tok.start, "{}"); ok {
+			pick.object, pick.objectSpan, pick.hasObject = jsonAlignCopy(obj), span, true
+		}
+		return pick, true
+	}
+	container, ok := s.innermost(offset)
+	if !ok {
+		return jsonPick{}, false
+	}
+	span := text.Span{Start: container.Start, End: container.End}
+	raw := jsonAlignCopy(s.source[container.Start:container.End])
+	pick := jsonPick{}
+	if container.Kind == "[]" {
+		pick.array, pick.arraySpan, pick.hasArray = raw, span, true
+	} else {
+		pick.object, pick.objectSpan, pick.hasObject = raw, span, true
+	}
+	if key, ok := s.keyOfValue(container.Start); ok {
+		pick.key, pick.hasKey = key, true
+		pick.value, pick.valueSpan, pick.hasValue = raw, span, true
+		if parentSpan, parent, ok := s.enclosingSpan(container.Start-1, "{}"); ok && parent != s.source[container.Start:container.End] {
+			pick.object, pick.objectSpan, pick.hasObject = jsonAlignCopy(parent), parentSpan, true
+		}
+	}
+	return pick, pick.hasKey || pick.hasValue || pick.hasObject || pick.hasArray
+}
+
+func (s *jsonCodeState) valueEnd(start int) (int, string) {
+	if start >= len(s.source) {
+		return start, ""
+	}
+	switch s.source[start] {
+	case '"':
+		for _, tok := range s.tokens {
+			if tok.start == start {
+				return tok.end, "string"
+			}
+		}
+	case '{', '[':
+		for i := range s.containers {
+			container := &s.containers[i]
+			if container.Start == start && container.End != 0 {
+				return container.End, container.Kind
+			}
+		}
+	default:
+		for _, tok := range s.tokens {
+			if tok.start == start {
+				return tok.end, "atom"
+			}
+		}
+	}
+	return start, ""
+}
+
+func (s *jsonCodeState) enclosingSpan(offset int, kind string) (text.Span, string, bool) {
+	var best *jsonCodeContainer
+	for i := range s.containers {
+		container := &s.containers[i]
+		if container.End == 0 || container.Kind != kind {
+			continue
+		}
+		if container.Start < offset && offset < container.End {
+			if best == nil || container.Start > best.Start {
+				best = container
+			}
+		}
+	}
+	if best == nil {
+		return text.Span{}, "", false
+	}
+	return text.Span{Start: best.Start, End: best.End}, s.source[best.Start:best.End], true
+}
+
+func (s *jsonCodeState) innermost(offset int) (jsonCodeContainer, bool) {
+	var best *jsonCodeContainer
+	for i := range s.containers {
+		container := &s.containers[i]
+		if container.End == 0 || offset < container.Start || offset >= container.End {
+			continue
+		}
+		if best == nil || container.Start > best.Start {
+			best = container
+		}
+	}
+	if best == nil {
+		return jsonCodeContainer{}, false
+	}
+	return *best, true
+}
+
+func (s *jsonCodeState) keyOfValue(valueStart int) (string, bool) {
+	i := valueStart - 1
+	for i >= 0 && jsonCodeSpace(s.source[i]) {
+		i--
+	}
+	if i < 0 || s.source[i] != ':' {
+		return "", false
+	}
+	i--
+	for i >= 0 && jsonCodeSpace(s.source[i]) {
+		i--
+	}
+	for _, tok := range s.tokens {
+		if tok.end == i+1 && tok.start < len(s.source) && s.source[tok.start] == '"' {
+			text, err := jsonUnquote(s.source[tok.start:tok.end])
+			return text, err == nil
+		}
+	}
+	return "", false
+}
+
+// snapAfterValue moves a click on trailing spaces or a following comma back
+// onto the value that just ended on the same line.
+func (s *jsonCodeState) snapAfterValue(offset int) int {
+	if offset < 0 || offset >= len(s.source) {
+		return offset
+	}
+	i := offset
+	if s.source[i] == '\n' && i > 0 {
+		i--
+	}
+	switch s.source[i] {
+	case ' ', '\t', '\r', ',':
+	default:
+		return i
+	}
+	for i > 0 {
+		prev := s.source[i-1]
+		if prev == '\n' {
+			break
+		}
+		if prev == ' ' || prev == '\t' || prev == '\r' || prev == ',' {
+			i--
+			continue
+		}
+		return i - 1
+	}
+	return offset
+}
+
+func jsonSkipSpace(source string, i int) int {
+	for i < len(source) && jsonCodeSpace(source[i]) {
+		i++
+	}
+	return i
+}
+
+func jsonCodeSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+}
+
+func jsonUnquote(raw string) (string, error) {
+	return strconv.Unquote(raw)
+}
+
+// jsonAlignCopy drops the indent shared by every line after the first, so a
+// copied object or array keeps its braces in the same column.
+func jsonAlignCopy(raw string) string {
+	lines := strings.Split(strings.TrimRight(raw, " \t"), "\n")
+	if len(lines) <= 1 {
+		return raw
+	}
+	minIndent := -1
+	for _, line := range lines[1:] {
+		trimmed := strings.TrimLeft(line, " \t")
+		if trimmed == "" {
+			continue
+		}
+		indent := len(line) - len(trimmed)
+		if minIndent < 0 || indent < minIndent {
+			minIndent = indent
+		}
+	}
+	if minIndent <= 0 {
+		return strings.TrimRight(raw, " \t")
+	}
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(lines[0], " \t"))
+	for _, line := range lines[1:] {
+		b.WriteByte('\n')
+		trimmed := strings.TrimLeft(line, " \t")
+		if trimmed == "" {
+			continue
+		}
+		if len(line) >= minIndent {
+			b.WriteString(line[minIndent:])
+			continue
+		}
+		b.WriteString(trimmed)
+	}
+	return b.String()
 }
 
 func jsonCodeDelimiter(b byte) bool {

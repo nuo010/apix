@@ -426,8 +426,10 @@ func (a *App) declareSends(c ui.C) {
 		a.applyScripts(t, r)
 		a.applyScriptVarWriteBack(res.job, r)
 		entry := model.HistoryEntry{At: time.Now(), Request: r.HistoryRequest, Duration: r.FailedDuration}
+		entry.Request.Example = nil
 		if r.SentRequest != nil {
 			sent := r.SentRequest.Clone()
+			sent.Example = nil
 			entry.SentRequest = &sent
 		}
 		entry.OmitCredentials()
@@ -492,6 +494,7 @@ func requestContentJSON(req model.Request) []byte {
 	if len(req.Body.URLEncoded) == 0 {
 		req.Body.URLEncoded = nil
 	}
+	req.Example = nil
 	return mustJSON(req)
 }
 

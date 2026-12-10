@@ -215,6 +215,12 @@ func (a *App) importClipboardCurlIntoNewTab() {
 	}
 	result, err := importer.ParseWithOptions(normalized, importer.Options{})
 	if err != nil || result.Request == nil {
+		detail := a.S.Import.InvalidCurl
+		if err != nil {
+			detail = detail + " " + err.Error()
+		}
+		s.clipLastSeen = normalized
+		a.Toast(a.S.Import.ClipboardCurl, detail, ui.ToastError)
 		return
 	}
 	s.clipLastSeen = normalized

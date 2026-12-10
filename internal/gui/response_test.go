@@ -315,6 +315,132 @@ func TestResponsePrettyRawAndHeaders(t *testing.T) {
 	}
 }
 
+func TestResponseExamplePinsWithTheRequest(t *testing.T) {
+	body := []byte(`{"ok":true}`)
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: body, Size: int64(len(body))}, nil)
+	labels := h.App.S.Response
+	h.click(labels.ExampleSave)
+	tab := h.App.Active()
+	if tab.Request.Example == nil || string(tab.Request.Example.Body) != string(body) || tab.Request.Example.StatusCode != 200 || !tab.Dirty {
+		t.Fatalf("unsaved request did not keep the example: %#v dirty=%t", tab.Request.Example, tab.Dirty)
+	}
+	copied := tab.Request.Clone()
+	copied.Example.Body[0] = 'X'
+	if tab.Request.Example.Body[0] == 'X' {
+		t.Fatal("cloning the request shared the example body")
+	}
+	responseClickTab(h, labels.Example)
+	if !h.shows(`"ok": true`) {
+		t.Fatal("example tab did not show the saved body")
+	}
+	responseClickTab(h, labels.Body)
+	h.click(labels.ExampleClear)
+	if tab.Request.Example != nil {
+		t.Fatal("second click did not remove the example")
+	}
+
+	col, err := h.Svc.Collections.Create("Examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := h.Svc.Collections.SaveRequest(col.ID, "", tab.Request.Clone())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab.Request, tab.CollectionID, tab.Dirty = saved, col.ID, false
+	responsePaint(h)
+	h.click(labels.ExampleSave)
+	if tab.Dirty || tab.Request.Example == nil || string(tab.Request.Example.Body) != string(body) {
+		t.Fatalf("saved request did not persist the example: dirty=%t example=%#v", tab.Dirty, tab.Request.Example)
+	}
+	stored, ok := h.Svc.Collections.Get(col.ID)
+	if !ok {
+		t.Fatal("collection missing")
+	}
+	var found bool
+	model.WalkRequests(stored.Items, func(r *model.Request) {
+		if r.ID == tab.Request.ID && r.Example != nil && string(r.Example.Body) == string(body) {
+			found = true
+		}
+	})
+	if !found {
+		t.Fatal("example was not stored with the request")
+	}
+}
+
+func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
+	body := []byte(`{"data":{"records":[{"constructionId":"c4ee","inspectStatus":"正常"}]}}`)
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: body}, nil)
+	labels := h.App.S.Response
+	rightClick := func(substr string) {
+		t.Helper()
+		var at gfx.Rect
+		for _, label := range h.D.Snapshot().Labels {
+			if strings.Contains(label.Value, substr) {
+				at = label.Bounds
+				break
+			}
+		}
+		if at.Width == 0 {
+			t.Fatalf("no code line containing %q", substr)
+		}
+		if err := h.D.ClickButton(at.X+at.Width/2, at.Y+at.Height/2, gfx.PointerButtonSecondary); err != nil {
+			t.Fatal(err)
+		}
+		h.pump()
+	}
+	choose := func(item string) {
+		t.Helper()
+		if !h.shows(item) {
+			t.Fatalf("menu missing %q; hits=%v", item, h.hitLabels())
+		}
+		h.click(item)
+		h.pump()
+	}
+	rightClick(`"constructionId"`)
+	choose(labels.CopyJSONKey)
+	if h.D.Clipboard() != "constructionId" {
+		t.Fatalf("key clipboard = %q", h.D.Clipboard())
+	}
+	selected := responseCodeSelection(h)
+	if selected != `"constructionId"` {
+		t.Fatalf("copied key was not selected, selection = %q", selected)
+	}
+	rightClick(`"constructionId"`)
+	choose(labels.CopyJSONValue)
+	if h.D.Clipboard() != "c4ee" {
+		t.Fatalf("value clipboard = %q", h.D.Clipboard())
+	}
+	rightClick(`"constructionId"`)
+	choose(labels.CopyJSONObject)
+	if !strings.Contains(h.D.Clipboard(), `"inspectStatus"`) || strings.Contains(h.D.Clipboard(), `"records"`) || !strings.HasPrefix(h.D.Clipboard(), "{") || !strings.Contains(h.D.Clipboard(), "\n}") {
+		t.Fatalf("object clipboard = %q", h.D.Clipboard())
+	}
+	rightClick(`"records"`)
+	choose(labels.CopyJSONArray)
+	if !strings.HasPrefix(strings.TrimSpace(h.D.Clipboard()), "[") || !strings.Contains(h.D.Clipboard(), "c4ee") {
+		t.Fatalf("array clipboard = %q", h.D.Clipboard())
+	}
+}
+
+func responseCodeSelection(h *harness) string {
+	view := h.App.response.views[h.App.Active().ID]
+	editor := view.code.editor
+	if editor == nil {
+		return ""
+	}
+	sel := editor.Selection()
+	start, end := editor.ByteOffset(sel.Start), editor.ByteOffset(sel.End)
+	if start > end {
+		start, end = end, start
+	}
+	value := view.code.snapshot.Value
+	if start < 0 || end > len(value) || start > end {
+		return ""
+	}
+	return value[start:end]
+}
+
 func TestResponseJSONToolsAndCopyFeedback(t *testing.T) {
 	const original = `{ "n": 9007199254740993, "text": "a  b" }`
 	h := responseHarness(t, model.Response{Body: []byte(original)}, nil)

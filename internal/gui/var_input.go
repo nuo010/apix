@@ -211,6 +211,8 @@ type varFieldState struct {
 	completionIndex     int
 	completionScroll    *ui.ScrollState
 	completionDismissed bool
+	expand              bool
+	expandField         ui.Field
 
 	// Paint configuration updated each frame before Draw runs.
 	label         string
@@ -291,6 +293,11 @@ func (s *varFieldState) textInput(ctx app.TextInputContext) *app.TextInput {
 func (s *varFieldState) pointer(event gfx.PointerEvent) gfx.EventResult {
 	switch event.Kind {
 	case gfx.PointerDown:
+		if event.Button == gfx.PointerButtonPrimary && event.ClickCount >= 2 && s.maxScroll > 0 {
+			s.expandField.SetText(s.ensureEditor("").String())
+			s.expand = true
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 		s.tokenPress = gfx.Point{X: event.X, Y: event.Y}
 		s.tokenPressed = event.Button == gfx.PointerButtonPrimary && event.ClickCount <= 1 && s.tokenAt(s.tokenPress) >= 0
 	case gfx.PointerUp:
@@ -509,6 +516,20 @@ func (a *App) varTextField(c ui.C, t *Tab, s *varFieldState, source *string, lab
 		s.cardOpen, s.pendingOpen, s.pendingClose = false, false, false
 	} else {
 		a.settleVarHover(c, t, s)
+	}
+	if s.expand {
+		ui.ModalWith(c, &s.expand, label, ui.ModalSpec{Width: Space6 * 24, Height: Space6 * 14}, func() {
+			ui.TextArea(c, &s.expandField, label, "").FillWidth().Grow(1)
+		}, func() {
+			if ui.Button(c, a.S.Common.Cancel).Outline().Clicked() {
+				s.expand = false
+			}
+			if ui.Button(c, a.S.Common.OK).Clicked() {
+				s.SetText(s.expandField.Text())
+				*source = s.Text()
+				s.expand = false
+			}
+		})
 	}
 	return s
 }

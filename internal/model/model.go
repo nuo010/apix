@@ -133,6 +133,8 @@ type Request struct {
 	TestScript string `json:"testScript,omitempty"`
 	// Options are this request's transport settings.
 	Options RequestOptions `json:"options,omitzero"`
+	// Example is a response kept with this request, not sent on the wire.
+	Example *Response `json:"example,omitempty"`
 }
 
 // Toggle is a per-request on/off override of a global setting.
@@ -282,7 +284,25 @@ func (r Request) Clone() Request {
 	r.Headers = append([]KV(nil), r.Headers...)
 	r.Body.Form = append([]FormField(nil), r.Body.Form...)
 	r.Body.URLEncoded = append([]KV(nil), r.Body.URLEncoded...)
+	r.Example = r.Example.Clone()
 	return r
+}
+
+// Clone returns a deep copy. A nil response stays nil.
+func (r *Response) Clone() *Response {
+	if r == nil {
+		return nil
+	}
+	cp := *r
+	cp.Headers = append([]KV(nil), r.Headers...)
+	cp.Body = append([]byte(nil), r.Body...)
+	cp.Cookies = append([]Cookie(nil), r.Cookies...)
+	cp.Timeline = append([]Phase(nil), r.Timeline...)
+	cp.Redirects = nil
+	cp.NetworkRequest = nil
+	cp.HTTPSize = nil
+	cp.Conn = ConnFacts{}
+	return &cp
 }
 
 // Response is the result of sending a Request.

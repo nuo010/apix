@@ -84,10 +84,24 @@ func TestResponseImagePreviewStandardFormats(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := responseHarness(t, model.Response{Body: encoded.Bytes(), Headers: []model.KV{{Key: "Content-Type", Value: "image/" + kind}}}, nil)
+			view := h.App.response.views[h.App.Active().ID]
+			hasImageButton := false
+			for _, label := range h.hitLabels() {
+				if label == h.App.S.Response.ViewImage {
+					hasImageButton = true
+				}
+			}
+			if !view.showImage || view.previewImage.Width != 2 || view.previewImage.Height != 1 || !hasImageButton {
+				t.Fatalf("%s response did not show the image: show=%t image=%+v", kind, view.showImage, view.previewImage)
+			}
 			h.click(h.App.S.Response.ViewMode)
 			h.click(h.App.S.Response.BodyHex)
-			if !h.shows(format.HexDump(encoded.Bytes())[:20]) {
-				t.Fatalf("%s body did not switch to a hex dump", kind)
+			if view.showImage || !h.shows(format.HexDump(encoded.Bytes())[:20]) {
+				t.Fatalf("%s body did not switch from the image to a hex dump", kind)
+			}
+			h.click(h.App.S.Response.ViewImage)
+			if !view.showImage {
+				t.Fatalf("%s image toggle did not return to the picture", kind)
 			}
 		})
 	}

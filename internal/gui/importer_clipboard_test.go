@@ -317,6 +317,23 @@ func TestNewTabImportsCurlWithExtraURLQuote(t *testing.T) {
 	}
 }
 
+func TestNewTabReportsInvalidClipboardCurl(t *testing.T) {
+	h := newClipboardMonitorHarness(t, i18n.Zh)
+	h.D.SetClipboard("curl https://example.test ; echo hi")
+	h.pump()
+	clickClipboardNewTab(h)
+	h.pump()
+	explained := false
+	for _, toast := range h.App.toasts {
+		if toast.title == h.App.S.Import.ClipboardCurl && strings.Contains(toast.detail, h.App.S.Import.InvalidCurl) {
+			explained = true
+		}
+	}
+	if h.App.Active().Request.URL != "" || !explained {
+		t.Fatalf("invalid curl was imported or not explained: url=%q toasts=%+v", h.App.Active().Request.URL, h.App.toasts)
+	}
+}
+
 func TestNewTabClipboardImportDeduplication(t *testing.T) {
 	h := newClipboardMonitorHarness(t, i18n.Zh)
 	cmd := `curl -X 'GET' 'http://127.0.0.1:8787/health'`
