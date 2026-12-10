@@ -374,7 +374,7 @@ func TestRequestBodyModesAndBrowse(t *testing.T) {
 	requestType(h, "Value", "header-value", false)
 	h.click("Body")
 	requestBodyMode(h, "Raw")
-	h.typeInto("Content type", "application/custom")
+	requestType(h, "Content type", "application/custom", true)
 	h.typeInto("Body content", "raw text")
 	if got := h.App.Active().Request.Body; got.ContentType != "application/custom" || got.Text != "raw text" {
 		t.Fatalf("raw body = %#v", got)
@@ -392,7 +392,7 @@ func TestRequestBodyModesAndBrowse(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.click("Browse")
-	if got := h.App.Active().Request.Body.Form[0]; !got.File || got.Value != "C:/fixtures/upload.txt" {
+	if got := h.App.Active().Request.Body.Form[0]; got.Key != "upload" || !got.File || got.Value != "C:/fixtures/upload.txt" {
 		t.Fatalf("form file = %#v", got)
 	}
 	requestBodyMode(h, "Binary")
@@ -409,6 +409,161 @@ func TestRequestBodyModesAndBrowse(t *testing.T) {
 	h.click("Browse")
 	if !h.shows("picker failed") {
 		t.Fatal("picker error not shown")
+	}
+}
+
+func TestFormDataDraftKeySurvivesRepaintAndColumnsAlign(t *testing.T) {
+	h := newHarness(t)
+	tab := h.App.Active()
+	tab.Request.Body = model.Body{Mode: model.BodyFormData, Form: []model.FormField{{Key: "keep", Value: "loaded"}}}
+	tab.Dirty = false
+	h.click(h.App.S.Request.Body)
+	if err := h.D.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if tab.Dirty {
+		t.Fatal("showing a saved form dirtied the request")
+	}
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Key != "keep" || got[0].Value != "loaded" {
+		t.Fatalf("saved form = %+v", got)
+	}
+
+	requestType(h, h.App.S.Common.Key, "名称", true)
+	if err := h.D.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.D.Advance(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Key != "名称" || got[0].Value != "loaded" || got[0].File {
+		t.Fatalf("key did not commit across repaints: %+v", got)
+	}
+	if got := requestField(h, h.App.S.Common.Key, 0).Value; got != "名称" {
+		t.Fatalf("key field after repaint = %q", got)
+	}
+	requestType(h, h.App.S.Common.Value, "alice", true)
+	if err := h.D.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Value != "alice" {
+		t.Fatalf("value = %+v", got)
+	}
+
+	requestTypeRow(h, h.App.S.Common.Key, 1, "upload", false)
+	files := formRoleHits(h, h.App.S.Request.File, gfx.RoleRadio)
+	if len(files) < 2 {
+		t.Fatalf("file toggles = %d", len(files))
+	}
+	if err := h.D.Click(files[1].Bounds.X+files[1].Bounds.Width/2, files[1].Bounds.Y+files[1].Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.D.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	got := tab.Request.Body.Form
+	if len(got) != 2 || got[0].Key != "名称" || got[0].Value != "alice" || got[0].File || got[1].Key != "upload" || !got[1].File {
+		t.Fatalf("rows after file toggle = %+v", got)
+	}
+	for _, theme := range []string{"light", "dark"} {
+		h.App.ApplySettings(model.Settings{Theme: theme, Language: string(i18n.Zh)})
+		requestRepaint(h)
+		assertFormColumnsAligned(t, h)
+	}
+	studioResize(t, h, 960, 800)
+	assertFormColumnsAligned(t, h)
+
+	h.click(h.App.S.Common.Delete)
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Key != "upload" || !got[0].File {
+		t.Fatalf("after delete = %+v", got)
+	}
+	requestTypeRow(h, h.App.S.Common.Key, 0, "pic", true)
+	if err := h.D.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Key != "pic" || !got[0].File {
+		t.Fatalf("file row key = %+v", got)
+	}
+	if err := h.D.QueueOpenFiles([]string{"C:/fixtures/upload.txt"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.click(h.App.S.Request.Browse)
+	if got := tab.Request.Body.Form; len(got) != 1 || got[0].Key != "pic" || got[0].Value != "C:/fixtures/upload.txt" {
+		t.Fatalf("browse = %+v", got)
+	}
+	draft := formRoleHits(h, h.App.S.Request.File, gfx.RoleRadio)
+	if len(draft) < 2 {
+		t.Fatalf("draft file toggle missing: %d", len(draft))
+	}
+	last := draft[len(draft)-1]
+	if err := h.D.Click(last.Bounds.X+last.Bounds.Width/2, last.Bounds.Y+last.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	if got := tab.Request.Body.Form; len(got) != 2 || got[1].Key != "" || !got[1].File || got[0].Key != "pic" {
+		t.Fatalf("blank file row = %+v", got)
+	}
+}
+
+func formRoleHits(h *harness, label string, role gfx.Role) []gfx.Hit {
+	var out []gfx.Hit
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == label && hit.Role == role {
+			out = append(out, hit)
+		}
+	}
+	return out
+}
+
+func assertFormColumnsAligned(t *testing.T, h *harness) {
+	t.Helper()
+	keys := formRoleHits(h, h.App.S.Common.Key, gfx.RoleTextField)
+	texts := formRoleHits(h, h.App.S.Request.Text, gfx.RoleRadio)
+	files := formRoleHits(h, h.App.S.Request.File, gfx.RoleRadio)
+	if len(keys) < 2 || len(texts) != len(keys) || len(files) != len(keys) {
+		t.Fatalf("form rows keys=%d text=%d file=%d", len(keys), len(texts), len(files))
+	}
+	near := func(a, b float32) bool {
+		d := a - b
+		return d < 0.6 && d > -0.6
+	}
+	for i := range keys {
+		key, text, file := keys[i].Bounds, texts[i].Bounds, files[i].Bounds
+		if !near(key.X, keys[0].Bounds.X) || !near(key.Width, keys[0].Bounds.Width) {
+			t.Fatalf("key column row %d = %v, row 0 = %v", i, key, keys[0].Bounds)
+		}
+		if !near(text.X, texts[0].Bounds.X) || !near(text.Width, texts[0].Bounds.Width) || !near(file.X, files[0].Bounds.X) {
+			t.Fatalf("mode column row %d text=%v file=%v, row 0 text=%v file=%v", i, text, file, texts[0].Bounds, files[0].Bounds)
+		}
+		if !near(text.Y, key.Y) || !near(text.Height, key.Height) || !near(file.Y, key.Y) || !near(file.Height, key.Height) {
+			t.Fatalf("mode toggle not aligned with key on row %d: key=%v text=%v file=%v", i, key, text, file)
+		}
+		if text.X < key.X+key.Width-0.6 || file.X < text.X+text.Width-0.6 {
+			t.Fatalf("mode toggle overlaps the key on row %d: key=%v text=%v file=%v", i, key, text, file)
+		}
+		if key.Width < 48 {
+			t.Fatalf("key column too narrow: %v", key.Width)
+		}
+	}
+	var valueX float32
+	values := 0
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Role != gfx.RoleTextField {
+			continue
+		}
+		if hit.Label != h.App.S.Common.Value && hit.Label != h.App.S.Request.FilePath {
+			continue
+		}
+		if values == 0 {
+			valueX = hit.Bounds.X
+		} else if !near(hit.Bounds.X, valueX) {
+			t.Fatalf("value column x = %v, want %v (%s)", hit.Bounds.X, valueX, hit.Label)
+		}
+		if !near(hit.Bounds.Y, keys[values].Bounds.Y) || !near(hit.Bounds.Height, keys[values].Bounds.Height) {
+			t.Fatalf("value not aligned with its key: value=%v key=%v", hit.Bounds, keys[values].Bounds)
+		}
+		values++
+	}
+	if values != len(keys) {
+		t.Fatalf("value fields = %d, keys = %d", values, len(keys))
 	}
 }
 
@@ -535,6 +690,56 @@ func TestRequestMethodTriggerDrawsSelectedValueOnce(t *testing.T) {
 				check(model.MethodDelete)
 			})
 		}
+	}
+}
+
+func TestRequestMethodListUsesMethodColors(t *testing.T) {
+	for _, theme := range []string{"light", "dark"} {
+		t.Run(theme, func(t *testing.T) {
+			h := newHarness(t)
+			h.App.ApplySettings(model.Settings{Theme: theme, Language: string(i18n.Zh)})
+			requestRepaint(h)
+			h.click(h.App.S.Request.Method)
+			snapshot := h.D.Snapshot()
+			var panel, trigger gfx.Hit
+			for _, hit := range snapshot.Hits {
+				switch {
+				case hit.Role == gfx.RoleListBox && hit.Label == h.App.S.Request.Method:
+					panel = hit
+				case hit.Role == gfx.RoleCombobox && hit.Label == h.App.S.Request.Method:
+					trigger = hit
+				}
+			}
+			if panel.Bounds.Width <= 0 || trigger.Bounds.Width <= 0 {
+				t.Fatal("method trigger or list is missing")
+			}
+			for _, method := range model.Methods {
+				want := h.App.palette.MethodColor(method)
+				painted := false
+				for _, label := range snapshot.Labels {
+					if label.Value != string(method) || label.Layer < panel.Layer || label.Color != want {
+						continue
+					}
+					painted = true
+					break
+				}
+				if !painted {
+					t.Fatalf("method %s is not painted in its own color", method)
+				}
+			}
+			want := h.App.palette.MethodColor(model.MethodGet)
+			inTrigger := false
+			for _, label := range snapshot.Labels {
+				if label.Value == string(model.MethodGet) && label.Color == want &&
+					label.Bounds.X >= trigger.Bounds.X && label.Bounds.X < trigger.Bounds.X+trigger.Bounds.Width &&
+					label.Bounds.Y >= trigger.Bounds.Y && label.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.Height {
+					inTrigger = true
+				}
+			}
+			if !inTrigger {
+				t.Fatal("trigger does not paint GET in its method color")
+			}
+		})
 	}
 }
 
@@ -832,8 +1037,18 @@ func TestRequestBodyCompactFormatToolbar(t *testing.T) {
 			}
 			h.click(labels.BodyFormat)
 			h.click(labels.Text)
-			if tab.Request.Body.Mode != model.BodyRaw || tab.Request.Body.ContentType != "" {
-				t.Fatalf("text format retained XML content type: %#v", tab.Request.Body)
+			if tab.Request.Body.Mode != model.BodyRaw || tab.Request.Body.ContentType != "text/plain" {
+				t.Fatalf("text format = %#v, want raw text/plain", tab.Request.Body)
+			}
+			h.click(labels.BodyFormat)
+			h.click("HTML")
+			if tab.Request.Body.Mode != model.BodyRaw || tab.Request.Body.ContentType != "text/html" {
+				t.Fatalf("HTML format = %#v", tab.Request.Body)
+			}
+			h.click(labels.BodyFormat)
+			h.click("JavaScript")
+			if tab.Request.Body.Mode != model.BodyRaw || tab.Request.Body.ContentType != "application/javascript" {
+				t.Fatalf("JavaScript format = %#v", tab.Request.Body)
 			}
 			requestType(h, labels.ContentType, "application/custom; charset=utf-8", true)
 			h.click(labels.BodyFormat)

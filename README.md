@@ -5,9 +5,9 @@
 ## 功能一览
 
 - **请求类型**：HTTP/HTTPS、GraphQL、SSE（服务器推送事件）、WebSocket、gRPC（unary）、SOAP 1.1 / 1.2。
-- **集合与目录**：树形集合 / 文件夹 / 请求管理，侧栏过滤、批量编辑、集合选择器；多标签页保留各自草稿；首次启动自动创建一个集合。
+- **集合与目录**：树形集合 / 文件夹 / 请求管理，侧栏按名称筛选、批量编辑；多标签页保留各自草稿；首次启动自动创建一个集合。
 - **变量系统**：全局 / 集合 / 环境三级变量＋运行捕获变量，9 个内置动态变量（`{{$uuid}}`、`{{$timestamp}}` 等）；右栏「请求中的变量」面板可按分组查看、过滤使用中变量、一键复制。
-- **认证**：请求级与集合 / 文件夹级共享认证（Bearer、Basic、API Key），支持继承与「None」隔断；跨域重定向自动剥离凭据头。
+- **认证**：请求级与集合 / 文件夹级共享认证（Bearer、Basic、Digest、API Key），支持继承与「None」隔断；跨域重定向自动剥离凭据头。
 - **脚本**：请求前脚本与响应测试脚本，otto（ES5）沙箱、单脚本 2 秒上限，支持本地 `require()` 模块与响应字段捕获规则。
 - **响应查看**：美化 / 原始 / 预览三种 body 视图，响应头表格、Cookies、网络日志、时间线瀑布图、测试结果、SSE 事件流。
 - **代码片段**：一键生成 cURL、Go、Python、JavaScript 可运行代码（变量按发送管线解析）。
@@ -58,8 +58,9 @@ environments/<id>.json # 共享环境
 
 ## 工作台与导航
 
-- 左 rail：接口、环境、历史记录、设置；Mock 服务器、功能测试、工作区、压测为可选导航项，在设置中开启。
-- 顶栏：集合选择器（聚焦侧栏到单个集合）、环境选择器（每个集合记住自己的选择，含「无环境」）、主题切换、新建标签。
+- 左 rail（48 px）：接口与设置始终显示。环境、历史默认显示，可隐藏。Mock 服务器、功能测试、压测默认隐藏，在设置或 rail 右键菜单中开启。rail 底部是主题切换；有可用更新时多一个更新按钮。
+- 顶栏：应用名与环境选择器（每个集合记住自己的选择，含「无环境」）。空白区域可拖动窗口。新建标签在请求标签栏（`⌘T` / `Ctrl+T`）。
+- 侧栏：集合 / 文件夹 / 请求树，顶部可按名称筛选。首次启动会创建名为「我的请求」的集合，并在没有环境时创建一个默认环境。
 - 请求编辑器页签：参数、请求头、请求体、认证、脚本、请求设置；URL 栏提供「发送」和「保存」。
 - 请求体模式：none、JSON、raw、form-data、urlencoded、binary；JSON/raw 编辑区带浮层查找替换卡片（实时匹配计数、大小写 / 全词开关）。
 - 右 rail 三个开关：**接口信息**（集合 / 环境 / 参数概览与请求预览）、**代码片段**、**请求中的变量**。
@@ -95,7 +96,7 @@ environments/<id>.json # 共享环境
 
 ## 认证
 
-集合与文件夹可保存共享 Bearer / Basic / API Key 凭据；请求设为「继承」时就近取文件夹、再取集合配置，文件夹「None」阻断继承。显式启用的请求头（含空值）优先于生成的认证。跨域重定向会在该次发送余下阶段剥离 Authorization 与 API Key 头；query 型 API Key 只作用于初始 URL。
+集合与文件夹可保存共享 Bearer / Basic / Digest / API Key 凭据；请求设为「继承」时就近取文件夹、再取集合配置，文件夹「None」阻断继承。Digest 支持 MD5、MD5-sess、SHA-256 与 SHA-512-256。显式启用的请求头（含空值）优先于生成的认证。跨域重定向会在该次发送余下阶段剥离 Authorization 与 API Key 头；query 型 API Key 只作用于初始 URL。
 
 凭据以本地明文 JSON 保存（输入框掩码只是展示层），**不是凭据保险库**；分享模板导出会自动替换为占位变量。
 
@@ -116,7 +117,7 @@ environments/<id>.json # 共享环境
 
 支持：apix 原生 schema-v1 集合 / 环境、Postman v2.0/v2.1 集合与环境、Swagger 2.0 / OpenAPI 3.0/3.1 **JSON**（文件或 URL）、HAR 1.2、单条 curl。YAML、Insomnia、批量 dump 不支持。
 
-限制：输入 32 MiB UTF-8、256 层目录、10,000 树节点、100,000 行键值 / 表单、1,024 层 JSON 容器；重复键、未来 schema 版本、不支持的认证（OAuth1/OAuth2/Digest/AWS/NTLM 等）会阻断导入并给出提示。导入实体一律新建 ID，不覆盖现有数据；可选择「追加到现有集合」（独立文件夹，变量冲突阻断）。
+限制：输入 32 MiB UTF-8、256 层目录、10,000 树节点、100,000 行键值 / 表单、1,024 层 JSON 容器；重复键、未来 schema 版本、不支持的认证（OAuth1/OAuth2/AWS/NTLM 等）会阻断导入并给出提示。Bearer、Basic、Digest、API Key 可以导入。导入实体一律新建 ID，不覆盖现有数据；可选择「追加到现有集合」（独立文件夹，变量冲突阻断）。
 
 Apifox / ApiPost 用户请先在其产品内导出 Postman 格式（或复制单条 curl），再走上述导入；这是兼容通道而非无损迁移。
 
@@ -168,7 +169,7 @@ JSON 报告示例：
 - **MCP**：`go run ./cmd/apix-mcp` 启动 STDIO JSON-RPC 2.0 MCP Server，供 AI 客户端调用 apix 的集合与发送能力。
 - **本地测试服务**：`go run ./cmd/apix-test-service`（默认端口 8787）提供联调用的本地 HTTP 服务。
 
-以上高级页面（Mock / 功能测试 / 压测）默认不在左 rail 显示，可在设置中开启。
+以上高级页面（Mock / 功能测试 / 压测）默认不在左 rail 显示，可在设置或 rail 右键菜单中开启。
 
 ## 同步与安全
 
@@ -217,6 +218,7 @@ internal/
   cookies/ mtls/      Cookie 存储与客户端证书
   globals/            全局变量存储
   netlog/ stats/      网络日志与统计
+  netproxy/           全局代理与绕过规则
   format/             HTTP 响应纯展示助手（美化 / 预览）
   responsejson/       JSON 视图 / 对比 / 字段工具
   responseexample/    响应示例
@@ -229,11 +231,11 @@ internal/
   update/             更新检查与安装助手
   singleinstance/     单实例锁
 scripts/              build.sh（macOS）/ build.ps1（Windows）/ build-linux.sh / install-nsis.ps1
-assets/               应用图标 SVG / PNG
-docs/task.md          对照 EasyPostman 的待实现清单（路线图）
+assets/               应用图标 SVG / PNG（嵌入二进制）
+html/                 官网（首页、更新日志）；版本与下载地址来自 html/update.json
 ```
 
-UI 只依赖 `internal/service` 接口；网络调用走 `ui.Effect` 在 UI 线程外执行、可取消。GUI 测试使用 Viva 无头 driver（`internal/gui/harness_test.go`），不开真窗、不访问外网。
+界面通过 `service.Services` 读写历史、集合、环境与设置。一次发送先由 `execution.Plan` 解析继承认证、脚本和传输选项，再交给 `RequestService`。网络调用走 `ui.Effect`，在 UI 线程外执行、可取消。GUI 测试使用 Viva 无头 driver（`internal/gui/harness_test.go`），不开真窗、不访问外网。
 
 ## 开发检查
 

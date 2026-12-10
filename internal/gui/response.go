@@ -821,6 +821,18 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			}
 			return a.responseModeLabel(mode)
 		}).Label(a.S.Response.ViewMode).Small().Width(Space6 * 4).Shrink(0)
+		body, tokens, limited = v.displayedBody()
+		if v.displayMode != v.mode {
+			v.displayMode = v.mode
+			v.code.structure = jsonCodeState{}
+		}
+		v.code.set(body, tokens)
+		v.code.json = v.json
+		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
+		if v.json {
+			v.code.structure.update(body)
+		}
+		ui.Spacer(c)
 		if v.completeJSON {
 			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
 				v.mode = responseCompact
@@ -847,18 +859,6 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				}
 			}
 		}
-		body, tokens, limited = v.displayedBody()
-		if v.displayMode != v.mode {
-			v.displayMode = v.mode
-			v.code.structure = jsonCodeState{}
-		}
-		v.code.set(body, tokens)
-		v.code.json = v.json
-		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
-		if v.json {
-			v.code.structure.update(body)
-		}
-		ui.Spacer(c)
 		if v.mode != responsePreview {
 			if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
 				v.find = !v.find

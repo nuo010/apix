@@ -43,7 +43,10 @@ const (
 var requestSections = []requestSection{requestParams, requestHeaders, requestBody, requestAuth, requestScripts, requestSettings, requestNotes}
 
 var requestBodyModes = []model.BodyMode{model.BodyNone, model.BodyFormData, model.BodyURLEncoded, model.BodyRaw, model.BodyBinary}
-var requestBodyFormats = []string{"JSON", "XML", "text"}
+
+// requestBodyFormats is the raw-body language list used by Postman: each entry
+// selects the syntax and the Content-Type sent when the user has not set one.
+var requestBodyFormats = []string{"text", "JavaScript", "JSON", "HTML", "XML"}
 var requestFileModes = []bool{false, true}
 var requestAPIKeyLocations = []model.APIKeyIn{model.APIKeyInHeader, model.APIKeyInQuery}
 
@@ -261,6 +264,48 @@ func (a *App) requestBodyModeLabel(mode model.BodyMode) string {
 	}
 }
 
+func (a *App) requestBodyFormatLabel(value string, graphQL bool) string {
+	if graphQL {
+		return "GraphQL"
+	}
+	if value == "text" {
+		return a.S.Request.Text
+	}
+	return value
+}
+
+func requestBodyFormatOf(b model.Body) string {
+	if b.Mode == model.BodyJSON {
+		return "JSON"
+	}
+	ct := strings.ToLower(strings.TrimSpace(b.ContentType))
+	switch {
+	case strings.Contains(ct, "javascript"):
+		return "JavaScript"
+	case strings.Contains(ct, "html"):
+		return "HTML"
+	case strings.Contains(ct, "xml"):
+		return "XML"
+	default:
+		return "text"
+	}
+}
+
+func requestBodyFormatApply(format string) (model.BodyMode, string) {
+	switch format {
+	case "JSON":
+		return model.BodyJSON, ""
+	case "JavaScript":
+		return model.BodyRaw, "application/javascript"
+	case "HTML":
+		return model.BodyRaw, "text/html"
+	case "XML":
+		return model.BodyRaw, "application/xml"
+	default:
+		return model.BodyRaw, "text/plain"
+	}
+}
+
 func (a *App) bodyModeRadiosFit(c ui.C) bool {
 	width := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - Space2 - 2*Space3
 	if a.workbenchPanelsFit(c) {
@@ -309,30 +354,12 @@ func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
 			return
 		}
 		graphQL := b.Mode == model.BodyJSON && b.ContentType == graphQLBodyTag
-		bodyFormat := "text"
-		if b.Mode == model.BodyJSON {
-			bodyFormat = "JSON"
-		} else if format.IsXML(b.ContentType, nil) {
-			bodyFormat = "XML"
-		}
+		bodyFormat := requestBodyFormatOf(*b)
 		if ui.Select(c.Key("format"), &bodyFormat, requestBodyFormats, func(value string) string {
-			if graphQL {
-				return "GraphQL"
-			}
-			if value == "text" {
-				return a.S.Request.Text
-			}
-			return value
-		}).Label(a.S.Request.BodyFormat).Small().Width(Space6 * 4).ListMaxWidth(Space6 * 6).Shrink(0).Background(theme.Muted).Disabled(graphQL).Changed() {
+			return a.requestBodyFormatLabel(value, graphQL)
+		}).Label(a.S.Request.BodyFormat).Small().Width(Space6 * 5).ListMaxWidth(Space6 * 7).Shrink(0).Background(theme.Muted).Disabled(graphQL).Changed() {
 			t.Dirty = true
-			switch bodyFormat {
-			case "JSON":
-				b.Mode, b.ContentType = model.BodyJSON, ""
-			case "XML":
-				b.Mode, b.ContentType = model.BodyRaw, "application/xml"
-			default:
-				b.Mode, b.ContentType = model.BodyRaw, ""
-			}
+			b.Mode, b.ContentType = requestBodyFormatApply(bodyFormat)
 		}
 		if b.Mode == model.BodyRaw {
 			if ui.TextField(c.Key("content-type"), &b.ContentType, a.S.Request.ContentType, "text/plain").
@@ -345,6 +372,7 @@ func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
 				s.rawIsXML = format.IsXML(b.ContentType, []byte(b.Text))
 			}
 		}
+		ui.Spacer(c)
 		a.editorEnhanceButtons(c.Key("body-enhance"), &s.editorEnhance)
 		if !graphQL && (b.Mode == model.BodyJSON || s.rawIsXML && b.Mode == model.BodyRaw) {
 			if ui.Button(c.Key("pretty"), a.S.Request.Format).Icon(icons.Braces).IconOnly().Ghost().
@@ -485,47 +513,58 @@ func (a *App) requestFileModeLabel(file bool) string {
 
 func (a *App) requestFormSection(c ui.C, t *Tab, s *kvTableState) {
 	rows := &t.Request.Body.Form
+	if s.syncForm(rows) {
+		t.Dirty = true
+	}
 	display := *rows
-	if len(display) == 0 || display[len(display)-1] != (model.FormField{}) {
+	if len(display) == 0 || !formBlank(display[len(display)-1]) {
 		display = append(slices.Clone(display), model.FormField{})
 	}
 	s.resize(len(display))
+	theme := c.Theme()
+	rowHeight := theme.Metrics.ControlHeight
+	field := varFieldStyle{
+		height: rowHeight, padX: Space3, radius: theme.Metrics.RadiusControl,
+		borderWidth: 1, borderColor: theme.Input, bgColor: theme.Background,
+		grow: 1, hasBasis: true, basis: 0,
+	}
 	for i := range display {
 		r, state := &display[i], s.rows[i]
 		if i < len(*rows) {
 			r = &(*rows)[i]
 		}
 		state.enabled = !r.Disabled
-		ui.Row(c.KeyInt(state.id)).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		// Every row keeps the same trailing slot, so the text/file control stays
+		// in one column whether or not this row can be deleted yet.
+		ui.Row(c.KeyInt(state.id)).FillWidth().Height(rowHeight).Gap(Space2).Items(ui.Center).Children(func() {
 			if ui.Checkbox(c, &state.enabled, "").Label(a.S.Request.Enabled).Disabled(i >= len(*rows)).Changed() {
 				r.Disabled, t.Dirty = !state.enabled, true
 			}
-			if a.varTextField(c.Part("form-key"), t, &state.varKey, &r.Key, a.S.Common.Key, a.S.Common.Key, varFieldStyle{
-				height: c.Theme().Metrics.ControlHeight, padX: Space3, radius: c.Theme().Metrics.RadiusControl,
-				borderWidth: 1, borderColor: c.Theme().Input, bgColor: c.Theme().Background, grow: 1,
-			}).Changed() {
+			if a.varTextField(c.Part("form-key"), t, &state.varKey, &r.Key, a.S.Common.Key, a.S.Common.Key, field).Changed() {
+				state.syncedKey = r.Key
 				t.Dirty = true
 			}
-			if ui.Choice(c, &r.File, requestFileModes, a.requestFileModeLabel).Changed() {
+			if ui.Choice(c, &r.File, requestFileModes, a.requestFileModeLabel).Shrink(0).Height(rowHeight).Changed() {
 				t.Dirty = true
 			}
 			if r.File {
 				a.requestFileField(c, t, &r.Value)
-			} else if a.varTextField(c.Part("form-val"), t, &state.varValue, &r.Value, a.S.Common.Value, a.S.Common.Value, varFieldStyle{
-				height: c.Theme().Metrics.ControlHeight, padX: Space3, radius: c.Theme().Metrics.RadiusControl,
-				borderWidth: 1, borderColor: c.Theme().Input, bgColor: c.Theme().Background, grow: 1,
-			}).Changed() {
+			} else if a.varTextField(c.Part("form-val"), t, &state.varValue, &r.Value, a.S.Common.Value, a.S.Common.Value, field).Changed() {
+				state.syncedValue = r.Value
 				t.Dirty = true
 			}
-			if i < len(*rows) && ui.Button(c, a.S.Common.Delete).Icon(icons.Trash2).IconOnly().Ghost().Clicked() {
-				c.After(func() {
-					*rows = slices.Delete(*rows, i, i+1)
-					s.rows = slices.Delete(s.rows, i, i+1)
-					t.Dirty = true
-				})
-			}
+			ui.Row(c).Width(rowHeight).Shrink(0).Center().Children(func() {
+				if i < len(*rows) && ui.Button(c, a.S.Common.Delete).Icon(icons.Trash2).IconOnly().Ghost().
+					Size(rowHeight, rowHeight).Clicked() {
+					c.After(func() {
+						*rows = slices.Delete(*rows, i, i+1)
+						s.rows = slices.Delete(s.rows, i, i+1)
+						t.Dirty = true
+					})
+				}
+			})
 		})
-		if i == len(*rows) && *r != (model.FormField{}) {
+		if i == len(*rows) && !formBlank(*r) {
 			newRow := *r
 			c.After(func() { *rows = append(*rows, newRow); t.Dirty = true })
 		}
@@ -533,11 +572,12 @@ func (a *App) requestFormSection(c ui.C, t *Tab, s *kvTableState) {
 }
 
 func (a *App) requestFileField(c ui.C, t *Tab, path *string) {
-	ui.Row(c).FillWidth().Grow(1).Gap(Space2).Children(func() {
-		if ui.TextField(c, path, a.S.Request.FilePath, "").Grow(1).Changed() {
+	height := c.Theme().Metrics.ControlHeight
+	ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(Space2).Items(ui.Center).Children(func() {
+		if ui.TextField(c, path, a.S.Request.FilePath, "").Grow(1).Basis(0).MinWidth(0).Shrink(1).Height(height).Changed() {
 			t.Dirty = true
 		}
-		if ui.Button(c, a.S.Request.Browse).Clicked() {
+		if ui.Button(c, a.S.Request.Browse).Shrink(0).Height(height).Clicked() {
 			c.After(func() {
 				paths, err := app.OpenFiles(app.OpenFileOptions{Title: a.S.Request.Browse})
 				if err != nil && !errors.Is(err, app.ErrCanceled) {

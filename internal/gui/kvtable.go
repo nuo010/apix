@@ -119,6 +119,51 @@ func kvBlank(row model.KV) bool {
 	return row.Key == "" && row.Value == "" && row.Description == "" && !row.Disabled
 }
 
+func formBlank(row model.FormField) bool {
+	return row == (model.FormField{})
+}
+
+// syncForm copies editor text into the form rows before they are declared.
+// Typing does not run AfterPaint, so a draft row's key cannot be appended from
+// the paint that observed the keystroke; the next frame would otherwise reset
+// the editor from the still-empty model. File paths are edited by a text
+// field bound at the row, not by varValue, and are left alone while File is set.
+func (s *kvTableState) syncForm(rows *[]model.FormField) bool {
+	display := slices.Clone(*rows)
+	virtual := len(display) == 0 || !formBlank(display[len(display)-1])
+	if virtual {
+		display = append(display, model.FormField{})
+	}
+	s.resize(len(display))
+	changed := false
+	for i := range display {
+		r, state := &display[i], s.rows[i]
+		if text := state.varKey.Text(); text != state.syncedKey {
+			r.Key, state.syncedKey, changed = text, text, true
+		} else if r.Key != state.syncedKey {
+			state.varKey.SetText(r.Key)
+			state.syncedKey = r.Key
+		}
+		if r.File {
+			continue
+		}
+		if text := state.varValue.Text(); text != state.syncedValue {
+			r.Value, state.syncedValue, changed = text, text, true
+		} else if r.Value != state.syncedValue {
+			state.varValue.SetText(r.Value)
+			state.syncedValue = r.Value
+		}
+	}
+	if virtual && formBlank(display[len(display)-1]) {
+		display = display[:len(display)-1]
+	}
+	if !changed {
+		return false
+	}
+	*rows = display
+	return true
+}
+
 func (s *kvTableState) syncRows(rows *[]model.KV) bool {
 	display := slices.Clone(*rows)
 	virtual := len(display) == 0 || !kvBlank(display[len(display)-1])

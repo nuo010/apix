@@ -144,7 +144,7 @@ func (a *App) tabBar(c ui.C) {
 							if t.Kind == collectionSettingsTabKind && !a.requestPreviewOpen() {
 								caption = a.collectionSettingsName(t)
 							}
-							label := ui.Text(tc, caption).Basis(0).Grow(1).Ellipsis().Color(foreground).FontSize(themes.FontAux)
+							label := ui.Text(tc, caption).Basis(0).Grow(1).TextCenter().Ellipsis().Color(foreground).FontSize(themes.FontAux)
 							if i == a.active {
 								label.Bold()
 							}
