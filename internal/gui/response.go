@@ -44,8 +44,10 @@ const responseMetricsWidth = Space6 * 12
 const responseTabMinWidth = Space6 * 2
 
 var responseStreamSections = []responseSection{responseEvents, responseHeaders, responseTests, responseNetlog, responseTimeline}
-var responseModes = []responseMode{responsePretty, responseRaw, responsePreview}
-var responseJSONModes = []responseMode{responsePretty, responseCompact, responseRaw, responsePreview}
+var responseLanguages = []responseMode{
+	responseJSON, responseXML, responseHTML, responseYAML, responseJavaScript,
+	responseMarkdown, responseRaw, responseHex, responseBase64,
+}
 
 type responseSection int
 
@@ -63,10 +65,15 @@ const (
 type responseMode int
 
 const (
-	responsePretty responseMode = iota
+	responseJSON responseMode = iota
+	responseXML
+	responseHTML
+	responseYAML
+	responseJavaScript
+	responseMarkdown
 	responseRaw
-	responsePreview
-	responseCompact
+	responseHex
+	responseBase64
 )
 
 // responseView keeps each request tab's selection and most recent immutable
@@ -76,6 +83,7 @@ type responseView struct {
 	metricsArrival                  panelArrival[*model.Response]
 	section                         responseSection
 	mode                            responseMode
+	jsonCompact                     bool
 	source                          *model.Response
 	displayLimit, jsonIndent        int
 	raw, pretty, duration, size     string
@@ -87,11 +95,16 @@ type responseView struct {
 	testsCount                      int
 	testsPattern, testsLabel        string
 	rawTokens, prettyTokens         [][]format.Token
+	hexText, b64Text                string
+	langReady                       bool
+	langMode                        responseMode
+	langTokens                      [][]format.Token
 	sortKeys, sortLimited           bool
 	sortedReady, sortedLimited      bool
 	sorted                          string
 	sortedTokens                    [][]format.Token
 	displayMode                     responseMode
+	displayCompact                  bool
 	code                            responseCodeView
 	wrap, find                      bool
 	query, searched, searchBody     string
@@ -122,7 +135,10 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 	if v.source == r && v.displayLimit == limit && v.jsonIndent == indent {
 		return
 	}
+	fresh := v.source != r
 	v.source, v.displayLimit, v.jsonIndent = r, limit, indent
+	v.hexText, v.b64Text = "", ""
+	v.langReady, v.langTokens = false, nil
 	v.completeJSON = false
 	v.compact, v.compactTokens, v.compactLimited = "", nil, false
 	v.sortLimited = len(r.Body) > responseSortLimit
@@ -177,8 +193,22 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 		v.rawTokens = nil
 		v.prettyTokens = nil
 	}
-	if v.mode == responseCompact && !v.completeJSON {
-		v.mode = responsePretty
+	if fresh {
+		v.jsonCompact = false
+		v.mode = responseRaw
+		switch {
+		case v.json:
+			v.mode = responseJSON
+		case v.xml:
+			v.mode = responseXML
+		default:
+			contentType := strings.ToLower(r.Header("Content-Type"))
+			if strings.HasPrefix(contentType, "text/html") {
+				v.mode = responseHTML
+			}
+		}
+	} else if v.jsonCompact && !v.completeJSON {
+		v.jsonCompact = false
 	}
 	v.code = responseCodeView{}
 	v.searchBody = ""
@@ -210,10 +240,34 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 
 // Sorted text is cached separately to keep received bytes and their order intact.
 func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
-	if v.mode == responseRaw {
-		return v.raw, v.rawTokens, v.rawLimited
+	switch v.mode {
+	case responseRaw:
+		return v.raw, nil, v.rawLimited
+	case responseHex:
+		if v.hexText == "" && v.raw != "" {
+			v.hexText = format.HexDump([]byte(v.raw))
+		}
+		return v.hexText, nil, v.rawLimited
+	case responseBase64:
+		if v.b64Text == "" && v.raw != "" {
+			v.b64Text = format.Base64Text([]byte(v.raw))
+		}
+		return v.b64Text, nil, v.rawLimited
+	case responseHTML:
+		return v.raw, v.languageTokens(responseHTML, format.TokenizeHTML), v.rawLimited
+	case responseYAML:
+		return v.raw, v.languageTokens(responseYAML, format.TokenizeYAML), v.rawLimited
+	case responseJavaScript:
+		return v.raw, v.languageTokens(responseJavaScript, format.TokenizeJavaScript), v.rawLimited
+	case responseMarkdown:
+		return v.raw, v.languageTokens(responseMarkdown, format.TokenizeMarkdown), v.rawLimited
+	case responseXML:
+		if v.xml {
+			return v.pretty, v.prettyTokens, v.prettyLimited
+		}
+		return v.raw, v.languageTokens(responseXML, format.TokenizeXMLDraft), v.rawLimited
 	}
-	if v.mode == responseCompact {
+	if v.json && v.jsonCompact {
 		if v.compact == "" {
 			var buf bytes.Buffer
 			if err := json.Compact(&buf, v.source.Body); err != nil {
@@ -224,7 +278,10 @@ func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
 		}
 		return v.compact, v.compactTokens, v.compactLimited
 	}
-	if v.mode != responsePretty || !v.json || !v.sortKeys || v.sortLimited {
+	if !v.json {
+		return v.raw, v.languageTokens(responseJSON, format.TokenizeJSONDraft), v.rawLimited
+	}
+	if !v.sortKeys || v.sortLimited {
 		return v.pretty, v.prettyTokens, v.prettyLimited
 	}
 	if !v.sortedReady {
@@ -236,6 +293,15 @@ func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
 		}
 	}
 	return v.sorted, v.sortedTokens, v.sortedLimited
+}
+
+func (v *responseView) languageTokens(mode responseMode, build func(string) [][]format.Token) [][]format.Token {
+	if !v.langReady || v.langMode != mode {
+		v.langReady = true
+		v.langMode = mode
+		v.langTokens = build(v.raw)
+	}
+	return v.langTokens
 }
 
 // responseImage converts standard-library image formats to Viva's immutable
@@ -772,13 +838,13 @@ func responseToolButton(c ui.C, label string, icon gfx.Icon) ui.Box {
 func (a *App) responseBodyView(c ui.C, t *Tab, v *responseView) {
 	pane := ui.Column(c).FillWidth().Grow(1)
 	v.sectionArrival.paint(c.Key("response-section-arrival"), pane, v.section)
-	if pane.Shortcut(ui.Primary, "f") && v.mode != responsePreview {
+	if pane.Shortcut(ui.Primary, "f") {
 		v.find = true
 	}
-	if pane.Shortcut(ui.Primary, "a") && v.mode != responsePreview && v.code.editor != nil {
+	if pane.Shortcut(ui.Primary, "a") && v.code.editor != nil {
 		v.code.editor.SetSelection(text.Range{End: v.code.editor.RuneCount()})
 	}
-	if pane.Shortcut(ui.Primary, "c") && v.mode != responsePreview && v.code.editor != nil {
+	if pane.Shortcut(ui.Primary, "c") && v.code.editor != nil {
 		if selected := v.code.selectedText(); selected != "" {
 			a.responseCopy(c, selected)
 		}
@@ -788,14 +854,24 @@ func (a *App) responseBodyView(c ui.C, t *Tab, v *responseView) {
 
 func (a *App) responseModeLabel(mode responseMode) string {
 	switch mode {
-	case responseCompact:
-		return a.S.Response.CompactView
-	case responseRaw:
-		return a.S.Response.Raw
-	case responsePreview:
-		return a.S.Response.Preview
+	case responseJSON:
+		return a.S.Response.BodyJSON
+	case responseXML:
+		return a.S.Response.BodyXML
+	case responseHTML:
+		return a.S.Response.BodyHTML
+	case responseYAML:
+		return a.S.Response.BodyYAML
+	case responseJavaScript:
+		return a.S.Response.BodyJavaScript
+	case responseMarkdown:
+		return a.S.Response.BodyMarkdown
+	case responseHex:
+		return a.S.Response.BodyHex
+	case responseBase64:
+		return a.S.Response.BodyBase64
 	default:
-		return a.S.Response.Pretty
+		return a.S.Response.Raw
 	}
 }
 
@@ -803,43 +879,29 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 	theme := c.Theme()
 	body, tokens, limited := v.pretty, v.prettyTokens, v.prettyLimited
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space1).Items(ui.Center).
-		Background(theme.Muted).Children(func() {
-		ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(theme.Border)
+		Background(theme.Card).Children(func() {
 		labels := &a.S.Response
-		modes := responseModes
-		if v.completeJSON {
-			modes = responseJSONModes
-		}
-		ui.Select(c.Key("response-mode"), &v.mode, modes, func(mode responseMode) string {
-			if mode == responsePretty {
-				switch {
-				case v.json:
-					return "JSON"
-				case v.xml:
-					return "XML"
-				}
-			}
-			return a.responseModeLabel(mode)
-		}).Label(a.S.Response.ViewMode).Small().Width(Space6 * 4).Shrink(0)
+		ui.Select(c.Key("response-mode"), &v.mode, responseLanguages, a.responseModeLabel).
+			Label(a.S.Response.ViewMode).Small().Width(Space6 * 6).Shrink(0)
 		body, tokens, limited = v.displayedBody()
-		if v.displayMode != v.mode {
+		if v.displayMode != v.mode || v.displayCompact != v.jsonCompact {
 			v.displayMode = v.mode
+			v.displayCompact = v.jsonCompact
 			v.code.structure = jsonCodeState{}
 		}
 		v.code.set(body, tokens)
-		v.code.json = v.json
+		v.code.json = v.mode == responseJSON && v.json && !v.jsonCompact
 		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
-		if v.json {
+		if v.code.json {
 			v.code.structure.update(body)
 		}
 		ui.Spacer(c)
 		if v.completeJSON {
 			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
-				v.mode = responseCompact
+				v.mode, v.jsonCompact = responseJSON, true
 			}
-
 		}
-		if v.json && v.mode == responsePretty {
+		if v.json && v.mode == responseJSON && !v.jsonCompact {
 			label := a.S.Response.SortKeys
 			if v.sortLimited {
 				// Viva skips disabled controls when hovering. Give their wrapper
@@ -859,24 +921,22 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				}
 			}
 		}
-		if v.mode != responsePreview {
-			if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
-				v.find = !v.find
-			}
-			if v.json {
-				a.codeFoldButton(c.Key("fold"), &v.code.structure, func() { v.code.editor.MoveTo(0, false) })
-			}
-			wrapBg := theme.Card.WithAlpha(0)
-			if v.wrap {
-				wrapBg = theme.Secondary
-			}
-			if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
-				v.wrap = !v.wrap
-			}
+		if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
+			v.find = !v.find
+		}
+		if v.code.json {
+			a.codeFoldButton(c.Key("fold"), &v.code.structure, func() { v.code.editor.MoveTo(0, false) })
+		}
+		wrapBg := theme.Card.WithAlpha(0)
+		if v.wrap {
+			wrapBg = theme.Secondary
+		}
+		if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
+			v.wrap = !v.wrap
 		}
 		if v.completeJSON {
 			if responseToolButton(c.Key("format-json"), labels.FormatJSON, icons.Braces).Clicked() {
-				v.mode = responsePretty
+				v.mode, v.jsonCompact = responseJSON, false
 			}
 		}
 		if responseToolButton(c.Key("copy"), labels.Copy, icons.Copy).Clicked() {
@@ -890,10 +950,6 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			})
 		}
 	})
-	if v.mode == responsePreview {
-		ui.Column(c).FillWidth().Grow(1).Pad(Space3).Children(func() { a.responsePreviewView(c, v) })
-		return
-	}
 	if limited {
 		ui.Paragraph(c, a.S.Response.DisplayLimit, 0).Pad(Space2).Muted()
 	}

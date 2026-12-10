@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apix/apix/internal/format"
 	"github.com/apix/apix/internal/model"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -84,13 +85,9 @@ func TestResponseImagePreviewStandardFormats(t *testing.T) {
 			}
 			h := responseHarness(t, model.Response{Body: encoded.Bytes(), Headers: []model.KV{{Key: "Content-Type", Value: "image/" + kind}}}, nil)
 			h.click(h.App.S.Response.ViewMode)
-			h.click(h.App.S.Response.Preview)
-			bitmap := h.App.response.views[h.App.Active().ID].previewImage
-			if bitmap.Width != 2 || bitmap.Height != 1 || len(bitmap.Pix) != 8 || h.shows(h.App.S.Response.PreviewUnavailable) {
-				t.Fatalf("missing %s preview: %+v", kind, bitmap)
-			}
-			if kind == "png" && (bitmap.Pix[2] != 255 || bitmap.Pix[4] != 255) {
-				t.Fatal("preview pixels are not BGRA")
+			h.click(h.App.S.Response.BodyHex)
+			if !h.shows(format.HexDump(encoded.Bytes())[:20]) {
+				t.Fatalf("%s body did not switch to a hex dump", kind)
 			}
 		})
 	}

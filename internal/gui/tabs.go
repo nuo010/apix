@@ -93,7 +93,7 @@ func (a *App) tabBar(c ui.C) {
 	} else {
 		s.menu = false
 	}
-	ui.Column(c).FillWidth().Height(height).Shrink(0).Background(a.palette.Sidebar).Children(func() {
+	ui.Column(c).FillWidth().Height(height).Shrink(0).Background(theme.Card).Children(func() {
 		ui.Row(c).FillWidth().Grow(1).Items(ui.Center).Children(func() {
 			area := ui.Scroll(c).Grow(1).FillHeight().Sideways()
 			// Keep the selected tab visible after shortcuts, opens, and duplication.

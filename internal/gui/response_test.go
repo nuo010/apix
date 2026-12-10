@@ -383,10 +383,10 @@ func TestResponseSortKeysTogglePreservesRawAndCopy(t *testing.T) {
 		t.Fatal("enabling sorting again retokenized the immutable response")
 	}
 	h.click(h.App.S.Response.ViewMode)
-	h.click(h.App.S.Response.Preview)
+	h.click(h.App.S.Response.BodyHex)
 	for _, hit := range h.D.Snapshot().Hits {
 		if hit.Label == h.App.S.Response.SortKeys {
-			t.Fatal("Preview should not offer JSON sorting")
+			t.Fatal("Hex view should not offer JSON sorting")
 		}
 	}
 }
@@ -765,17 +765,16 @@ func TestResponseCookiesAndTimelineEmpty(t *testing.T) {
 	}
 }
 
-func TestResponseHTMLPreviewAndUnsupportedPreview(t *testing.T) {
-	h := responseHarness(t, model.Response{Headers: []model.KV{{Key: "Content-Type", Value: "text/html; charset=utf-8"}}, Body: []byte(`<h1>Hello &amp; welcome</h1><p>Visible <b>text</b></p><script>secret()</script>`)}, nil)
-	h.click(h.App.S.Response.ViewMode)
-	h.click(h.App.S.Response.Preview)
-	if !h.shows("Hello & welcome") || !h.shows("Visible text") || h.shows("<h1>") || h.shows("secret()") {
-		t.Fatal("HTML preview did not strip tags and hidden code")
+func TestResponseHTMLSourceAndBase64(t *testing.T) {
+	body := []byte(`<h1>Hello &amp; welcome</h1><p>Visible <b>text</b></p><script>secret()</script>`)
+	h := responseHarness(t, model.Response{Headers: []model.KV{{Key: "Content-Type", Value: "text/html; charset=utf-8"}}, Body: body}, nil)
+	if h.App.response.views[h.App.Active().ID].mode != responseHTML || !h.shows("<h1>") || !h.shows("secret()") {
+		t.Fatal("HTML response did not open as HTML source")
 	}
-	h.App.Active().Response = &model.Response{Body: []byte("plain")}
-	responsePaint(h)
-	if !h.shows(h.App.S.Response.PreviewUnavailable) {
-		t.Fatal("unsupported preview is missing a hint")
+	h.click(h.App.S.Response.ViewMode)
+	h.click(h.App.S.Response.BodyBase64)
+	if !h.shows(format.Base64Text(body)[:16]) || h.shows("<h1>") {
+		t.Fatal("Base64 view did not replace the HTML source")
 	}
 }
 

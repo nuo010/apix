@@ -59,13 +59,21 @@ func (a *App) workbenchPanelDrawers(c ui.C, t *Tab) {
 func (a *App) railToggle(c ui.C, icon gfx.Icon, label string, active bool, flip func()) {
 	theme := c.Theme()
 	bg, fg := ui.Color{}, theme.MutedForeground
+	hover := ui.Look{}.Background(theme.Hover)
+	pressed := ui.Look{}.Background(theme.Secondary)
 	if active {
-		bg, fg = a.palette.RailActive, theme.AccentForeground
+		bg, fg = theme.Primary, theme.PrimaryForeground
+		hover = ui.Look{}.Background(theme.Primary.Mix(theme.PrimaryForeground, 0.14)).Border(theme.Primary)
+		pressed = ui.Look{}.Background(theme.Primary.Mix(theme.Foreground, 0.16)).Border(theme.Primary)
 	}
 	button := ui.ButtonBase(c, label).Size(railButtonSize, railButtonSize).
 		Radius(theme.Metrics.RadiusControl).Background(bg).
-		Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().
-		Tooltip(label).Children(func() {
+		Hover(hover).Pressed(pressed).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().
+		Tooltip(label)
+	if active {
+		button.Border(1, theme.Primary)
+	}
+	button.Children(func() {
 		ui.Icon(c, icon).Size(Space4+Space1, Space4+Space1).Color(fg)
 	})
 	if button.Clicked() {

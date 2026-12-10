@@ -526,3 +526,28 @@ func TestVarHighlightInParamsAndJSONBody(t *testing.T) {
 		t.Fatalf("JSON body highlight missing variable colors: sawResolved=%v sawUnresolved=%v", sawResolved, sawUnresolved)
 	}
 }
+
+func TestParamValueScrollsWhenLongerThanTheField(t *testing.T) {
+	h := newHarness(t)
+	h.App.S = i18n.For(i18n.En)
+	tab := h.App.Active()
+	long := strings.Repeat("1379302952863027200,", 8)
+	tab.Request.Params = []model.KV{{Key: "ids", Value: long}}
+	requestRepaint(h)
+
+	field := &h.App.requestTab(tab).params.rows[0].varValue
+	if field.maxScroll <= 0 || field.viewWidth <= 0 {
+		t.Fatalf("long parameter did not overflow the value field: scroll=%v width=%v", field.maxScroll, field.viewWidth)
+	}
+	before, _ := field.placement.OffsetAt(gfx.Point{X: field.viewLeft + 4, Y: field.textBounds.Y + field.textBounds.Height/2})
+	if err := h.D.Scroll(gfx.ScrollEvent{X: field.viewLeft + 8, Y: field.textBounds.Y + 4, DeltaX: field.maxScroll, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	if field.scrollX <= 0 {
+		t.Fatal("horizontal scroll did not move the parameter value")
+	}
+	after, ok := field.placement.OffsetAt(gfx.Point{X: field.viewLeft + 4, Y: field.textBounds.Y + field.textBounds.Height/2})
+	if !ok || after <= before {
+		t.Fatalf("scrolled value still maps the left edge to %d, was %d", after, before)
+	}
+}

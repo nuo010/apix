@@ -218,6 +218,12 @@ type varFieldState struct {
 	style         varFieldStyle
 	textBounds    gfx.Rect
 	fieldRect     gfx.Rect
+	viewLeft      float32
+	viewWidth     float32
+	scrollX       float32
+	maxScroll     float32
+	scrollCaret   int
+	scrollCaretOn bool
 	textStyleSize float32
 	canvas        *gfx.Canvas
 	paint         func(*ui.DrawContext)
@@ -249,7 +255,7 @@ func (s *varFieldState) ensureEditor(initial string) *text.Editor {
 		s.committed = s.native.Editor.CommittedString()
 		s.hoveredIndex = -1
 		s.placement = varFieldPlacement{field: s}
-		s.input = ui.Handlers{Role: gfx.RoleTextField, Text: s.textInput, Pointer: s.pointer, Key: s.completionKey}
+		s.input = ui.Handlers{Role: gfx.RoleTextField, Text: s.textInput, Pointer: s.pointer, Key: s.completionKey, Scroll: s.scroll}
 		s.paint = s.draw
 		s.paintCard = s.drawCard
 	}
@@ -299,6 +305,12 @@ func (s *varFieldState) pointer(event gfx.PointerEvent) gfx.EventResult {
 			}
 		}
 	case gfx.PointerMove:
+		if event.Captured && s.scrollToward(event.X) {
+			if offset, ok := s.placement.OffsetAt(gfx.Point{X: event.X, Y: event.Y}); ok && s.native.Editor != nil {
+				s.native.Editor.MoveTo(s.native.Editor.RuneIndex(offset), true)
+			}
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 		idx := s.tokenAt(gfx.Point{X: event.X, Y: event.Y})
 		if idx != s.hoveredIndex {
 			s.hoveredIndex = idx
@@ -337,8 +349,83 @@ func (p varFieldPlacement) OffsetAt(point gfx.Point) (int, bool) {
 		return 0, false
 	}
 	style := gfx.TextStyle{Size: field.textStyleSize, Mono: field.style.mono}
-	origin := canvas.LabelOrigin(value, field.textBounds, style, gfx.AlignStart)
-	return canvas.TextOffsetAtStyle(value, style, point.X-origin), true
+	local := point.X - field.viewLeft + field.scrollX
+	if local < 0 {
+		local = 0
+	}
+	return canvas.TextOffsetAtStyle(value, style, local), true
+}
+
+func (s *varFieldState) scroll(event gfx.ScrollEvent) gfx.EventResult {
+	delta := event.StepX(48)
+	if delta == 0 && event.Modifiers&gfx.ModifierShift != 0 {
+		delta = event.StepY(48)
+	}
+	if delta == 0 || s.maxScroll <= 0 {
+		return gfx.EventResult{}
+	}
+	before := s.scrollX
+	s.scrollX += delta
+	s.clampScroll()
+	if s.scrollX == before {
+		return gfx.EventResult{Handled: true}
+	}
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+func (s *varFieldState) clampScroll() {
+	if s.scrollX < 0 {
+		s.scrollX = 0
+	}
+	if s.scrollX > s.maxScroll {
+		s.scrollX = s.maxScroll
+	}
+}
+
+// scrollToward moves a long value when a drag sits on either edge, so the
+// hidden characters can be selected.
+func (s *varFieldState) scrollToward(x float32) bool {
+	if s.maxScroll <= 0 || s.viewWidth <= 0 {
+		return false
+	}
+	const edge = float32(18)
+	before := s.scrollX
+	switch {
+	case x >= s.viewLeft+s.viewWidth-edge:
+		s.scrollX += 24
+	case x <= s.viewLeft+edge:
+		s.scrollX -= 24
+	}
+	s.clampScroll()
+	return s.scrollX != before
+}
+
+func (s *varFieldState) layoutScroll(canvas *gfx.Canvas, value string, style gfx.TextStyle, caret int, focused bool) {
+	if s.viewWidth <= 0 || canvas == nil {
+		s.scrollX, s.maxScroll = 0, 0
+		return
+	}
+	width := float32(0)
+	if value != "" {
+		width = canvas.TextWidthStyle(value, style)
+	}
+	s.maxScroll = max(0, width-s.viewWidth)
+	// Follow the caret only when it moves. A wheel gesture must keep its
+	// offset instead of being pulled back to a caret that did not move.
+	if focused && value != "" && (!s.scrollCaretOn || caret != s.scrollCaret) {
+		s.scrollCaretOn, s.scrollCaret = true, caret
+		caretX := canvas.TextCaretStyle(value, style, caret)
+		const pad = float32(12)
+		if caretX < s.scrollX+pad {
+			s.scrollX = caretX - pad
+		} else if caretX > s.scrollX+s.viewWidth-pad {
+			s.scrollX = caretX - s.viewWidth + pad
+		}
+	}
+	if !focused {
+		s.scrollCaretOn = false
+	}
+	s.clampScroll()
 }
 
 func (p varFieldPlacement) CaretBounds() (gfx.Rect, bool) {
@@ -478,7 +565,13 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 	s.canvas = d.Canvas
 	lineHeight := max(0, min(fontSize+6, content.Height))
 	lineTop := content.Y + (content.Height-lineHeight)/2
+	s.viewLeft, s.viewWidth = content.X, content.Width
 	s.textBounds = gfx.Rect{X: content.X, Y: lineTop, Width: content.Width, Height: lineHeight}
+	textStyle := gfx.TextStyle{Size: fontSize, Color: theme.Foreground, Mono: st.mono}
+	s.layoutScroll(d.Canvas, display, textStyle, caretByte, focused)
+	shifted := content
+	shifted.X -= s.scrollX
+	shifted.Width += s.scrollX
 
 	bandHeight := max(0, min(fontSize+10, content.Height-8))
 	if bandHeight <= 0 {
@@ -486,12 +579,10 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 	}
 	bandTop := content.Y + (content.Height-bandHeight)/2
 
-	textStyle := gfx.TextStyle{Size: fontSize, Color: theme.Foreground, Mono: st.mono}
-
 	// Compute token rects for text-color highlighting and hover hit-testing.
 	s.tokens = s.tokens[:0]
 	if len(s.parsed) > 0 && content.Width > 0 && content.Height > 0 {
-		origin := d.Canvas.LabelOrigin(display, content, textStyle, gfx.AlignStart)
+		origin := d.Canvas.LabelOrigin(display, shifted, textStyle, gfx.AlignStart)
 		var spans [4]gfx.TextSpan
 		for i, tok := range s.parsed {
 			if tok.End > len(display) {
@@ -549,19 +640,19 @@ func (s *varFieldState) draw(d *ui.DrawContext) {
 	if st.placeholderColor.Alpha > 0 {
 		inputTheme.MutedForeground = st.placeholderColor
 	}
+	d.Canvas.Clip(content)
 	if len(s.tokens) > 0 {
-		d.Canvas.Clip(content)
 		for _, item := range s.tokens {
 			d.Canvas.Rounded(item.rect, gfx.RadiusFull, theme.Primary.WithAlpha(0.13))
 		}
-		d.Canvas.Unclip()
 	}
-	components.PaintInputContent(d.Canvas, inputTheme, d.Rect, content, snap)
+	components.PaintInputContent(d.Canvas, inputTheme, d.Rect, shifted, snap)
+	d.Canvas.Unclip()
 
 	// Repaint variable token text in its semantic accent color when not overlapped
 	// by an active selection or caret, keeping editing and selection crisp.
 	if len(s.tokens) > 0 && content.Width > 0 && content.Height > 0 {
-		lineRect := gfx.Rect{X: content.X, Y: lineTop, Width: content.Width, Height: lineHeight}
+		lineRect := gfx.Rect{X: shifted.X, Y: lineTop, Width: shifted.Width, Height: lineHeight}
 		d.Canvas.Clip(content)
 		for i, item := range s.tokens {
 			tok := item.token

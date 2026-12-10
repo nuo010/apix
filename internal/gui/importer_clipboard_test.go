@@ -300,6 +300,23 @@ func TestNewTabImportsClipboardCurlDirectly(t *testing.T) {
 	}
 }
 
+func TestNewTabImportsCurlWithExtraURLQuote(t *testing.T) {
+	h := newClipboardMonitorHarness(t, i18n.Zh)
+	cmd := "curl --url ''https://gzjtcloud.com:38886/scheduling/cloudRoad/patrolItem/searchList' \\\n" +
+		"  -H 'Content-Type: application/json' \\\n" +
+		"  -H 'X-Access-Token: 6e718833-ec41-476d-bd70-34bb961fa9cd' \\\n" +
+		"  --data-raw '{\"patrolRecordId\":\"02dd6ce01ae8419c97ed0970f3288a07\"}' \\\n" +
+		"  --insecure"
+	h.D.SetClipboard(cmd)
+	h.pump()
+	clickClipboardNewTab(h)
+	h.pump()
+	r := h.App.Active().Request
+	if h.App.importer.open || r.Method != model.MethodPost || r.URL != "https://gzjtcloud.com:38886/scheduling/cloudRoad/patrolItem/searchList" || !strings.Contains(r.Body.Text, "patrolRecordId") {
+		t.Fatalf("new tab did not fill the copied curl: open=%t req=%#v", h.App.importer.open, r)
+	}
+}
+
 func TestNewTabClipboardImportDeduplication(t *testing.T) {
 	h := newClipboardMonitorHarness(t, i18n.Zh)
 	cmd := `curl -X 'GET' 'http://127.0.0.1:8787/health'`

@@ -22,6 +22,55 @@ func Curl(cmd string) (model.Request, error) {
 }
 
 func (c *conversion) curl(cmd string) (model.Request, error) {
+	if repaired, ok := dropAccidentalURLQuote(cmd); ok {
+		trial := &conversion{}
+		if r, err := trial.curlCommand(repaired); err == nil {
+			c.warnings = trial.warnings
+			return r, nil
+		}
+	}
+	return c.curlCommand(cmd)
+}
+
+// dropAccidentalURLQuote repairs a copied command whose URL was opened with
+// one extra quote, as in --url ”https://host/path'. A balanced ”url” is
+// left alone because that is an empty string joined to the URL.
+func dropAccidentalURLQuote(cmd string) (string, bool) {
+	for _, prefix := range []string{"''https://", "''http://"} {
+		at := 0
+		for {
+			rel := strings.Index(cmd[at:], prefix)
+			if rel < 0 {
+				break
+			}
+			i := at + rel
+			if i > 0 {
+				prev := rune(cmd[i-1])
+				if !unicode.IsSpace(prev) && prev != '=' {
+					at = i + len(prefix)
+					continue
+				}
+			}
+			rest := cmd[i+len(prefix):]
+			q := strings.IndexByte(rest, '\'')
+			if q < 0 {
+				break
+			}
+			end := i + len(prefix) + q
+			if end+1 < len(cmd) && cmd[end+1] == '\'' {
+				at = end + 2
+				continue
+			}
+			if end+1 == len(cmd) || unicode.IsSpace(rune(cmd[end+1])) || cmd[end+1] == '\\' {
+				return cmd[:i] + cmd[i+1:], true
+			}
+			at = end + 1
+		}
+	}
+	return "", false
+}
+
+func (c *conversion) curlCommand(cmd string) (model.Request, error) {
 	r := model.NewRequest(storage.NewID())
 	words, err := shellWords(strings.TrimSpace(strings.TrimPrefix(cmd, "\ufeff")))
 	if err != nil {

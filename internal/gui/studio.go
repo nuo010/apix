@@ -249,15 +249,17 @@ func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, sel
 	theme := c.Theme()
 	color := theme.MutedForeground
 	hover := ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))
+	pressed := ui.Look{}.Background(theme.Secondary)
 	if selected {
-		color = theme.Primary
-		hover = ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))
+		color = theme.PrimaryForeground
+		hover = ui.Look{}.Background(theme.Primary.Mix(theme.PrimaryForeground, 0.14)).Border(theme.Primary)
+		pressed = ui.Look{}.Background(theme.Primary.Mix(theme.Foreground, 0.16)).Border(theme.Primary)
 	}
 	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).Tooltip(tooltip).
-		Hover(hover).Pressed(ui.Look{}.Background(theme.Secondary)).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+		Hover(hover).Pressed(pressed).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 	if selected {
-		button.Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24)).Shadow(themes.ShadowControl)
+		button.Background(theme.Primary).Border(1, theme.Primary)
 	}
 	button.Children(func() {
 		glyph := ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(color)

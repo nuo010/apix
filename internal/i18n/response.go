@@ -2,106 +2,109 @@ package i18n
 
 // Response holds the strings of the response viewer. Owned by that feature's PR.
 type Response struct {
-	OtherStatusCodes                     string
-	Title                                string
-	EmptyTitle, EmptyHint, EmptySend     string
-	Sending                              string
-	Canceled                             string
-	ErrorTitle                           string
-	Success                              string
-	Received                             string
-	Duration                             string
-	Size                                 string
-	HeaderSizeEstimate                   string
-	BodySize, KeptBody                   string
-	RequestHeaderSize, RequestBodySize   string
-	GzipBodySize, DecodedBodySize        string
-	GzipRate, GzipSaved, GzipAdded       string
-	Truncated                            string
-	Body                                 string
-	Headers                              string
-	Tests                                string
-	TestsCount                           string
-	ViewMode                             string
-	Pretty                               string
-	SortKeys                             string
-	SortKeysLimit                        string
-	Raw                                  string
-	Copy                                 string
-	Download                             string
-	CopyError                            string
-	CompactJSON, FormatJSON, CompactView string
-	DisplayLimit                         string
-	HeaderName                           string
-	HeaderValue                          string
-	NoHeaders                            string
-	Cookies                              string
-	Timeline                             string
-	Events                               string
-	Preview                              string
-	Wrap                                 string
-	CodeBody                             string
-	Search                               string
-	SearchHint                           string
-	SearchRegex, InvalidSearchRegex      string
-	NextMatch                            string
-	PreviousMatch                        string
-	CloseSearch                          string
-	MatchCount                           string
-	NoMatches                            string
-	NoCookies                            string
-	CookieDomain                         string
-	CookiePath                           string
-	CookieExpires                        string
-	CookieHTTPOnly                       string
-	CookieSecure                         string
-	Yes                                  string
-	No                                   string
-	SessionCookie                        string
-	NoTimeline                           string
-	Total                                string
-	PhaseTotal                           string
-	ConnHTTP                             string
-	ConnLocal                            string
-	ConnCipher                           string
-	ConnIssuer                           string
-	ConnTLS                              string
-	ConnRemote                           string
-	ConnCert                             string
-	ConnExpiry                           string
-	ConnOverview                         string
-	ConnNone                             string
-	PhaseDNS                             string
-	PhaseConnect                         string
-	PhaseTLS                             string
-	PhaseSend                            string
-	PhaseWait                            string
-	PhaseDownload                        string
-	PhaseOther                           string
-	PreviewUnavailable                   string
-	EmptyPreview                         string
-	SSEEvents                            string
-	SSESettings                          string
-	SSETests                             string
-	SSECanceled                          string
-	SSEError                             string
-	SSEConnected                         string
-	SSEDisconnect                        string
-	SSEDisconnected                      string
-	SSEEnded                             string
-	SSETimedOut                          string
-	SSEFailed                            string
-	SSEReconnect                         string
-	SSEOverflow                          string
-	SSEEmpty                             string
-	SSETypeFilter                        string
-	SSESearch                            string
-	SSEClear                             string
-	SSECount                             string
-	SSEDetail                            string
-	SSEEventType                         string
-	SSEEventID                           string
-	Netlog                               ResponseNetlog
+	OtherStatusCodes                      string
+	Title                                 string
+	EmptyTitle, EmptyHint, EmptySend      string
+	Sending                               string
+	Canceled                              string
+	ErrorTitle                            string
+	Success                               string
+	Received                              string
+	Duration                              string
+	Size                                  string
+	HeaderSizeEstimate                    string
+	BodySize, KeptBody                    string
+	RequestHeaderSize, RequestBodySize    string
+	GzipBodySize, DecodedBodySize         string
+	GzipRate, GzipSaved, GzipAdded        string
+	Truncated                             string
+	Body                                  string
+	Headers                               string
+	Tests                                 string
+	TestsCount                            string
+	ViewMode                              string
+	Pretty                                string
+	BodyJSON, BodyXML, BodyHTML, BodyYAML string
+	BodyJavaScript, BodyMarkdown          string
+	BodyHex, BodyBase64                   string
+	SortKeys                              string
+	SortKeysLimit                         string
+	Raw                                   string
+	Copy                                  string
+	Download                              string
+	CopyError                             string
+	CompactJSON, FormatJSON, CompactView  string
+	DisplayLimit                          string
+	HeaderName                            string
+	HeaderValue                           string
+	NoHeaders                             string
+	Cookies                               string
+	Timeline                              string
+	Events                                string
+	Preview                               string
+	Wrap                                  string
+	CodeBody                              string
+	Search                                string
+	SearchHint                            string
+	SearchRegex, InvalidSearchRegex       string
+	NextMatch                             string
+	PreviousMatch                         string
+	CloseSearch                           string
+	MatchCount                            string
+	NoMatches                             string
+	NoCookies                             string
+	CookieDomain                          string
+	CookiePath                            string
+	CookieExpires                         string
+	CookieHTTPOnly                        string
+	CookieSecure                          string
+	Yes                                   string
+	No                                    string
+	SessionCookie                         string
+	NoTimeline                            string
+	Total                                 string
+	PhaseTotal                            string
+	ConnHTTP                              string
+	ConnLocal                             string
+	ConnCipher                            string
+	ConnIssuer                            string
+	ConnTLS                               string
+	ConnRemote                            string
+	ConnCert                              string
+	ConnExpiry                            string
+	ConnOverview                          string
+	ConnNone                              string
+	PhaseDNS                              string
+	PhaseConnect                          string
+	PhaseTLS                              string
+	PhaseSend                             string
+	PhaseWait                             string
+	PhaseDownload                         string
+	PhaseOther                            string
+	PreviewUnavailable                    string
+	EmptyPreview                          string
+	SSEEvents                             string
+	SSESettings                           string
+	SSETests                              string
+	SSECanceled                           string
+	SSEError                              string
+	SSEConnected                          string
+	SSEDisconnect                         string
+	SSEDisconnected                       string
+	SSEEnded                              string
+	SSETimedOut                           string
+	SSEFailed                             string
+	SSEReconnect                          string
+	SSEOverflow                           string
+	SSEEmpty                              string
+	SSETypeFilter                         string
+	SSESearch                             string
+	SSEClear                              string
+	SSECount                              string
+	SSEDetail                             string
+	SSEEventType                          string
+	SSEEventID                            string
+	Netlog                                ResponseNetlog
 }
 
 // ResponseNetlog holds the per-send network log strings.
@@ -135,7 +138,9 @@ var responseZh = Response{
 	Sending: "正在发送请求…", Canceled: "请求已取消", ErrorTitle: "请求失败", Success: "请求成功", Received: "接口响应已返回",
 	Duration: "耗时", Size: "大小", Truncated: "响应内容已被截断。",
 	Body: "响应", Headers: "响应头", Tests: "测试", TestsCount: "测试 (%d)",
-	ViewMode: "正文视图", Pretty: "美化", Raw: "原生", Copy: "复制正文", Download: "下载响应", CopyError: "无法复制正文",
+	ViewMode: "正文视图", Pretty: "美化", Raw: "Raw", Copy: "复制正文", Download: "下载响应", CopyError: "无法复制正文",
+	BodyJSON: "JSON", BodyXML: "XML", BodyHTML: "HTML", BodyYAML: "YAML",
+	BodyJavaScript: "JavaScript", BodyMarkdown: "Markdown", BodyHex: "Hex", BodyBase64: "Base64",
 	CompactJSON: "压缩 JSON", FormatJSON: "格式化 JSON", CompactView: "压缩",
 	SortKeys: "JSON Key 排序", SortKeysLimit: "响应正文超过 500 KiB，无法排序 JSON Key；仅影响美化视图。",
 	DisplayLimit: "正文已达到显示上限；复制按钮可复制完整的已接收正文。",
@@ -189,6 +194,8 @@ var responseEn = Response{
 	Duration: "Time", Size: "Size", Truncated: "The response body was truncated.",
 	Body: "Response", Headers: "Headers", Tests: "Tests", TestsCount: "Tests (%d)",
 	ViewMode: "Body view", Pretty: "Pretty", Raw: "Raw", Copy: "Copy body", Download: "Download response", CopyError: "Could not copy body",
+	BodyJSON: "JSON", BodyXML: "XML", BodyHTML: "HTML", BodyYAML: "YAML",
+	BodyJavaScript: "JavaScript", BodyMarkdown: "Markdown", BodyHex: "Hex", BodyBase64: "Base64",
 	CompactJSON: "Compact JSON", FormatJSON: "Format JSON", CompactView: "Compact",
 	SortKeys: "Sort JSON keys", SortKeysLimit: "Response bodies over 500 KiB cannot be sorted; sorting only affects Pretty view.",
 	DisplayLimit: "Body display limit reached; Copy copies the full received body.",
