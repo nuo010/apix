@@ -1,14 +1,24 @@
 {
-  "version": "1.0.9",
-  "date": "2026-12-09",
-  "title": "把接口文档带到离线",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.9/",
+  "version": "1.0.10",
+  "date": "2026-12-10",
+  "title": "把细节打磨顺手",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.10/",
   "releaseNotes": [
-    "集合和文件夹概览新增「导出离线接口文档」，支持单文件 HTML 与 Markdown。",
-    "离线文档包含参数、继承认证与请求头、cURL 示例和已保存的响应示例。",
-    "导出前可检查源码并确认脱敏，不发送请求、不执行脚本、不导出变量值。"
+    "统一工作台、设置页和亮暗主题的视觉样式，改善窄窗口布局与键盘焦点反馈。",
+    "完善响应大小提示、cURL 导入与请求体格式选择，补充保存状态反馈。",
+    "修复表单数据键在重绘时丢失、文本/文件切换未对齐及请求方法列表配色问题。"
   ],
   "history": [
+    {
+      "version": "1.0.9",
+      "date": "2026-12-09",
+      "title": "把接口文档带到离线",
+      "releaseNotes": [
+        "集合和文件夹概览新增「导出离线接口文档」，支持单文件 HTML 与 Markdown。",
+        "离线文档包含参数、继承认证与请求头、cURL 示例和已保存的响应示例。",
+        "导出前可检查源码并确认脱敏，不发送请求、不执行脚本、不导出变量值。"
+      ]
+    },
     {
       "version": "1.0.8",
       "date": "2026-12-09",
@@ -50,11 +60,11 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.9-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.9-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.9-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.9-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.9-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.9-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.10-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.10-darwin-amd64.dmg",
+    "windows-amd64-zip": "apix-1.0.10-windows-amd64.zip",
+    "windows-arm64-zip": "apix-1.0.10-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.10-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.10-linux-arm64.tar.gz"
   }
 }

@@ -1,7 +1,7 @@
 [app]
 name = "apix"
 id = "com.apix.apix"
-version = "1.0.9"
+version = "1.0.10"
 executable = "apix"
 package = "./cmd/apix"
 icon = "assets/icon.png"

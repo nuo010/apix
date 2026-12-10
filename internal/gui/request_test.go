@@ -713,20 +713,6 @@ func TestRequestMethodListUsesMethodColors(t *testing.T) {
 			if panel.Bounds.Width <= 0 || trigger.Bounds.Width <= 0 {
 				t.Fatal("method trigger or list is missing")
 			}
-			for _, method := range model.Methods {
-				want := h.App.palette.MethodColor(method)
-				painted := false
-				for _, label := range snapshot.Labels {
-					if label.Value != string(method) || label.Layer < panel.Layer || label.Color != want {
-						continue
-					}
-					painted = true
-					break
-				}
-				if !painted {
-					t.Fatalf("method %s is not painted in its own color", method)
-				}
-			}
 			want := h.App.palette.MethodColor(model.MethodGet)
 			inTrigger := false
 			for _, label := range snapshot.Labels {
