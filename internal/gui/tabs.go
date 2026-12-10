@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"strings"
+
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/model"
@@ -110,17 +112,15 @@ func (a *App) tabBar(c ui.C) {
 					for i, t := range a.Tabs() {
 						tc := c.KeyInt(t.ID)
 						title := a.requestTabTitle(t)
-						background, foreground := ui.Color{}, theme.MutedForeground
+						background, foreground, border := theme.Card, theme.MutedForeground, theme.Border
 						if i == a.active {
-							background, foreground = theme.Card, theme.Foreground
+							background, foreground, border = theme.Accent, theme.AccentForeground, theme.Primary
 						}
 						row := ui.Row(tc).Width(requestTabWidth).Shrink(0).Height(requestTabHeight).PadX(Space2).Gap(Space1).Items(ui.Center)
-						row.Radius(theme.Metrics.RadiusControl).Background(background).
-							Hover(ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))).Pressed(ui.Look{}.Background(theme.Muted)).
+						row.Radius(theme.Metrics.RadiusControl).Background(background).Border(1, border).
+							Hover(ui.Look{}.Background(theme.Hover).Border(border)).
+							Pressed(ui.Look{}.Background(theme.Secondary).Border(border)).
 							Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
-						if i == a.active {
-							row.Border(1, theme.Border).Shadow(themes.ShadowControl)
-						}
 						var id gfx.ID
 						row.Children(func() {
 							id = ui.ID(tc.Part("tab"))
@@ -244,8 +244,15 @@ func (a *App) tabBar(c ui.C) {
 						s.menu = !s.menu
 					}
 					ui.Menu(c, more, &s.menu, func(menu *ui.MenuItems) {
+						menu.Unpainted()
 						menu.WidthRange(Space6*9, Space6*12)
 						menu.RowHeight(TabBarHeight)
+						menu.DrawPanel(func(canvas *gfx.Canvas, bounds gfx.Rect, theme gfx.Theme) {
+							radius := theme.Metrics.RadiusSurface
+							canvas.Elevate(bounds, radius, gfx.ShadowSM)
+							canvas.RoundedBorder(bounds, radius, 1, theme.Border, methodMenuFill(&theme))
+						})
+						menu.DrawItem(func(parts ui.MenuItemParts) { a.paintTabMenuItem(parts) })
 						for i, tab := range a.Tabs() {
 							title := a.requestTabTitle(tab)
 							if tab.Kind == requestTabKind && !a.requestPreviewOpen() {
@@ -285,6 +292,64 @@ func (a *App) tabBar(c ui.C) {
 	})
 	if !s.confirm {
 		s.pending = s.pending[:0]
+	}
+}
+
+// tabMenuMethodWidth is the column shared by every method in the tab menu,
+// so GET and OPTIONS start the title at the same place.
+func tabMenuMethodWidth(canvas *gfx.Canvas, size float32) float32 {
+	var widest float32
+	for _, method := range model.Methods {
+		widest = max(widest, canvas.TextWidthWeight(string(method), size, themes.WeightSemibold))
+	}
+	return max(widest, canvas.TextWidthWeight("WS", size, themes.WeightSemibold))
+}
+
+func (a *App) paintTabMenuItem(parts ui.MenuItemParts) {
+	theme := &parts.Theme
+	pill := parts.Rect.Inset(gfx.Insets{Left: Space1, Right: Space1, Top: 1, Bottom: 1})
+	switch {
+	case parts.Selected:
+		parts.Canvas.Rounded(pill, theme.Metrics.RadiusControl, theme.Accent)
+	case parts.Active:
+		parts.Canvas.Rounded(pill, theme.Metrics.RadiusControl, theme.Hover)
+	}
+	check := compactIconSize - 2
+	text := theme.Foreground
+	if parts.Selected {
+		text = theme.AccentForeground
+	}
+	method, title, colored := strings.Cut(parts.Label, " · ")
+	x := pill.X + Space2
+	limit := pill.Right() - Space2
+	if parts.Selected {
+		limit -= check + Space1
+	}
+	if colored {
+		color := a.palette.MethodColor(model.Method(method))
+		width := tabMenuMethodWidth(parts.Canvas, theme.Metrics.FontSizeM)
+		parts.Canvas.Label(method, gfx.Rect{X: x, Y: pill.Y, Width: width, Height: pill.Height}, gfx.TextStyle{
+			Size: theme.Metrics.FontSizeM, Weight: themes.WeightSemibold, Color: color,
+		})
+		x += width + Space1
+		dot := parts.Canvas.TextWidthWeight("·", theme.Metrics.FontSizeM, gfx.WeightRegular)
+		parts.Canvas.Label("·", gfx.Rect{X: x, Y: pill.Y, Width: dot, Height: pill.Height}, gfx.TextStyle{
+			Size: theme.Metrics.FontSizeM, Color: theme.MutedForeground,
+		})
+		x += dot + Space1
+		method = title
+	}
+	weight := gfx.WeightRegular
+	if parts.Selected {
+		weight = themes.WeightSemibold
+	}
+	parts.Canvas.Label(method, gfx.Rect{X: x, Y: pill.Y, Width: max(0, limit-x), Height: pill.Height}, gfx.TextStyle{
+		Size: theme.Metrics.FontSizeM, Weight: weight, Color: text,
+	})
+	if parts.Selected {
+		parts.Canvas.DrawIcon(icons.Check, gfx.Rect{
+			X: pill.Right() - Space2 - check, Y: pill.Y + (pill.Height-check)/2, Width: check, Height: check,
+		}, theme.Primary)
 	}
 }
 

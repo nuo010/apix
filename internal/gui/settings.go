@@ -144,7 +144,7 @@ func (a *App) canInstallUpdate() bool {
 }
 
 func (a *App) showRailUpdateButton() bool {
-	return a.Svc.Settings.Get().DisableAutoUpdate && a.hasAvailableUpdate()
+	return a.hasAvailableUpdate()
 }
 
 func (a *App) openUpdateDialog() {
@@ -180,7 +180,7 @@ func (a *App) declareSettingsEffects(c ui.C) {
 			state.checking = nil
 			state.checkingAuto = false
 			state.latest, state.checkError, state.checked = release, err, true
-			if a.hasAvailableUpdate() && (!auto || !a.Svc.Settings.Get().DisableAutoUpdate) {
+			if !auto && a.hasAvailableUpdate() {
 				a.openUpdateDialog()
 			}
 		}

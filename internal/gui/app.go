@@ -141,6 +141,7 @@ type App struct {
 	inspectorOverlay     bool
 	snippetsOpen         bool
 	snippetLang          string
+	snippetWrap          bool
 	varPanelOpen         bool
 	varPanel             varPanelState
 	hiddenRail           model.RailHidden
@@ -538,12 +539,12 @@ func (a *App) Page(c ui.C) {
 			case PageLoadTest:
 				a.loadtestPage(c)
 			default:
-				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
+				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(c.Theme().Card).Children(func() {
 					if !previewing {
 						a.sidebar(c)
 					}
 				})
-				ui.Splitter(c, &a.sideSplit).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
+				ui.Splitter(c, &a.sideSplit).SplitterThickness(1).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
 				a.workbench(c)
 			}
 		})
@@ -587,6 +588,15 @@ func (a *App) sidebar(c ui.C) {
 	})
 }
 
+// rightRailVisible is the workbench's right frame. It shares the titlebar's
+// color and width with the left rail, and the titlebar's rule stops at it.
+func (a *App) rightRailVisible() bool {
+	if a.Main != PageWorkbench {
+		return false
+	}
+	return !(a.Section == SectionEnvironments && a.envReady())
+}
+
 // workbench is the tab bar over the request editor and the response. While
 // the Environments section is selected, the env PR's editor may take the
 // whole area instead.
@@ -615,11 +625,7 @@ func (a *App) workbench(c ui.C) {
 				return
 			}
 			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
-				workbench := ui.Column(c).Grow(1).MinWidth(0).FillHeight()
-				if !previewing {
-					workbench.PadX(Space1)
-				}
-				workbench.Children(func() { a.httpWorkbench(c, t, previewing) })
+				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() { a.httpWorkbench(c, t, previewing) })
 				if previewing {
 					return
 				}
@@ -645,10 +651,10 @@ func (a *App) workbench(c ui.C) {
 func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
 	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos).Shrink(0)
 	if !previewing {
-		request.Background(c.Theme().Card).Radius(themes.RadiusControl).Border(1, c.Theme().Border).PadX(Space1).Clip()
+		request.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip()
 	}
 	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
-	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
+	ui.Splitter(c, &a.mainSplit).SplitterThickness(1).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
 		DrawOver(func(d *ui.DrawContext) {
 			color := d.Theme.Input
 			if d.State.Hovered || d.State.FocusVisible || a.mainSplit.Dragging() {
@@ -662,7 +668,7 @@ func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
 	if previewing {
 		return
 	}
-	response.Background(c.Theme().Card).Radius(themes.RadiusControl).Border(1, c.Theme().Border).PadX(Space1).Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
+	response.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
 }
 
 // dialogs declares every feature's modal dialogs; each returns at once when closed.

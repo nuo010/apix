@@ -232,13 +232,13 @@ func (a *App) studioRailUpdateButton(c ui.C) {
 		tooltip = a.S.Settings.UpdateAvailable + " v" + version
 	}
 	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
-		Background(a.palette.RailActive).Border(1, theme.Primary.WithAlpha(0.24)).
+		Background(theme.Success.WithAlpha(0.18)).Border(1, theme.Success.WithAlpha(0.55)).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton}).Tooltip(tooltip).
-		Hover(ui.Look{}.Background(theme.Accent).Border(theme.Primary.WithAlpha(0.45))).
-		Pressed(ui.Look{}.Background(theme.Muted)).
+		Hover(ui.Look{}.Background(theme.Success.WithAlpha(0.28)).Border(theme.Success)).
+		Pressed(ui.Look{}.Background(theme.Success.WithAlpha(0.36))).
 		Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 	button.Children(func() {
-		ui.Icon(c, icons.Download).Size(compactIconSize, compactIconSize).Color(theme.Primary)
+		ui.Icon(c, icons.Download).Size(compactIconSize, compactIconSize).Color(theme.Success)
 	})
 	if button.Clicked() {
 		c.After(a.openUpdateDialog)

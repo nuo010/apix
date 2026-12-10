@@ -104,13 +104,16 @@ func TestThemeHierarchyAndContrast(t *testing.T) {
 			if palette.Surface != theme.Background {
 				t.Errorf("palette.Surface %+v != theme.Background %+v", palette.Surface, theme.Background)
 			}
-			assertDistinctColors(t, "surfaces", []namedColor{
-				{"rail", palette.Rail},
+			surfaces := []namedColor{
 				{"sidebar", palette.Sidebar},
 				{"surface", palette.Surface},
 				{"card", theme.Card},
 				{"tableHeader", palette.TableHeader},
-			}, 0.02)
+			}
+			if palette.Rail != palette.Sidebar {
+				surfaces = append([]namedColor{{"rail", palette.Rail}}, surfaces...)
+			}
+			assertDistinctColors(t, "surfaces", surfaces, 0.02)
 
 			if palette.RailActive == palette.Rail || palette.RailActive == theme.Hover {
 				t.Errorf("rail active %+v must differ from rail %+v and hover %+v", palette.RailActive, palette.Rail, theme.Hover)

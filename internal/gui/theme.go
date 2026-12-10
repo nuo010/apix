@@ -19,9 +19,9 @@ const (
 )
 
 const (
-	TitlebarHeight      float32 = 48
-	RailWidth           float32 = 64
-	rightRailWidth      float32 = 40
+	TitlebarHeight      float32 = 40
+	RailWidth           float32 = 48
+	rightRailWidth      float32 = RailWidth
 	SidebarWidth        float32 = 248
 	TabBarHeight        float32 = 30
 	requestTabHeight    float32 = 34

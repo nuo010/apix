@@ -844,7 +844,7 @@ func TestCollectionsLayoutBothThemesAndLanguages(t *testing.T) {
 					h.click(h.App.S.Shell.APIs)
 					collectionsPaint(h)
 					for _, issue := range headless.CheckLayout(h.D.Snapshot()) {
-						if issue.Bounds.X >= RailWidth && issue.Bounds.X < RailWidth+220 && issue.Bounds.Y > 48 {
+						if issue.Bounds.X >= RailWidth && issue.Bounds.X < RailWidth+220 && issue.Bounds.Y > TitlebarHeight {
 							t.Errorf("collections sidebar: %s: %q (%s)", issue.Kind, issue.Text, issue.Detail)
 						}
 					}

@@ -652,6 +652,39 @@ func TestRequestMethodAndPrimaryEnterFromBody(t *testing.T) {
 	}
 }
 
+func TestRequestMethodTriggerShowsOptions(t *testing.T) {
+	h := newHarness(t)
+	h.App.Active().Request.Method = model.MethodOptions
+	requestRepaint(h)
+	snapshot := h.D.Snapshot()
+	var trigger gfx.Rect
+	for _, hit := range snapshot.Hits {
+		if hit.Role == gfx.RoleCombobox && hit.Label == h.App.S.Request.Method {
+			trigger = hit.Bounds
+			break
+		}
+	}
+	if trigger.Width <= Space6*3 {
+		t.Fatalf("method trigger is %v wide, still the width that clips OPTIONS", trigger.Width)
+	}
+	var label gfx.Rect
+	found := false
+	for _, item := range snapshot.Labels {
+		if item.Value != string(model.MethodOptions) || item.Bounds.X < trigger.X || item.Bounds.X >= trigger.Right() ||
+			item.Bounds.Y < trigger.Y || item.Bounds.Y >= trigger.Bottom() {
+			continue
+		}
+		label, found = item.Bounds, true
+		break
+	}
+	if !found {
+		t.Fatal("OPTIONS is not painted in the method trigger")
+	}
+	if label.Right() > trigger.Right()-Space2-compactIconSize+1 {
+		t.Fatalf("OPTIONS ends at %v, under the chevron that starts by %v", label.Right(), trigger.Right()-Space2-compactIconSize)
+	}
+}
+
 func TestRequestMethodTriggerDrawsSelectedValueOnce(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		for _, lang := range []i18n.Lang{i18n.Zh, i18n.En} {
@@ -752,9 +785,10 @@ func TestRequestMethodPopupCoversEditor(t *testing.T) {
 					t.Fatal("method list is missing")
 				}
 				covered := false
+				fill := methodMenuFill(&h.App.theme)
 				for _, primitive := range snapshot.Primitives {
 					bounds := primitive.Bounds
-					if primitive.Kind == app.RectanglePrimitive && primitive.Color == h.App.theme.Popover &&
+					if primitive.Kind == app.RectanglePrimitive && primitive.Color == fill &&
 						primitive.Color.Alpha == 1 && primitive.Layer >= panel.Layer &&
 						bounds.X <= panel.Bounds.X+Space2 && bounds.Y <= panel.Bounds.Y+Space2 &&
 						bounds.X+bounds.Width >= panel.Bounds.X+panel.Bounds.Width-Space2 &&

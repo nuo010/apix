@@ -47,6 +47,17 @@ func TestSnippetsPanelGeneratesCopiesAndCloses(t *testing.T) {
 	if !h.shows("http.NewRequest") || !h.shows(`strings.NewReader(`) {
 		t.Fatal("Go snippet did not render")
 	}
+	if h.App.snippetWrap {
+		t.Fatal("snippet wrap should start off")
+	}
+	h.click(l.Wrap)
+	h.pump()
+	if !h.App.snippetWrap {
+		t.Fatal("wrap toggle did not turn on")
+	}
+	if !h.shows(l.Title) {
+		t.Fatal("turning wrap off closed the snippet panel")
+	}
 	h.click(l.Copy)
 	h.pump()
 	if got, want := h.D.Clipboard(), h.App.buildSnippet(tab); got != want {

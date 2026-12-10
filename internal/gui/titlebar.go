@@ -73,7 +73,11 @@ func (a *App) titlebarStrip(c ui.C) {
 	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(a.palette.Sidebar).
 		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
 		Children(func() {
-			ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(c.Theme().Border)
+			// The line stops at the right rail so that rail stays one piece with this bar.
+			line := ui.Slot(c).Absolute().Left(0).Bottom(0).Height(1).Background(c.Theme().Border)
+			if a.rightRailVisible() {
+				line.Right(rightRailWidth)
+			}
 			a.titlebarBrand(c)
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)

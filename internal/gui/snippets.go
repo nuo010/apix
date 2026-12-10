@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/apix/apix/internal/format"
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/vars"
@@ -81,6 +82,14 @@ func (a *App) snippetsPanel(c ui.C, t *Tab) {
 		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(func() {
 		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
 			ui.Text(c, l.Title).Bold().Grow(1).Ellipsis()
+			wrapBg := ui.Color{}
+			if a.snippetWrap {
+				wrapBg = theme.Accent
+			}
+			if ui.Button(c, l.Wrap).Icon(icons.WrapText).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).
+				Tooltip(l.Wrap).Background(wrapBg).Shrink(0).Clicked() {
+				a.snippetWrap = !a.snippetWrap
+			}
 			if ui.Button(c, l.Copy).Icon(icons.Copy).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(l.Copy).Shrink(0).Clicked() {
 				a.responseCopy(c, a.buildSnippet(t))
 			}
@@ -96,8 +105,9 @@ func (a *App) snippetsPanel(c ui.C, t *Tab) {
 			return
 		}
 		view := ui.State[responseCodeView](c, "snippet-code")
-		view.set(code, nil)
-		view.declare(c, l.View, a.palette, true, nil)
+		view.set(code, format.TokenizeSnippet(a.snippetLang, code))
+		view.frame = true
+		view.declare(c, l.View, a.palette, a.snippetWrap, nil)
 	})
 }
 

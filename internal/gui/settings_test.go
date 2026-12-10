@@ -405,13 +405,16 @@ func TestSettingsStartupUpdateAutoPromptsWhenEnabled(t *testing.T) {
 	h.App.EnableStartupUpdateCheck()
 	settingsRepaint(t, h)
 
-	h.waitFor("auto update modal", func() bool {
-		return h.App.settings.updateConfirm && settingsShowsWrapped(h, h.App.S.Settings.RestartWarning)
-	})
-	for _, hit := range h.D.Snapshot().Hits {
-		if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Bounds.X < RailWidth {
-			t.Fatal("rail download button should not appear when auto update is enabled")
+	h.waitFor("rail download button", func() bool {
+		for _, hit := range h.D.Snapshot().Hits {
+			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
+				return true
+			}
 		}
+		return false
+	})
+	if h.App.settings.updateConfirm {
+		t.Fatal("startup update check opened a dialog")
 	}
 }
 

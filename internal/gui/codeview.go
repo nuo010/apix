@@ -23,6 +23,7 @@ type responseCodeView struct {
 	foldLabel, unfoldLabel string
 	marks                  []text.Span
 	cellWidth              float32
+	frame                  bool
 }
 
 func (v *responseCodeView) set(value string, tokens [][]format.Token) {
@@ -58,6 +59,12 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 	v.snapshot.ScrollbarID = v.input.Parts().At(0)
 	v.snapshot.HorizontalScrollbarID = v.input.Parts().At(1)
 	b.Draw(v.paint).Focus(ui.Look{}.Ring(2, c.Theme().Ring)).Transition()
+	if v.frame {
+		// The editor fills its rectangle, which covers a border painted underneath.
+		b.DrawOver(func(d *ui.DrawContext) {
+			d.Canvas.RoundedOutline(d.Rect, d.Theme.Metrics.RadiusControl, 1, d.Theme.Border)
+		})
+	}
 }
 
 func (v *responseCodeView) draw(d *ui.DrawContext) {

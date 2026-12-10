@@ -732,6 +732,118 @@ func (a *App) tryImportPastedCurl(t *Tab, s *requestTabState) bool {
 	return true
 }
 
+// requestMethodTriggerWidth fits the longest method name beside its chevron.
+// A fixed width clips OPTIONS under the arrow.
+func requestMethodTriggerWidth(c ui.C) float32 {
+	theme := c.Theme()
+	var widest float32
+	for _, method := range model.Methods {
+		widest = max(widest, c.Canvas().TextWidthWeight(string(method), theme.Metrics.FontSizeM, gfx.WeightMedium))
+	}
+	return widest + Space2 + Space2 + compactIconSize + Space2
+}
+
+// methodMenuFill is the open list's surface: a step off the page, never the
+// stark popover white.
+func methodMenuFill(theme *ui.Theme) ui.Color {
+	return theme.Popover.Mix(theme.Muted, 0.72)
+}
+
+func (a *App) requestMethodSelect(c ui.C, t *Tab, controlHeight float32) gfx.ID {
+	method := ui.SelectBase(c, &t.Request.Method, model.Methods, requestMethodLabel).Label(a.S.Request.Method).
+		Width(requestMethodTriggerWidth(c)).Height(controlHeight).Shrink(0)
+	_, open := method.Popup()
+	method.Draw(func(d *ui.DrawContext) { a.paintMethodTrigger(d, t.Request.Method, open) })
+	if popup, ok := method.Popup(); ok {
+		current := t.Request.Method
+		popup.Draw(func(d *ui.DrawContext) { a.paintMethodMenu(d, method, current) })
+	}
+	if method.Changed() {
+		t.Dirty = true
+	}
+	return method.N().ID
+}
+
+func (a *App) paintMethodTrigger(d *ui.DrawContext, method model.Method, open bool) {
+	theme := d.Theme
+	color := a.palette.MethodColor(method)
+	wash := a.palette.MethodBackground(method)
+	if open || d.State.Hovered || d.State.Pressed {
+		wash = color.WithAlpha(0.16)
+	}
+	d.Canvas.Rounded(d.Rect, theme.Metrics.RadiusControl, d.Fade(wash))
+	size := theme.Metrics.FontSizeM
+	textWidth := d.Canvas.TextWidthWeight(string(method), size, gfx.WeightMedium)
+	d.Canvas.Label(string(method), gfx.Rect{
+		X: d.Rect.X + Space2, Y: d.Rect.Y, Width: textWidth, Height: d.Rect.Height,
+	}, gfx.TextStyle{Size: size, Weight: gfx.WeightMedium, Color: d.Fade(color)})
+	icon := compactIconSize - 2
+	d.Canvas.DrawIcon(icons.ChevronDown, gfx.Rect{
+		X: d.Rect.Right() - Space2 - icon, Y: d.Rect.Y + (d.Rect.Height-icon)/2, Width: icon, Height: icon,
+	}, d.Fade(theme.MutedForeground))
+}
+
+func (a *App) paintMethodMenu(d *ui.DrawContext, method ui.Box, current model.Method) {
+	// The option list's hit lives on the select overlay. Paint there too, or the
+	// page underneath (the parameter table) covers the menu.
+	d.Canvas.PushLayer(d.Frame.WidgetLayer() + 1)
+	defer d.Canvas.PopLayer()
+	theme := d.Theme
+	radius := theme.Metrics.RadiusSurface
+	d.Canvas.Elevate(d.Rect, radius, gfx.ShadowSM)
+	d.Canvas.RoundedBorder(d.Rect, radius, 1, d.Fade(theme.Border), d.Fade(methodMenuFill(theme)))
+	for i, item := range model.Methods {
+		row := method.Part(i)
+		if row.Width <= 0 || row.Height <= 0 {
+			continue
+		}
+		a.paintMethodOption(d, row, item, item == current)
+	}
+}
+
+func (a *App) paintMethodOption(d *ui.DrawContext, row gfx.Rect, method model.Method, selected bool) {
+	theme := d.Theme
+	color := a.palette.MethodColor(method)
+	hot := methodOptionHot(d, row, string(method))
+	pill := row.Inset(gfx.Insets{Left: Space1, Right: Space1, Top: 1, Bottom: 1})
+	switch {
+	case selected && hot:
+		d.Canvas.Rounded(pill, theme.Metrics.RadiusControl, d.Fade(color.WithAlpha(0.18)))
+	case selected:
+		d.Canvas.Rounded(pill, theme.Metrics.RadiusControl, d.Fade(color.WithAlpha(0.12)))
+	case hot:
+		d.Canvas.Rounded(pill, theme.Metrics.RadiusControl, d.Fade(theme.Hover))
+	}
+	weight := gfx.WeightSemibold
+	check := compactIconSize - 2
+	d.Canvas.Label(string(method), gfx.Rect{
+		X: pill.X + Space2, Y: pill.Y, Width: pill.Width - Space2*2 - check - Space1, Height: pill.Height,
+	}, gfx.TextStyle{Size: theme.Metrics.FontSizeM, Weight: weight, Color: d.Fade(color)})
+	if selected {
+		d.Canvas.DrawIcon(icons.Check, gfx.Rect{
+			X: pill.Right() - Space2 - check, Y: pill.Y + (pill.Height-check)/2, Width: check, Height: check,
+		}, d.Fade(color))
+	}
+}
+
+// methodOptionHot reports whether the pointer or the keyboard is on this row.
+// The select owns the option hits; they are declared before the panel is painted.
+func methodOptionHot(d *ui.DrawContext, row gfx.Rect, label string) bool {
+	hot, focus := d.Canvas.Hovered(), d.Canvas.FocusVisible()
+	if hot.IsZero() && focus.IsZero() {
+		return false
+	}
+	hits := d.Canvas.Hits()
+	for i := len(hits) - 1; i >= 0; i-- {
+		hit := hits[i]
+		if hit.Role != gfx.RoleOption || hit.Label != label || hit.Bounds.Y < row.Y || hit.Bounds.Y >= row.Bottom() {
+			continue
+		}
+		return hit.ID == hot || hit.ID == focus
+	}
+	return false
+}
+
 func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool) {
 	theme, labels := c.Theme(), &a.S.Request
 	controlHeight := theme.Metrics.ControlHeight
@@ -745,14 +857,7 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 				d.Canvas.RoundedOutline(d.Rect, d.Theme.Metrics.RadiusControl, 2, d.Theme.Ring)
 			}
 		}).Children(func() {
-			method := ui.Select(c, &t.Request.Method, model.Methods, requestMethodLabel).Label(labels.Method).
-				Width(Space6 * 3).Height(controlHeight).Shrink(0)
-			methodID = method.N().ID
-			color := a.palette.MethodColor(t.Request.Method)
-			method.Color(color).Background(a.palette.MethodBackground(t.Request.Method)).Radius(theme.Metrics.RadiusControl)
-			if method.Changed() {
-				t.Dirty = true
-			}
+			methodID = a.requestMethodSelect(c, t, controlHeight)
 			ui.Divider(c).Vertical().Height(controlHeight - Space1)
 			field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
 				mono: true, placeholderColor: a.palette.Placeholder,
