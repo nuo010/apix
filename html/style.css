@@ -245,6 +245,9 @@ h2 { font-size: clamp(27px, 3vw, 34px); font-weight: 650; line-height: 1.45; let
 .download-card a { display: flex; align-items: center; gap: 10px; min-height: 48px; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; color: var(--ink); font-size: 14px; font-weight: 500; background: var(--surface); margin-top: 10px; }
 .download-card a > span:last-child { margin-left: auto; font-size: 16px; line-height: 1; }
 .download-card a:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.download-fallbacks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+.download-fallbacks a { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.download-fallbacks a:hover { border: 0; background: none; color: var(--blue); }
 .arch-note { color: var(--muted); font-size: 11px; font-weight: 400; }
 .download-note { max-width: 660px; margin: 24px auto 0; text-align: center; font-size: 12px; color: var(--muted); }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }

@@ -1,14 +1,35 @@
 {
-  "version": "1.0.10",
-  "date": "2026-12-10",
-  "title": "把细节打磨顺手",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.10/",
+  "version": "1.0.12",
+  "date": "2026-12-11",
+  "title": "让工作台侧栏更顺手",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.12/",
   "releaseNotes": [
-    "统一工作台、设置页和亮暗主题的视觉样式，改善窄窗口布局与键盘焦点反馈。",
-    "完善响应大小提示、cURL 导入与请求体格式选择，补充保存状态反馈。",
-    "修复表单数据键在重绘时丢失、文本/文件切换未对齐及请求方法列表配色问题。"
+    "右侧栏代码片段、变量与请求信息面板统一宽度和外壳，信息面板改为标题栏加滚动内容，响应概要并入同一面板。",
+    "再次点击已开启的变量或代码按钮会关闭面板，且不再自动恢复信息面板。",
+    "标题栏分隔线移至页面首行像素，窗口按钮悬停与按下颜色随标题栏底色混合，反馈更清晰。"
   ],
   "history": [
+    {
+      "version": "1.0.11",
+      "date": "2026-12-11",
+      "title": "把响应与设置打磨顺手",
+      "releaseNotes": [
+        "响应正文支持按内容类型切换视图及 Hex/Base64、多语言分词；JSON 可右键复制，示例响应可随请求保存，图片与 HTML 可直接查看。",
+        "cURL 导入支持从混杂聊天文本提取命令，识别 -b Cookie、--data-raw，修复多余引号并提示解析失败原因。",
+        "设置改为居中对话框，支持 Esc 或点击外部关闭和单列导航；自动更新改为开关，修改备份密码时预填原密码并可查看。",
+        "标签栏显示隐藏标签数量，代码片段支持高亮、换行与行号；优化长参数编辑和轨道按钮样式，新版本提示仅在侧栏显示。"
+      ]
+    },
+    {
+      "version": "1.0.10",
+      "date": "2026-12-10",
+      "title": "把细节打磨顺手",
+      "releaseNotes": [
+        "统一工作台、设置页和亮暗主题的视觉样式，改善窄窗口布局与键盘焦点反馈。",
+        "完善响应大小提示、cURL 导入与请求体格式选择，补充保存状态反馈。",
+        "修复表单数据键在重绘时丢失、文本/文件切换未对齐及请求方法列表配色问题。"
+      ]
+    },
     {
       "version": "1.0.9",
       "date": "2026-12-09",
@@ -60,11 +81,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.10-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.10-darwin-amd64.dmg",
-    "windows-amd64-zip": "apix-1.0.10-windows-amd64.zip",
-    "windows-arm64-zip": "apix-1.0.10-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.10-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.10-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.12-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.12-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.12-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.12-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.12-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.12-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.12-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.12-linux-arm64.tar.gz"
   }
 }

@@ -79,6 +79,7 @@ test('current release updates all downloads, latest notes and history navigation
   assert.equal(app.list.children[0].querySelector('.latest-label').hidden, false);
   assert.equal(app.list.children[1].querySelector('.latest-label').hidden, true);
   assert.equal(app.list.children[0].attributes['aria-labelledby'], `title-v${release.version}`);
+  assert.ok(app.downloads.every((link) => release.assets[link.dataset.download]));
 });
 
 test('a new release updates downloads and retains the previous release in history', () => {
