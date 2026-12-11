@@ -20,7 +20,7 @@ import (
 	"github.com/apix/apix/internal/service/fake"
 	"github.com/apix/apix/internal/storage"
 	"github.com/apix/apix/internal/syncing"
-	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
 )
 
 func TestSettingsEncryptedExportAndRestore(t *testing.T) {
@@ -45,10 +45,8 @@ func TestSettingsEncryptedExportAndRestore(t *testing.T) {
 	draft.Dirty = true
 	h.click(h.App.S.Settings.Title)
 	h.click(h.App.S.Settings.Data)
-	if err := h.D.Scroll(gfx.ScrollEvent{X: 800, Y: 580, DeltaY: 180, Precise: true}); err != nil {
-		t.Fatal(err)
-	}
 	labels := h.App.S.Settings
+	settingsReveal(t, h, labels.SetBackupPassword)
 	h.click(labels.SetBackupPassword)
 	h.typeInto(labels.NewBackupPassword, "abcdefgh")
 	h.click(labels.Save)
@@ -99,7 +97,13 @@ func TestSettingsEncryptedExportAndRestore(t *testing.T) {
 	}
 
 	h.click(labels.ChangeBackupPassword)
-	h.typeInto(labels.NewBackupPassword, "new-backup-password")
+	h.click(labels.NewBackupPassword)
+	if _, err := h.D.ShortcutChord(ui.Primary, 'a'); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.D.Type("new-backup-password"); err != nil {
+		t.Fatal(err)
+	}
 	h.click(labels.Save)
 	authMust(t, svc.Collections.Delete(col.ID))
 	authMust(t, h.D.QueueOpenFiles([]string{backup}, nil))
@@ -108,6 +112,33 @@ func TestSettingsEncryptedExportAndRestore(t *testing.T) {
 	h.waitFor("restore rejected after password change", func() bool { return !s.running && s.errorText == syncing.ErrPassword.Error() })
 	if _, ok := svc.Collections.Get(col.ID); ok {
 		t.Fatal("older backup restored with a different configured password")
+	}
+}
+
+func TestChangeBackupPasswordEyeShowsPreviousPassword(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	h := newHarness(t, fake.New())
+	labels := h.App.S.Settings
+	h.click(labels.Title)
+	h.click(labels.Data)
+	settingsReveal(t, h, labels.SetBackupPassword)
+	h.click(labels.SetBackupPassword)
+	h.typeInto(labels.NewBackupPassword, "abcdefgh")
+	h.click(labels.Save)
+	if !h.shows(labels.BackupPasswordSet) {
+		t.Fatal("backup password was not saved")
+	}
+	h.click(labels.ChangeBackupPassword)
+	if h.shows("abcdefgh") {
+		t.Fatal("previous backup password was visible before the eye was clicked")
+	}
+	h.click(labels.ShowPassword)
+	if !h.shows("abcdefgh") {
+		t.Fatal("eye did not reveal the previous backup password")
+	}
+	h.click(labels.HidePassword)
+	if h.shows("abcdefgh") {
+		t.Fatal("hiding the backup password left it on screen")
 	}
 }
 
@@ -416,7 +447,7 @@ func TestSettingsWebDAVUploadOverwritesAndRestoreReplacesLocal(t *testing.T) {
 	s.config.Scheduled = false
 	labels := h.App.S.Settings
 	h.click(labels.Data)
-	authMust(t, h.D.Scroll(gfx.ScrollEvent{X: 800, Y: 580, DeltaY: 180, Precise: true}))
+	settingsReveal(t, h, labels.RestoreRemote)
 	h.click(labels.RestoreRemote)
 	if !s.restoreOpen || !h.shows(labels.RestoreWarning) || slices.Contains(h.hitLabels(), labels.BackupPassword) {
 		t.Fatal("remote restore should only ask for confirmation")

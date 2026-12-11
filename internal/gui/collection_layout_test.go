@@ -64,13 +64,21 @@ func collectionLayoutText(t *testing.T, h *harness, text string, workbench bool)
 
 func collectionLayoutHit(t *testing.T, h *harness, text string) gfx.Hit {
 	t.Helper()
+	var best gfx.Hit
+	found := false
 	for _, hit := range h.D.Snapshot().Hits {
-		if hit.Label == text && !hit.Container {
-			return hit
+		if hit.Label != text || hit.Container {
+			continue
+		}
+		if !found || hit.Layer > best.Layer {
+			best = hit
+			found = true
 		}
 	}
-	t.Fatalf("control %q missing", text)
-	return gfx.Hit{}
+	if !found {
+		t.Fatalf("control %q missing", text)
+	}
+	return best
 }
 
 func TestCollectionOverviewCountsReuseAndDisclosure(t *testing.T) {

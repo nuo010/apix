@@ -724,6 +724,9 @@ func (a *App) tryImportPastedCurl(t *Tab, s *requestTabState) bool {
 	if raw, err := readClipboardText(); err == nil && raw != pasted && text.SingleLine(raw) == pasted {
 		pasted = raw
 	}
+	if cleaned, ok := importer.ExtractCurl(pasted); ok {
+		pasted = cleaned
+	}
 	if _, err := importer.Curl(pasted); err != nil {
 		return false
 	}

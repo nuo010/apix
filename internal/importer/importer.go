@@ -41,7 +41,10 @@ func Detect(input string) (kind Kind) {
 }
 
 func curlCandidate(input string) bool {
-	if !strings.HasPrefix(strings.ToLower(input), "curl") && !strings.HasPrefix(input, "\"curl") && !strings.HasPrefix(input, "'curl") {
+	if _, ok := extractCurl(input); ok {
+		return true
+	}
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(input)), "curl") && !strings.HasPrefix(strings.TrimSpace(input), "\"curl") && !strings.HasPrefix(strings.TrimSpace(input), "'curl") {
 		return false
 	}
 	words, err := shellWords(input)

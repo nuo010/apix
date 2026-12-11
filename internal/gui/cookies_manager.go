@@ -36,16 +36,16 @@ func (a *App) cookieManagerDialog(c ui.C) {
 	s := &a.S.P1
 	theme := c.Theme()
 
-	ui.Modal(c, &cm.open, s.CookiesManagerTitle, func() {
-		ui.Column(c).Width(Space6 * 26).Height(Space6 * 18).Gap(Space3).Children(func() {
+	ui.ModalWith(c, &cm.open, s.CookiesManagerTitle, ui.ModalSpec{Width: Space6 * 28, Height: Space6 * 22}, func() {
+		ui.Column(c).Fill().Gap(Space3).Children(func() {
 			ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
-				ui.TextField(c, &cm.filter, s.CookiesFilter, s.CookiesFilter).Icon(icons.Search).Grow(1)
-				if ui.Button(c, s.CookiesAdd).Icon(icons.Plus).Small().Clicked() {
+				ui.TextField(c, &cm.filter, s.CookiesFilter, s.CookiesFilter).Icon(icons.Search).Grow(1).MinWidth(0)
+				if ui.Button(c, s.CookiesAdd).Icon(icons.Plus).Small().Shrink(0).Clicked() {
 					cm.editing = true
 					cm.domain, cm.path, cm.name, cm.value = "", "/", "", ""
 					cm.secure, cm.httpOnly, cm.err = false, false, ""
 				}
-				if ui.Button(c, s.CookiesClearAll).Icon(icons.Trash2).Small().Destructive().Disabled(len(p.cookies.List()) == 0).Clicked() {
+				if ui.Button(c, s.CookiesClearAll).Icon(icons.Trash2).Small().Destructive().Shrink(0).Disabled(len(p.cookies.List()) == 0).Clicked() {
 					c.After(func() { _ = p.cookies.ClearAll() })
 				}
 			})

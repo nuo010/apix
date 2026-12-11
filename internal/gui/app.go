@@ -119,14 +119,15 @@ type MainPage int
 const (
 	PageWorkbench  MainPage = iota // sidebar + request tabs + editor + response
 	PageHistory                    // full-width history
-	PageSettings                   // full-width settings
+	PageSettings                   // retired; settings is a dialog. Kept so later pages stay stable.
 	PageMockServer                 // built-in self-hosted mock server
 	PageFunctional                 // cross-collection functional tests
 	PageLoadTest                   // JMeter-style load test workbench
 )
 
-// Pages lists the titlebar navigation items in display order.
-var Pages = []MainPage{PageWorkbench, PageHistory, PageSettings, PageMockServer, PageFunctional, PageLoadTest}
+// Pages lists the full-width pages and the workbench. Settings is a dialog,
+// not one of these pages.
+var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadTest}
 
 // App is the whole application's UI state.
 type App struct {
@@ -155,8 +156,8 @@ type App struct {
 	active int
 	nextID int
 
-	// Section is the rail selection, Main the titlebar selection. Feature
-	// code may set them (e.g. a settings shortcut sets Main = PageSettings).
+	// Section is the rail selection, Main the page behind the settings dialog.
+	// Feature code may set them (a settings shortcut opens the dialog).
 	Section Section
 	Main    MainPage
 
@@ -504,7 +505,7 @@ func requestContentJSON(req model.Request) []byte {
 //	| titlebar: window controls, logo, page nav, search, env, user   |  titlebar.go
 //	+------+-----------------+---------------------------------------+
 //	| rail | sidebar (list)  | main: tabs / request / response       |
-//	|      |                 |   or the History / Settings page      |
+//	|      |                 |   or a full-width page                |
 //	+------+-----------------+---------------------------------------+
 func (a *App) Page(c ui.C) {
 	if a.themeMode == "system" && (!a.themeSynced || a.Dark() != a.syncedDark) {
@@ -533,8 +534,6 @@ func (a *App) Page(c ui.C) {
 			switch a.Main {
 			case PageHistory:
 				ui.Column(c).Grow(1).FillHeight().Children(func() { a.historyPage(c) })
-			case PageSettings:
-				ui.Column(c).Grow(1).FillHeight().Children(func() { a.settingsPage(c) })
 			case PageMockServer:
 				a.mockServerPage(c)
 			case PageFunctional:
@@ -559,11 +558,11 @@ func (a *App) Page(c ui.C) {
 	}
 }
 
-// SelectSection shows section s: the Settings item opens the Settings page,
-// the others the workbench with that section's list in the sidebar.
+// SelectSection shows section s. Settings opens its dialog and leaves the
+// current page in place. The others show the workbench with that list.
 func (a *App) SelectSection(s Section) {
 	if s == SectionSettings {
-		a.Main = PageSettings
+		a.openSettings()
 		return
 	}
 	a.Section, a.Main = s, PageWorkbench

@@ -354,6 +354,7 @@ func TestTabsCloseConfirmationReenabledCancelKeepsDraftAndReopen(t *testing.T) {
 			if h.Svc.Settings.Get().DisableCloseConfirmation {
 				t.Fatal("re-enabling confirmation did not save immediately")
 			}
+			h.App.settings.open = false
 			h.App.Main = PageWorkbench
 			repaintTabs(t, h)
 			count := len(h.App.Tabs())

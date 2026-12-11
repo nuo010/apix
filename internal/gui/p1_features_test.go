@@ -199,11 +199,21 @@ func TestP1SettingsProxyMTLSAndCookieManagerUI(t *testing.T) {
 	h.pump()
 	h.click(h.App.S.Settings.Requests)
 	h.pump()
-	if !h.shows(h.App.S.P1.PersistScriptVars) || !h.shows(h.App.S.P1.ProxySection) || !h.shows(h.App.S.P1.CertsSection) {
-		t.Fatalf("expected P1 request settings cards to render")
+	settingsReveal(t, h, h.App.S.P1.PersistScriptVars)
+	if !h.shows(h.App.S.P1.PersistScriptVars) {
+		t.Fatal("expected script settings to render")
+	}
+	settingsReveal(t, h, h.App.S.P1.CookiesManager)
+	if !h.shows(h.App.S.P1.ProxySection) {
+		t.Fatal("expected proxy settings to render")
+	}
+	settingsReveal(t, h, h.App.S.P1.CertsAdd)
+	if !h.shows(h.App.S.P1.CertsSection) {
+		t.Fatal("expected certificate settings to render")
 	}
 
 	// Click Cookie Manager button to open modal and verify stored cookie is shown.
+	settingsReveal(t, h, h.App.S.P1.CookiesManager)
 	h.click(h.App.S.P1.CookiesManager)
 	h.pump()
 	if !h.shows(h.App.S.P1.CookiesManagerTitle) || !h.shows("sid") {
@@ -237,9 +247,14 @@ func TestP1ProxySaveFeedbackAndIndependentCookieControls(t *testing.T) {
 			h.click(h.App.S.Settings.Title)
 			h.click(h.App.S.Settings.Requests)
 			s := h.App.S.P1
-			if !h.shows(s.CookiesSection) || !settingsShowsWrapped(h, h.App.S.Settings.RequestSaveHint) || !h.shows(s.ProxySaved) {
-				t.Fatal("missing cookie grouping or save guidance")
+			if !settingsShowsWrapped(h, h.App.S.Settings.RequestSaveHint) {
+				t.Fatal("missing request save guidance")
 			}
+			settingsReveal(t, h, s.CookiesPersistent)
+			if !h.shows(s.CookiesSection) {
+				t.Fatal("missing cookie grouping")
+			}
+			settingsReveal(t, h, s.CookiesManager)
 			manager := collectionLayoutHit(t, h, s.CookiesManager).Bounds
 			toggle := collectionLayoutHit(t, h, s.CookiesPersistent).Bounds
 			if manager.Y <= toggle.Y+toggle.Height {
@@ -250,6 +265,10 @@ func TestP1ProxySaveFeedbackAndIndependentCookieControls(t *testing.T) {
 				t.Fatal("cookie manager is unavailable while persistence is off")
 			}
 			h.click(h.App.S.Settings.Close)
+			settingsReveal(t, h, h.App.S.Settings.Save)
+			if !settingsShowsWrapped(h, s.ProxySaved) {
+				t.Fatal("missing proxy save state")
+			}
 			h.typeInto(s.ProxyURL, "http://127.0.0.1:8080")
 			h.click(s.CookiesPersistent)
 			if !h.Svc.Settings.Get().PersistentCookies || h.Svc.Settings.Get().ProxyURL != "" || !h.shows(s.ProxyUnsaved) {

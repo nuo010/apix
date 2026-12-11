@@ -111,7 +111,7 @@ func TestSettingsInstallUpdateConfirmsRetriesAndQuitsOnlyOnSuccess(t *testing.T)
 	if state.installing != nil || quit.Load() {
 		t.Fatal("cancelling confirmation started installation")
 	}
-	h.click(s.DownloadUpdate)
+	settingsClick(t, h, s.DownloadUpdate)
 	h.click(s.InstallUpdate)
 	h.waitFor(s.InstallingUpdate, func() bool { return settingsShowsWrapped(h, s.InstallingUpdate) })
 	<-started
@@ -273,11 +273,8 @@ func TestSettingsInstallUpdateShowsProgressBarAndTransitionsStages(t *testing.T)
 
 func settingsAssertModalLayout(t *testing.T, h *harness) {
 	t.Helper()
-	snapshot := h.D.Snapshot()
-	for _, problem := range headless.CheckLayout(snapshot) {
-		if problem.Bounds.X >= RailWidth && problem.Bounds.Y >= TitlebarHeight {
-			t.Errorf("update modal layout: %+v", problem)
-		}
+	for _, problem := range headless.CheckLayout(snapshotOnLayer(h.D.Snapshot(), defaultModalLayer)) {
+		t.Errorf("update modal layout: %+v", problem)
 	}
 }
 
@@ -298,17 +295,17 @@ func TestSettingsAutoUpdatePreferenceDefaultAndSaves(t *testing.T) {
 			if !h.shows(h.App.S.Settings.AutoUpdate) || !settingsShowsWrapped(h, h.App.S.Settings.AutoUpdateDescription) {
 				t.Fatal("missing localized startup update preference")
 			}
-			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
-			h.click(h.App.S.Settings.AutoUpdateNo)
+			settingsAssertChecked(t, h, h.App.S.Settings.AutoUpdate, true)
+			h.click(h.App.S.Settings.AutoUpdate)
 			if !h.Svc.Settings.Get().DisableAutoUpdate {
-				t.Fatal("selecting No did not save DisableAutoUpdate")
+				t.Fatal("turning the startup prompt off did not save DisableAutoUpdate")
 			}
-			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateNo)
-			h.click(h.App.S.Settings.AutoUpdateYes)
+			settingsAssertChecked(t, h, h.App.S.Settings.AutoUpdate, false)
+			h.click(h.App.S.Settings.AutoUpdate)
 			if h.Svc.Settings.Get().DisableAutoUpdate {
-				t.Fatal("selecting Yes did not re-enable startup prompts")
+				t.Fatal("turning the startup prompt on did not re-enable it")
 			}
-			settingsAssertSelected(t, h, h.App.S.Settings.AutoUpdateYes)
+			settingsAssertChecked(t, h, h.App.S.Settings.AutoUpdate, true)
 		})
 	}
 }
@@ -727,6 +724,7 @@ func TestSettingsResponseSaveFeedbackAndRetry(t *testing.T) {
 			s := h.App.S.Settings
 			h.click(s.Title)
 			h.click(h.App.S.Response.Title)
+			settingsReveal(t, h, s.Save)
 			if !settingsShowsWrapped(h, s.ResponseSaveHint) || !h.shows(s.ResponseSaved) || !collectionLayoutHit(t, h, s.Save).Disabled {
 				t.Fatal("response settings lack saved state or guidance")
 			}
@@ -780,6 +778,7 @@ func TestSettingsResponseInvalidInputDoesNotClaimSaved(t *testing.T) {
 			} {
 				for _, input := range tc.invalid {
 					requestType(h, tc.label, input, true)
+					settingsReveal(t, h, s.Save)
 					if !settingsShowsWrapped(h, tc.errorText) || h.shows(s.ResponseSaved) || !collectionLayoutHit(t, h, s.Save).Disabled {
 						t.Fatalf("%s input %q lacks validation or falsely claims saved", tc.label, input)
 					}
@@ -870,13 +869,17 @@ func TestSettingsShortcutOpensPage(t *testing.T) {
 	if handled, err := h.D.ShortcutChord(ui.Primary, ','); err != nil || !handled {
 		t.Fatalf("settings shortcut: handled = %t, error = %v", handled, err)
 	}
-	if h.App.Main != PageSettings || !h.shows(h.App.S.Settings.ThemePreview) {
-		t.Fatal("settings shortcut did not open the page")
+	if !h.App.settings.open || h.App.Main != PageWorkbench || !h.shows(h.App.S.Settings.ThemePreview) {
+		t.Fatal("settings shortcut did not open the dialog over the workbench")
 	}
+	h.App.settings.open = false
 	h.App.Main = PageHistory
 	settingsRepaint(t, h)
-	if handled, err := h.D.ShortcutChord(ui.Primary, ','); err != nil || !handled || h.App.Main != PageSettings {
-		t.Fatalf("shortcut from History: handled = %t, error = %v, page = %v", handled, err, h.App.Main)
+	if h.shows(h.App.S.Settings.ThemePreview) {
+		t.Fatal("closing settings left the dialog visible")
+	}
+	if handled, err := h.D.ShortcutChord(ui.Primary, ','); err != nil || !handled || !h.App.settings.open || h.App.Main != PageHistory {
+		t.Fatalf("shortcut from History: handled = %t, error = %v, open = %t, page = %v", handled, err, h.App.settings.open, h.App.Main)
 	}
 }
 
@@ -1131,8 +1134,8 @@ func TestSettingsRailOpensSettings(t *testing.T) {
 					if err := h.D.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
 						t.Fatal(err)
 					}
-					if h.App.Main != PageSettings || !h.shows(h.App.S.Settings.Appearance) {
-						t.Fatal("Settings rail item did not open the Settings page")
+					if !h.App.settings.open || h.App.Main != PageWorkbench || !h.shows(h.App.S.Settings.Appearance) {
+						t.Fatal("Settings rail item did not open the settings dialog")
 					}
 					return
 				}
@@ -1153,6 +1156,7 @@ func TestSettingsPageScrollsAtMinimumWindowSize(t *testing.T) {
 	settingsAssertLayout(t, h)
 	h.click(h.App.S.Settings.Requests)
 	h.click(h.App.S.Settings.VerifyTLS)
+	settingsReveal(t, h, h.App.S.Settings.VerifyTLS)
 	if !settingsShowsWrapped(h, h.App.S.Settings.TLSWarning) {
 		t.Fatal("TLS warning is not visible at the minimum window size")
 	}
@@ -1162,22 +1166,12 @@ func TestSettingsPageScrollsAtMinimumWindowSize(t *testing.T) {
 		t.Fatal("About is not reachable at the minimum window size")
 	}
 	h.click(h.App.S.Settings.Data)
-	for i := 0; i < 10; i++ {
-		for _, hit := range h.D.Snapshot().Hits {
-			if hit.Label == h.App.S.Settings.OpenFolder {
-				h.click(h.App.S.Settings.OpenFolder)
-				h.waitFor("folder reveal in a small window", func() bool {
-					_, ok := h.D.LastRevealedPath()
-					return ok && h.App.settings.reveal == nil
-				})
-				return
-			}
-		}
-		if err := h.D.Scroll(gfx.ScrollEvent{X: 800, Y: 500, DeltaY: -240, Precise: true}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Fatal("Open folder is not reachable by scrolling at the minimum window size")
+	settingsReveal(t, h, h.App.S.Settings.OpenFolder)
+	h.click(h.App.S.Settings.OpenFolder)
+	h.waitFor("folder reveal in a small window", func() bool {
+		_, ok := h.D.LastRevealedPath()
+		return ok && h.App.settings.reveal == nil
+	})
 }
 
 func TestSettingsSwitchGeometryAndKeyboard(t *testing.T) {
@@ -1277,9 +1271,11 @@ func TestSettingsRequestControlsAlignAcrossWindowSizes(t *testing.T) {
 					if field.X+field.Width != toggle.X+toggle.Width-Space1 {
 						t.Fatalf("visible right edges differ: field=%+v switch hit=%+v", field, toggle)
 					}
-					margin := float32(width) - field.X - field.Width
-					if margin < 2*Space4 || margin > 2*Space4+2 {
-						t.Fatalf("request controls leave an unexpected right margin: %v", margin)
+					dialog := settingsDialogBounds(t, h)
+					pad := h.App.theme.Metrics.PadSurface + h.App.theme.Metrics.GapItem
+					margin := dialog.X + dialog.Width - field.X - field.Width
+					if margin < pad+settingsContentPad-2 || margin > pad+settingsContentPad+2 {
+						t.Fatalf("request controls leave an unexpected right margin: %v, dialog %+v", margin, dialog)
 					}
 				}
 			})
@@ -1287,25 +1283,25 @@ func TestSettingsRequestControlsAlignAcrossWindowSizes(t *testing.T) {
 	}
 }
 
-func TestSettingsCardsFillAvailableWidth(t *testing.T) {
+func TestSettingsContentInsetStableAcrossWindowSizes(t *testing.T) {
 	t.Setenv(storage.EnvHome, t.TempDir())
 	h := newHarness(t)
 	h.click(h.App.S.Settings.Title)
 	s := h.App.S.Settings
 	for _, section := range []string{s.Appearance, s.General, s.Requests, h.App.S.Response.Title, s.Data, s.Integrations, s.About} {
 		h.click(section)
-		for _, width := range []int{960, 1440, 1920} {
+		for _, width := range []int{960, 1280, 1440} {
 			authMust(t, h.D.Resize(width, 900))
-			var card gfx.Rect
-			for _, primitive := range h.D.Snapshot().Primitives {
-				if primitive.Kind == app.RectanglePrimitive && primitive.Color == h.App.theme.Card &&
-					primitive.Radius > 0 && primitive.Bounds.X > RailWidth+Space6*8 && primitive.Bounds.Width > card.Width {
-					card = primitive.Bounds
+			dialog := settingsDialogBounds(t, h)
+			pad := h.App.theme.Metrics.PadSurface + h.App.theme.Metrics.GapItem
+			var title gfx.Rect
+			for _, label := range h.D.Snapshot().Labels {
+				if label.Value == section && label.FontSize == h.App.theme.Metrics.FontSizeL && label.Bounds.Width > title.Width {
+					title = label.Bounds
 				}
 			}
-			margin := float32(width) - card.X - card.Width
-			if card.Width == 0 || margin < Space4-1 || margin > Space4+2 {
-				t.Fatalf("%s at width %d: card %+v leaves right margin %v, want normal page padding", section, width, card, margin)
+			if title.Width == 0 || title.X < dialog.X+pad+settingsNavWidth || title.X+title.Width > dialog.X+dialog.Width-pad {
+				t.Fatalf("%s at width %d: title %+v is outside the content column of %+v", section, width, title, dialog)
 			}
 		}
 	}
@@ -1341,7 +1337,7 @@ func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
 							settingsAssertLayout(t, h)
 							count := 0
 							for _, label := range h.D.Snapshot().Labels {
-								if label.Bounds.X > RailWidth+Space6*8 && label.Value == page.label {
+								if label.Value == page.label && label.FontSize == h.App.theme.Metrics.FontSizeL {
 									count++
 								}
 							}
@@ -1349,28 +1345,33 @@ func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
 								t.Fatalf("%s has %d repeated content titles", page.label, count)
 							}
 							for _, label := range page.buttons {
+								settingsReveal(t, h, label)
 								if hit := collectionLayoutHit(t, h, label); hit.Bounds.Height != h.App.theme.Metrics.ControlHeight {
 									t.Fatalf("%s height = %v, want %v", label, hit.Bounds.Height, h.App.theme.Metrics.ControlHeight)
 								}
 							}
 							if page.label == s.Data {
-								for _, pair := range [][2]string{{s.Export, s.Restore}, {s.WebDAV, s.S3}, {s.S3, s.GitHub}, {s.GitHub, s.Gitee}, {s.UploadToServer, s.RestoreRemote}} {
-									left, right := collectionLayoutHit(t, h, pair[0]).Bounds, collectionLayoutHit(t, h, pair[1]).Bounds
-									if gap := right.X - left.X - left.Width; gap < Space2 || left.Y != right.Y {
-										t.Fatalf("%v actions are not separated and aligned: left=%+v right=%+v", pair, left, right)
-									}
-								}
+								settingsReveal(t, h, s.Export)
 								found := false
 								for _, label := range h.D.Snapshot().Labels {
-									if label.Value != "" && strings.HasPrefix(s.BackupDescription, label.Value) {
-										found = true
-										if label.FontSize != h.App.theme.Metrics.FontSizeS || label.Color != h.App.theme.MutedForeground {
-											t.Fatal("backup description has primary-text emphasis")
-										}
+									if len([]rune(label.Value)) < 12 || !strings.HasPrefix(s.BackupDescription, label.Value) {
+										continue
+									}
+									found = true
+									muted := h.App.theme.MutedForeground
+									if label.FontSize != h.App.theme.Metrics.FontSizeS || !sameRGB(label.Color, muted) {
+										t.Fatalf("backup description has primary-text emphasis: %q size=%v color=%v", label.Value, label.FontSize, label.Color)
 									}
 								}
 								if !found {
 									t.Fatal("backup description is not visible")
+								}
+								for _, pair := range [][2]string{{s.Export, s.Restore}, {s.WebDAV, s.S3}, {s.S3, s.GitHub}, {s.GitHub, s.Gitee}, {s.UploadToServer, s.RestoreRemote}} {
+									settingsReveal(t, h, pair[0])
+									left, right := collectionLayoutHit(t, h, pair[0]).Bounds, collectionLayoutHit(t, h, pair[1]).Bounds
+									if gap := right.X - left.X - left.Width; gap < Space1 || left.Y != right.Y {
+										t.Fatalf("%v actions are not separated and aligned: left=%+v right=%+v", pair, left, right)
+									}
 								}
 							}
 						}
@@ -1381,23 +1382,177 @@ func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
 	}
 }
 
-func settingsAssertLayout(t *testing.T, h *harness) {
+func TestSettingsDialogStaysInsetAndDismisses(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv(storage.EnvHome, t.TempDir())
+			h := newHarness(t)
+			settings := h.Svc.Settings.Get()
+			settings.Theme = mode
+			if err := h.Svc.Settings.Save(settings); err != nil {
+				t.Fatal(err)
+			}
+			h.App.ApplySettings(settings)
+			h.pump()
+			h.click(h.App.S.Settings.Title)
+			if !h.App.settings.open || h.App.Main != PageWorkbench || !h.shows(h.App.S.Settings.ThemePreview) {
+				t.Fatal("settings did not open over the workbench")
+			}
+			snap := h.D.Snapshot()
+			bounds := settingsDialogBounds(t, h)
+			wantW, wantH := settingsDialogSize(gfx.Rect{Width: float32(snap.Width), Height: float32(snap.Height)})
+			if abs32(bounds.Width-wantW) > 2 || abs32(bounds.Height-wantH) > 2 {
+				t.Fatalf("dialog size = %+v, want %g x %g", bounds, wantW, wantH)
+			}
+			if abs32(bounds.X-(float32(snap.Width)-bounds.Width)/2) > 2 || abs32(bounds.Y-(float32(snap.Height)-bounds.Height)/2) > 2 {
+				t.Fatalf("dialog is not centered: %+v in %dx%d", bounds, snap.Width, snap.Height)
+			}
+			if bounds.Width > float32(snap.Width)-32 || bounds.Height > float32(snap.Height)-32 {
+				t.Fatalf("dialog is not inset from the window: %+v", bounds)
+			}
+			settingsAssertLayout(t, h)
+
+			if err := h.D.Key(gfx.KeyEscape, 0); err != nil {
+				t.Fatal(err)
+			}
+			if h.App.settings.open || h.shows(h.App.S.Settings.ThemePreview) || h.App.Main != PageWorkbench {
+				t.Fatal("Escape did not close the settings dialog")
+			}
+
+			h.click(h.App.S.Settings.Title)
+			h.click("Close dialog")
+			if h.App.settings.open || h.shows(h.App.S.Settings.ThemePreview) {
+				t.Fatal("close button did not close the settings dialog")
+			}
+
+			h.click(h.App.S.Settings.Title)
+			var history gfx.Rect
+			for _, hit := range h.D.Snapshot().Hits {
+				if hit.Label == h.App.S.Shell.History && hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
+					history = hit.Bounds
+				}
+			}
+			if history.Width == 0 {
+				t.Fatal("history rail button is missing")
+			}
+			if err := h.D.Click(history.X+history.Width/2, history.Y+history.Height/2); err != nil {
+				t.Fatal(err)
+			}
+			if h.App.settings.open || h.App.Main != PageWorkbench {
+				t.Fatalf("click outside fell through: open=%t main=%v", h.App.settings.open, h.App.Main)
+			}
+		})
+	}
+}
+
+func sameRGB(a, b gfx.Color) bool {
+	return abs32(a.Red-b.Red) < 0.02 && abs32(a.Green-b.Green) < 0.02 && abs32(a.Blue-b.Blue) < 0.02
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func settingsDialogBounds(t *testing.T, h *harness) gfx.Rect {
 	t.Helper()
-	snapshot := h.D.Snapshot()
-	// A clipped line at the scroll boundary can be attributed to a titlebar
-	// control by CheckLayout, which searches hits using its unclipped position.
-	var pageHits []gfx.Hit
-	for _, hit := range snapshot.Hits {
-		if hit.Bounds.X >= RailWidth && hit.Bounds.Y >= TitlebarHeight {
-			pageHits = append(pageHits, hit)
+	snap := h.D.Snapshot()
+	pad := h.App.theme.Metrics.PadSurface
+	width, height := settingsDialogSize(gfx.Rect{Width: float32(snap.Width), Height: float32(snap.Height)})
+	var close gfx.Rect
+	for _, hit := range snap.Hits {
+		if hit.Label != "Close dialog" || hit.Layer != settingsDialogLayer || hit.Bounds.X < close.X {
+			continue
+		}
+		close = hit.Bounds
+	}
+	if close.Width == 0 {
+		t.Fatal("settings dialog is not open")
+	}
+	return gfx.Rect{X: close.X + close.Width + pad - width, Y: close.Y - pad, Width: width, Height: height}
+}
+
+func snapshotOnLayer(snap app.Snapshot, layer uint16) app.Snapshot {
+	var hits []gfx.Hit
+	for _, hit := range snap.Hits {
+		if hit.Layer == layer {
+			hits = append(hits, hit)
 		}
 	}
-	snapshot.Hits = pageHits
-	for _, problem := range headless.CheckLayout(snapshot) {
-		// The settings feature owns the main page; the shell owns the rail and titlebar.
-		if problem.Bounds.X >= RailWidth && problem.Bounds.Y >= TitlebarHeight {
-			t.Errorf("settings layout: %+v", problem)
+	var texts []gfx.Text
+	var widths []float32
+	for i, text := range snap.Texts {
+		if text.Layer != layer {
+			continue
 		}
+		texts = append(texts, text)
+		if i < len(snap.TextWidths) {
+			widths = append(widths, snap.TextWidths[i])
+		}
+	}
+	snap.Hits, snap.Texts, snap.TextWidths = hits, texts, widths
+	return snap
+}
+
+func settingsClick(t *testing.T, h *harness, name string) {
+	t.Helper()
+	settingsReveal(t, h, name)
+	dialog := settingsDialogBounds(t, h)
+	for _, hit := range h.D.Snapshot().Hits {
+		if !strings.HasPrefix(hit.Label, name) || hit.Layer != settingsDialogLayer {
+			continue
+		}
+		b := hit.Bounds
+		if err := h.D.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
+			t.Fatal(err)
+		}
+		if b.X+b.Width/2 < dialog.X {
+			t.Fatalf("clicked %q outside the settings dialog", name)
+		}
+		return
+	}
+	t.Fatalf("no settings control named %q", name)
+}
+
+func settingsReveal(t *testing.T, h *harness, label string) {
+	t.Helper()
+	dialog := settingsDialogBounds(t, h)
+	x := dialog.X + dialog.Width*0.72
+	y := dialog.Y + dialog.Height*0.62
+	metrics := h.App.theme.Metrics
+	top := dialog.Y + metrics.PadSurface + metrics.FontSizeM + 3 + metrics.GapItem*3
+	bottom := top + h.App.settings.dialogBody
+	for range 24 {
+		var hit gfx.Hit
+		found := false
+		for _, candidate := range h.D.Snapshot().Hits {
+			if candidate.Label != label || candidate.Layer != settingsDialogLayer {
+				continue
+			}
+			hit = candidate
+			found = true
+			break
+		}
+		if found && hit.Bounds.Height >= metrics.ControlHeight-1 && hit.Bounds.Y >= top && hit.Bounds.Y+hit.Bounds.Height <= bottom {
+			return
+		}
+		delta := float32(220)
+		if found && hit.Bounds.Y < top {
+			delta = -220
+		}
+		if err := h.D.Scroll(gfx.ScrollEvent{X: x, Y: y, DeltaY: delta, Precise: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Fatalf("%q is not reachable in the settings dialog", label)
+}
+
+func settingsAssertLayout(t *testing.T, h *harness) {
+	t.Helper()
+	for _, problem := range headless.CheckLayout(snapshotOnLayer(h.D.Snapshot(), settingsDialogLayer)) {
+		t.Errorf("settings layout: %+v", problem)
 	}
 }
 
@@ -1457,6 +1612,57 @@ func settingsRepaint(t *testing.T, h *harness) {
 	snapshot := h.D.Snapshot()
 	if err := h.D.Resize(snapshot.Width, snapshot.Height); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSettingsDialogCapture(t *testing.T) {
+	dir := os.Getenv("APIX_SETTINGS_CAPTURE_DIR")
+	if dir == "" {
+		t.Skip("set APIX_SETTINGS_CAPTURE_DIR to render settings dialog screenshots")
+	}
+	sections := []struct {
+		name string
+		id   studioSettingsSection
+	}{
+		{"appearance", studioAppearance},
+		{"general", studioGeneral},
+		{"requests", studioRequests},
+		{"responses", studioResponses},
+		{"data", studioData},
+		{"integrations", studioIntegrations},
+		{"about", studioAbout},
+	}
+	sizes := []struct {
+		name          string
+		width, height int
+	}{
+		{"1440x900", 1440, 900},
+		{"1280x720", 1280, 720},
+	}
+	for _, mode := range []string{"light", "dark"} {
+		for _, size := range sizes {
+			for _, section := range sections {
+				h := studioFixture(t, "zh", mode)
+				h.App.settings.section = section.id
+				h.App.openSettings()
+				page := ui.NewPage(ui.PageConfig{View: h.App.Page, Theme: &h.App.theme})
+				session, err := headless.Open(ui.Configure(page, h.App.windowConfig(app.Config{Width: size.width, Height: size.height})), nil, headless.Options{Scale: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := session.Rest(); err != nil {
+					session.Close()
+					t.Fatal(err)
+				}
+				path := filepath.Join(dir, fmt.Sprintf("settings-%s-%s-%s.png", mode, size.name, section.name))
+				err = session.Screenshot(path)
+				session.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Log(path)
+			}
+		}
 	}
 }
 

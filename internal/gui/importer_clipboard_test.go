@@ -317,6 +317,52 @@ func TestNewTabImportsCurlWithExtraURLQuote(t *testing.T) {
 	}
 }
 
+func TestNewTabImportsChromeCurlWithCookieAndJSONBody(t *testing.T) {
+	h := newClipboardMonitorHarness(t, i18n.Zh)
+	cmd := "curl --url 'https://example.test/sections' \\\n" +
+		"  -H 'accept: application/json, text/plain, */*' \\\n" +
+		"  -H 'content-type: application/json' \\\n" +
+		"  -b 'X-Access-Token=access-token; token=session-token' \\\n" +
+		"  -H 'sec-ch-ua: \"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\"' \\\n" +
+		"  -H 'sec-ch-ua-mobile: ?0' \\\n" +
+		"  --data-raw '{\"orgCode\":\"A01A30\",\"departCode\":\"A01A30A07\"}'"
+	h.D.SetClipboard(cmd)
+	h.pump()
+	clickClipboardNewTab(h)
+	h.pump()
+	r := h.App.Active().Request
+	if h.App.importer.open || r.Method != model.MethodPost || r.URL != "https://example.test/sections" || r.Body.Mode != model.BodyJSON || !strings.Contains(r.Body.Text, `"departCode":"A01A30A07"`) {
+		t.Fatalf("new tab did not import chrome curl: open=%t req=%#v", h.App.importer.open, r)
+	}
+	found := false
+	for _, header := range r.Headers {
+		if strings.EqualFold(header.Key, "Cookie") && header.Value == "X-Access-Token=access-token; token=session-token" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("cookie header = %#v", r.Headers)
+	}
+}
+
+func TestNewTabStripsChatAroundClipboardCurl(t *testing.T) {
+	h := newClipboardMonitorHarness(t, i18n.Zh)
+	cmd := "养护使用orgCode 、departCode:\n" +
+		"curl --url 'https://example.test/sections' \\\n" +
+		"  -H 'content-type: application/json' \\\n" +
+		"  -b 'X-Access-Token=access-token; token=session-token' \\\n" +
+		"  --data-raw '{\"orgCode\":\"A01A30\",\"departCode\":\"A01A30A07\"}'\n" +
+		"龙哥，这个接口报错 系统错误"
+	h.D.SetClipboard(cmd)
+	h.pump()
+	clickClipboardNewTab(h)
+	h.pump()
+	r := h.App.Active().Request
+	if h.App.importer.open || r.Method != model.MethodPost || r.URL != "https://example.test/sections" || !strings.Contains(r.Body.Text, "departCode") {
+		t.Fatalf("chat around curl was not imported: open=%t req=%#v err=%q", h.App.importer.open, r, h.App.importer.err)
+	}
+}
+
 func TestNewTabReportsInvalidClipboardCurl(t *testing.T) {
 	h := newClipboardMonitorHarness(t, i18n.Zh)
 	h.D.SetClipboard("curl https://example.test ; echo hi")

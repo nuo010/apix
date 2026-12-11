@@ -100,10 +100,14 @@ func TestCollectionSettingsMenuSectionsReuseTabAndRetainDraft(t *testing.T) {
 	authAssertMasked(h, h.App.S.Request.Password, "credential")
 	h.click(h.App.S.Collections.Variables)
 	requestType(h, h.App.S.Common.Value, "draft-variable", true)
-	for _, page := range []MainPage{PageHistory, PageSettings, PageWorkbench} {
+	for _, page := range []MainPage{PageHistory, PageWorkbench} {
 		h.App.Main = page
 		requestRepaint(h)
 	}
+	h.App.openSettings()
+	requestRepaint(h)
+	h.App.settings.open = false
+	requestRepaint(h)
 	h.App.active = h.App.requestTabIndex(req.ID)
 	requestRepaint(h)
 	h.App.openCollectionAuth(collectionNode{collectionID: col.ID, name: col.Name})

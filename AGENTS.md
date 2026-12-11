@@ -19,7 +19,7 @@ Layout of the running app (`internal/gui`):
 - Left rail is 48 px (`RailWidth`). APIs and Settings are always visible. Environments and History are visible by default and can be hidden. Mock, functional tests, and load tests are hidden by default (experimental) and toggled from Settings or the rail context menu. The theme toggle sits at the bottom of this rail.
 - Sidebar (default 248 px) is the collection / folder / request tree, or the environment list. First launch creates a collection named from `Collections.WorkspaceDefaultName` and, when none exists, a default environment.
 - Workbench: request tabs, editor, response, and a 40 px right rail with three toggles (request info, code snippets, variables in the request). Wide windows show the inspector inline; narrow windows use drawers.
-- Full-width pages replace the sidebar: History, Settings, Mock, functional tests, load tests.
+- Full-width pages replace the sidebar: History, Mock, functional tests, load tests. Settings opens as a centered dialog over the current page.
 
 Send path: `App.Send` builds an `execution.Plan` (inherited auth, scripts, resolved transport options) and runs it off the UI thread with `ui.Effect`. gRPC unary and WebSocket leave that path before the plan runs. HTTP status codes are responses; DNS, timeout, and cancel are errors.
 

@@ -386,8 +386,8 @@ func TestSearchCommandsOpenCollectionImportAndSettings(t *testing.T) {
 					t.Fatal("import command did not open the importer")
 				}
 			case "Settings":
-				if h.App.Main != PageSettings {
-					t.Fatal("settings command did not open settings")
+				if !h.App.settings.open || h.App.Main != PageWorkbench {
+					t.Fatal("settings command did not open the settings dialog")
 				}
 			}
 		})

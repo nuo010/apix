@@ -23,13 +23,18 @@ func TestWorkbenchAndSettingsOmitWelcomeGuide(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.App.ApplySettings(settings)
-			for _, page := range []MainPage{PageWorkbench, PageSettings} {
-				h.App.Main = page
-				h.pump()
-				for _, label := range locale.labels {
-					if h.shows(label) {
-						t.Fatalf("page %v still shows %q", page, label)
-					}
+			h.App.Main = PageWorkbench
+			h.pump()
+			for _, label := range locale.labels {
+				if h.shows(label) {
+					t.Fatalf("workbench still shows %q", label)
+				}
+			}
+			h.App.openSettings()
+			h.pump()
+			for _, label := range locale.labels {
+				if h.shows(label) {
+					t.Fatalf("settings dialog still shows %q", label)
 				}
 			}
 		})

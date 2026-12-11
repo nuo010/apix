@@ -213,7 +213,11 @@ func (a *App) importClipboardCurlIntoNewTab() {
 	if s.open || a.requestPreviewOpen() {
 		return
 	}
-	result, err := importer.ParseWithOptions(normalized, importer.Options{})
+	command := normalized
+	if cleaned, ok := importer.ExtractCurl(normalized); ok {
+		command = cleaned
+	}
+	result, err := importer.ParseWithOptions(command, importer.Options{})
 	if err != nil || result.Request == nil {
 		detail := a.S.Import.InvalidCurl
 		if err != nil {
@@ -225,7 +229,8 @@ func (a *App) importClipboardCurlIntoNewTab() {
 	}
 	s.clipLastSeen = normalized
 	if len(result.Warnings) > 0 {
-		a.openImportCurl(normalized)
+		a.openImportCurl(command)
+		s.clipLastSeen = normalized
 		return
 	}
 	a.SelectSection(SectionAPIs)
@@ -251,6 +256,9 @@ func (a *App) importCurlFromClipboard() {
 		a.Toast(a.S.Import.ClipboardCurl, a.S.Import.ClipboardNotCurl, ui.ToastError)
 		return
 	}
+	if cleaned, ok := importer.ExtractCurl(text); ok {
+		text = cleaned
+	}
 	a.openImportCurl(text)
 }
 
@@ -274,6 +282,9 @@ func (a *App) readImportClipboard() {
 	}
 	s.invalidateReview()
 	s.paste = true
+	if cleaned, ok := importer.ExtractCurl(text); ok {
+		text = cleaned
+	}
 	s.input = text
 	s.fileName = ""
 }

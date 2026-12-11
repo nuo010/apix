@@ -10,6 +10,7 @@ import (
 	"github.com/apix/apix/internal/service"
 	"github.com/apix/apix/internal/service/fake"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 	"github.com/vivaui/viva/ui"
 )
@@ -88,19 +89,28 @@ func (h *harness) pump() {
 	}
 }
 
-// click presses the middle of the first control whose name starts with name.
+// click presses the middle of the control whose name starts with name.
+// Overlays win: a dialog control is chosen over a covered one with the same prefix.
 func (h *harness) click(name string) {
 	h.t.Helper()
+	var best gfx.Hit
+	found := false
 	for _, hit := range h.D.Snapshot().Hits {
-		if strings.HasPrefix(hit.Label, name) {
-			b := hit.Bounds
-			if err := h.D.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
-				h.t.Fatal(err)
-			}
-			return
+		if !strings.HasPrefix(hit.Label, name) {
+			continue
+		}
+		if !found || hit.Layer > best.Layer {
+			best = hit
+			found = true
 		}
 	}
-	h.t.Fatalf("no control named %q on screen; have %q", name, h.hitLabels())
+	if !found {
+		h.t.Fatalf("no control named %q on screen; have %q", name, h.hitLabels())
+	}
+	b := best.Bounds
+	if err := h.D.Click(b.X+b.Width/2, b.Y+b.Height/2); err != nil {
+		h.t.Fatal(err)
+	}
 }
 
 // typeInto clicks the field named name and types text into it.

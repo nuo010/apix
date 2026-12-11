@@ -403,8 +403,8 @@ func TestStudioRailContextMenuTogglesAndLeavesHiddenActivePage(t *testing.T) {
 	authMust(t, h.D.ClickButton(RailWidth/2, 700, gfx.PointerButtonSecondary))
 	h.pump()
 	h.click(h.App.S.Settings.CustomizeRail)
-	if h.App.Main != PageSettings || h.App.settings.section != studioAppearance {
-		t.Fatalf("Customize in Settings did not open Settings Appearance: main=%v section=%v", h.App.Main, h.App.settings.section)
+	if !h.App.settings.open || h.App.settings.section != studioAppearance {
+		t.Fatalf("Customize in Settings did not open Settings Appearance: open=%t section=%v", h.App.settings.open, h.App.settings.section)
 	}
 }
 
@@ -493,7 +493,7 @@ func TestStudioHeadlessCapture(t *testing.T) {
 		width, height int
 	}{
 		{"workbench", "light", SectionAPIs, PageWorkbench, 1586, 992},
-		{"settings", "dark", SectionSettings, PageSettings, 1586, 992},
+		{"settings", "dark", SectionAPIs, PageWorkbench, 1440, 900},
 		{"environments", "light", SectionEnvironments, PageWorkbench, 1586, 992},
 		{"compact", "dark", SectionAPIs, PageWorkbench, 960, 600},
 	} {
@@ -502,6 +502,9 @@ func TestStudioHeadlessCapture(t *testing.T) {
 		env.ActiveEnvID = "dev"
 		authMust(t, h.Svc.Settings.Save(env))
 		h.App.Section, h.App.Main = variant.section, variant.page
+		if variant.name == "settings" {
+			h.App.openSettings()
+		}
 		response := studioResponseFixture()
 		h.App.Active().Response = &response
 		page := ui.NewPage(ui.PageConfig{View: h.App.Page, Theme: &h.App.theme})

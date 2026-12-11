@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
@@ -22,6 +23,10 @@ func Curl(cmd string) (model.Request, error) {
 }
 
 func (c *conversion) curl(cmd string) (model.Request, error) {
+	// A copied chat message often has prose on the lines around the command.
+	if cleaned, ok := extractCurl(cmd); ok {
+		cmd = cleaned
+	}
 	if repaired, ok := dropAccidentalURLQuote(cmd); ok {
 		trial := &conversion{}
 		if r, err := trial.curlCommand(repaired); err == nil {
@@ -307,6 +312,244 @@ func looksURLEncoded(text string) bool {
 	return true
 }
 
+// ExtractCurl returns the curl command inside text. Copied chat messages keep
+// the surrounding sentences; those lines are not part of the command.
+func ExtractCurl(text string) (string, bool) {
+	return extractCurl(text)
+}
+
+func extractCurl(input string) (string, bool) {
+	if len(input) > MaxInputBytes {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" || trimmed[0] == '{' || trimmed[0] == '[' {
+		return "", false
+	}
+	for i, at := range curlStarts(input) {
+		if i == 8 {
+			break
+		}
+		if cmd, ok := shrinkCurlBlock(curlBlock(input[at:])); ok {
+			return cmd, true
+		}
+	}
+	return "", false
+}
+
+func curlStarts(s string) []int {
+	lower := strings.ToLower(s)
+	var at []int
+	for from := 0; from < len(lower); {
+		rel := strings.Index(lower[from:], "curl")
+		if rel < 0 {
+			break
+		}
+		i := from + rel
+		end := i + len("curl")
+		if strings.HasPrefix(lower[end:], ".exe") {
+			end += len(".exe")
+		}
+		if curlWordEdge(s, i, end) {
+			at = append(at, i)
+		}
+		from = end
+	}
+	return at
+}
+
+func curlWordEdge(s string, start, end int) bool {
+	if start > 0 {
+		r, size := utf8.DecodeLastRuneInString(s[:start])
+		if size > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_') {
+			return false
+		}
+	}
+	if end < len(s) {
+		r, size := utf8.DecodeRuneInString(s[end:])
+		if size > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// curlBlock keeps the command that starts at s and the lines joined to it with
+// a backslash or cmd caret. The next paragraph is someone else's message.
+func curlBlock(s string) string {
+	quote := byte(0)
+	end := len(s)
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if quote == '\'' {
+			if ch == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if quote == '"' {
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if ch == '"' {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\\' || ch == '^' {
+			j := i + 1
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
+				j++
+			}
+			if j < len(s) && (s[j] == '\n' || s[j] == '\r') {
+				i = j
+				if s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+					i++
+				}
+				continue
+			}
+			if ch == '\\' && i+1 < len(s) {
+				i++
+			}
+			continue
+		}
+		if ch == '\n' || ch == '\r' {
+			end = i
+			break
+		}
+		if ch == '$' && i+1 < len(s) && s[i+1] == '\'' {
+			quote = '\''
+			i++
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+		}
+	}
+	return strings.TrimSpace(s[:end])
+}
+
+func shrinkCurlBlock(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if curlCommandUseful(s) {
+		return s, true
+	}
+	// Keep a copied command that only needs the extra-quote repair. Dropping
+	// tokens here would discard the rest of that command.
+	if repaired, ok := dropAccidentalURLQuote(s); ok && curlCommandUseful(repaired) {
+		return s, true
+	}
+	for range 32 {
+		_, err := (&conversion{}).curlCommand(s)
+		if err != nil && strings.Contains(err.Error(), "shell operators") {
+			return "", false
+		}
+		cut := lastUnquotedSpace(s)
+		if cut < 0 {
+			return "", false
+		}
+		trailing := strings.TrimSpace(s[cut:])
+		head := strings.TrimSpace(s[:cut])
+		if trailing == "" || !droppableCurlProse(head, trailing) {
+			return "", false
+		}
+		s = head
+		if curlCommandUseful(s) {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+func curlCommandUseful(s string) bool {
+	r, err := (&conversion{}).curlCommand(s)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(r.URL, "://") || strings.Contains(r.URL, "{{")
+}
+
+func droppableCurlProse(head, trailing string) bool {
+	if strings.HasPrefix(trailing, "-") || strings.Contains(trailing, "://") || !hasProseRune(trailing) {
+		return false
+	}
+	return !curlOptionTakesValue(lastUnquotedWord(head))
+}
+
+func hasProseRune(s string) bool {
+	for _, r := range s {
+		if r > unicode.MaxASCII {
+			return true
+		}
+	}
+	return false
+}
+
+func lastUnquotedWord(s string) string {
+	cut := lastUnquotedSpace(s)
+	if cut < 0 {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(s[cut:])
+}
+
+func lastUnquotedSpace(s string) int {
+	quote := byte(0)
+	last := -1
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if quote == '\'' {
+			if ch == '\'' {
+				quote = 0
+			}
+			continue
+		}
+		if quote == '"' {
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if ch == '"' {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\\' && i+1 < len(s) {
+			i++
+			continue
+		}
+		if ch == '$' && i+1 < len(s) && s[i+1] == '\'' {
+			quote = '\''
+			i++
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+			continue
+		}
+		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
+			last = i
+		}
+	}
+	return last
+}
+
+func curlOptionTakesValue(word string) bool {
+	if word == "" || !strings.HasPrefix(word, "-") || strings.Contains(word, "=") {
+		return false
+	}
+	if !strings.HasPrefix(word, "--") && len(word) > 2 {
+		return false
+	}
+	switch word {
+	case "-X", "--request", "--url", "-H", "--header", "-d", "--data", "--data-raw", "--data-binary", "--data-ascii", "--data-urlencode", "-F", "--form", "-u", "--user", "-A", "--user-agent", "-e", "--referer", "--referrer", "-b", "--cookie":
+		return true
+	default:
+		return false
+	}
+}
+
 // shellWords supports bash quoting (including ANSI-C strings emitted by some
 // browsers) and cmd caret escaping. It only tokenizes: substitutions are literal.
 func shellWords(input string) ([]string, error) {
@@ -331,7 +574,7 @@ func shellWords(input string) ([]string, error) {
 	var words []string
 	var word strings.Builder
 	var quote byte
-	var active, ansi bool
+	var active, ansi, caretQuote bool
 	flush := func() {
 		if active {
 			words = append(words, word.String())
@@ -347,6 +590,21 @@ func shellWords(input string) ([]string, error) {
 			word.WriteByte('"')
 			active = true
 			i += 3
+			continue
+		}
+		// Chrome's current cmd copy wraps each value in ^"..."^. A caret-quote
+		// outside a normal quote starts that string; the matching caret-quote
+		// ends it. Inside a normal "...", ^" is still one literal quote.
+		if cmdMode && ch == '^' && i+1 < len(input) && input[i+1] == '"' {
+			i++
+			if quote == 0 {
+				quote, caretQuote, active = '"', true, true
+			} else if quote == '"' && caretQuote {
+				quote, caretQuote = 0, false
+			} else {
+				word.WriteByte('"')
+				active = true
+			}
 			continue
 		}
 		if cmdMode && ch == '^' && i+1 < len(input) {
@@ -406,7 +664,7 @@ func shellWords(input string) ([]string, error) {
 		}
 		if quote == '"' {
 			if ch == '"' {
-				quote = 0
+				quote, caretQuote = 0, false
 			} else {
 				word.WriteByte(ch)
 			}

@@ -122,7 +122,7 @@ func (a *App) syncSettings(c ui.C) {
 		settingsRow(c, labels.BackupPassword, status, func() {
 			if ui.Button(c, button).Outline().Disabled(s.running).Clicked() {
 				s.passwordOpen, s.showBackupPassword = true, false
-				s.editBackupPassword, s.errorText = "", ""
+				s.editBackupPassword, s.errorText = s.backupPassword, ""
 			}
 		})
 		ui.Divider(c)

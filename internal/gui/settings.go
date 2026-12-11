@@ -23,8 +23,38 @@ import (
 
 const settingsVersion = update.Current
 
-// settingsState holds the page's controls and folder-reveal effect.
+// The settings dialog stays inset from the window. The nav is only as wide as
+// the longest section name; the content column holds the rows. Its layer sits
+// under the default modal layer (widget base + 2) so update, sync, and cookie
+// dialogs open above it.
+const (
+	settingsDialogWidth  float32 = Space6 * 36
+	settingsDialogHeight float32 = Space6 * 26
+	settingsNavWidth             = Space6 * 7
+	settingsContentPad           = Space3
+	settingsDialogLayer  uint16  = 11
+	defaultModalLayer    uint16  = 12
+)
+
+func settingsDialogSize(bounds gfx.Rect) (width, height float32) {
+	width = min(settingsDialogWidth, max(bounds.Width-32, 1))
+	height = min(settingsDialogHeight, max(bounds.Height-32, 1))
+	return width, height
+}
+
+// settingsDialogBodyHeight is the dialog body under the title and above the
+// empty footer, so the section list can scroll instead of being clipped.
+func settingsDialogBodyHeight(metrics gfx.Metrics, dialogHeight float32) float32 {
+	padding := metrics.PadSurface + metrics.GapItem
+	header := metrics.FontSizeM + 3
+	body := dialogHeight - 2*padding - header - metrics.ControlHeight - metrics.GapItem*6
+	return max(body, metrics.ControlHeight*4)
+}
+
+// settingsState holds the dialog's controls and folder-reveal effect.
 type settingsState struct {
+	open                                     bool
+	dialogBody                               float32
 	section                                  studioSettingsSection
 	current                                  model.Settings
 	language                                 i18n.Lang
@@ -154,7 +184,6 @@ func (a *App) openUpdateDialog() {
 
 var settingsThemes = []string{"light", "dark", "system"}
 var settingsFontSizes = []string{themes.FontSizeSmall, themes.FontSizeMedium, themes.FontSizeLarge}
-var settingsAutoUpdateOptions = []bool{true, false}
 var settingsHistoryLimits = []int{50, 100, 200, 500, 1000}
 var settingsTimeouts = []int{10, 30, 60, 120, 300, model.NoTimeout}
 
@@ -214,12 +243,35 @@ func (a *App) declareSettingsEffects(c ui.C) {
 	a.declareSync(c)
 }
 
-func (a *App) openSettings() { a.Main = PageSettings }
+func (a *App) openSettings() { a.settings.open = true }
 
-// settingsDialog declares the settings page's optional dialogs.
+// settingsDialog declares the settings dialog and the dialogs it can open.
 func (a *App) settingsDialog(c ui.C) {
+	a.settingsModal(c)
 	a.syncDialog(c)
 	a.updateDialog(c)
+}
+
+func (a *App) settingsModal(c ui.C) {
+	if !a.settings.open {
+		return
+	}
+	width, height := settingsDialogSize(c.Bounds())
+	a.settings.dialogBody = settingsDialogBodyHeight(c.Theme().Metrics, height)
+	dialog := ui.Dialog(c, ui.DialogSpec{
+		Title: a.S.Settings.Title, Width: width, Height: height, Layer: settingsDialogLayer,
+		Scope: ui.ID(c.Key("settings-scope")), DismissID: ui.ID(c.Key("settings-dismiss")), CloseID: ui.ID(c.Key("settings-close")),
+	}).Body(func() {
+		metrics := c.Theme().Metrics
+		pad := metrics.PadSurface + metrics.GapItem
+		// The dialog title sits in an open header. This rule closes it, under the
+		// close button and out to the side borders.
+		ui.Slot(c).Absolute().Left(-pad).Right(-pad).Top(-(metrics.GapItem * 2)).Height(1).Background(c.Theme().Border)
+		a.settingsPage(c)
+	})
+	if dialog.Dismissed() {
+		a.settings.open = false
+	}
 }
 
 func (a *App) updateDialog(c ui.C) {
@@ -384,7 +436,7 @@ func (a *App) settingsPage(c ui.C) {
 	appearance := func() {
 		settingsCard(c, "", func() {
 			settingsRow(c, s.Theme, s.ThemeDescription, func() {
-				if ui.Choice(c, &mode, settingsThemes, a.settingsThemeLabel).Width(Space6 * 15).Changed() {
+				if ui.Choice(c, &mode, settingsThemes, a.settingsThemeLabel).Width(Space6 * 14).Changed() {
 					state.current.Theme = mode
 					a.saveSettingsAfter(c, state.current)
 				}
@@ -565,7 +617,7 @@ func (a *App) settingsPage(c ui.C) {
 			}
 			ui.Divider(c)
 			settingsRow(c, s.AutoUpdate, s.AutoUpdateDescription, func() {
-				if ui.Choice(c, &autoUpdate, settingsAutoUpdateOptions, a.settingsAutoUpdateLabel).Changed() {
+				if settingsSwitch(c, &autoUpdate, "").Label(s.AutoUpdate).Changed() {
 					state.current.DisableAutoUpdate = !autoUpdate
 					a.saveSettingsAfter(c, state.current)
 				}
@@ -586,25 +638,19 @@ func settingsResponseLimitValid(text string, maxValue uint64, zeroUnlimited bool
 
 func (a *App) railVisibilitySettingsCard(c ui.C) {
 	state, s, theme := &a.settings, &a.S.Settings, c.Theme()
-	ui.Column(c).FillWidth().PadX(Space4).PadY(Space2).Gap(Space1).
-		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
-			ui.Text(c, s.NavigationRail).Bold().Color(theme.Primary).Grow(1).Ellipsis()
+	ui.Column(c).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).MarginBottom(Space1).Children(func() {
+			ui.Text(c, s.NavigationRail).Bold().Grow(1).Ellipsis()
 			if ui.Button(c, s.ResetRail).Outline().Disabled(!state.current.HiddenRail.AnyHidden()).Clicked() {
 				state.current.HiddenRail = model.RailHidden{}
 				a.saveSettingsAfter(c, state.current)
 			}
 		})
-		ui.Wrap(c, s.NavigationRailDescription).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS)
-		for rowStart := railItemID(0); rowStart < railItemCount; rowStart += 2 {
+		ui.Wrap(c, s.NavigationRailDescription).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS).MarginBottom(Space1)
+		for id := railItemID(0); id < railItemCount; id++ {
 			ui.Divider(c)
-			ui.Row(c.KeyInt(int(rowStart))).FillWidth().Gap(Space4).PadY(Space1).Items(ui.Center).Children(func() {
-				a.railVisibilityToggleCell(c, rowStart)
-				if next := rowStart + 1; next < railItemCount {
-					a.railVisibilityToggleCell(c, next)
-				} else {
-					ui.Row(c).Basis(0).Grow(1).MinWidth(0)
-				}
+			ui.Row(c.KeyInt(int(id))).FillWidth().PadY(Space2).Items(ui.Center).Children(func() {
+				a.railVisibilityToggleCell(c, id)
 			})
 		}
 	})
@@ -662,12 +708,11 @@ func (a *App) ensureDiagnostics() {
 }
 
 func (a *App) buildInfoCard(c ui.C) {
-	state, s, theme := &a.settings, &a.S.Settings, c.Theme()
+	state, s := &a.settings, &a.S.Settings
 	a.ensureDiagnostics()
-	ui.Column(c).FillWidth().PadX(Space4).PadY(Space2).
-		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
+	ui.Column(c).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).MarginBottom(Space1).Children(func() {
-			ui.Text(c, s.BuildInfo).Bold().Color(theme.Primary).Grow(1).MinWidth(0).Ellipsis()
+			ui.Text(c, s.BuildInfo).Bold().Grow(1).MinWidth(0).Ellipsis()
 			if ui.Button(c, s.CopyDiagnostics).Icon(icons.Copy).Outline().Shrink(0).Clicked() {
 				report := state.diagReport
 				c.After(func() {
@@ -696,22 +741,21 @@ func settingsInfoRow(c ui.C, label, value string) {
 }
 
 func settingsCard(c ui.C, title string, body func()) {
-	theme := c.Theme()
-	ui.Column(c).FillWidth().PadX(Space4).PadY(Space2).
-		Background(theme.Card).Border(1, theme.Border).Radius(theme.Metrics.RadiusSurface).Children(func() {
+	ui.Column(c).FillWidth().Children(func() {
 		if title != "" {
-			ui.Text(c, title).Bold().Color(theme.Primary).MarginBottom(Space1)
+			ui.Text(c, title).Bold().MarginBottom(Space2)
 		}
 		body()
 	})
 }
 
 func settingsRow(c ui.C, title, description string, control func()) {
+	theme := c.Theme()
 	ui.Row(c).FillWidth().Gap(Space4).PadY(Space2).Items(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
 			ui.Wrap(c, title).FillWidth()
 			if description != "" {
-				ui.Wrap(c, description).FillWidth().Muted().FontSize(c.Theme().Metrics.FontSizeS)
+				ui.Wrap(c, description).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS)
 			}
 		})
 		ui.Row(c).Shrink(0).Items(ui.Center).Gap(Space2).Children(control)
@@ -756,13 +800,6 @@ func (a *App) settingsLanguageLabel(lang i18n.Lang) string {
 		return a.S.Settings.English
 	}
 	return a.S.Settings.Chinese
-}
-
-func (a *App) settingsAutoUpdateLabel(enabled bool) string {
-	if enabled {
-		return a.S.Settings.AutoUpdateYes
-	}
-	return a.S.Settings.AutoUpdateNo
 }
 
 func (a *App) settingsHistoryLabel(limit int) string {
@@ -813,7 +850,8 @@ func revealSettingsFolder(ctx context.Context, dir string) (struct{}, error) {
 func (a *App) mcpSettingsCard(c ui.C) {
 	theme, labels := c.Theme(), a.S.MCP
 	cfgJSON := mcp.ClientConfigJSON("apix-mcp", a.settings.dir)
-	studioCard(c, labels.Title, icons.SquareTerminal, func() {
+	ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+		ui.Text(c, labels.Title).Bold()
 		ui.Wrap(c, labels.Description).FillWidth().Muted().FontSize(theme.Metrics.FontSizeS)
 		ui.Text(c, labels.ToolsLabel).FontSize(theme.Metrics.FontSizeS).Muted().Ellipsis()
 		ui.Paragraph(c, cfgJSON, 8).Mono().FillWidth().Pad(Space2).

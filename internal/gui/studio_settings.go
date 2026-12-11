@@ -36,25 +36,35 @@ func (a *App) studioSettingsPage(c ui.C, mode string, appearance, general, reque
 		{labels.Integrations, icons.SquareTerminal, integrations},
 		{labels.About, icons.Info, about},
 	}
-	ui.Row(c).Fill().Children(func() {
-		ui.Column(c).Width(Space6 * 8).Shrink(0).FillHeight().Pad(Space3).Gap(Space2).
-			Background(a.palette.Sidebar).FocusGroup(ui.FocusVertical).Children(func() {
-			ui.Text(c, labels.Title).FontSize(theme.Metrics.FontSizeL).Bold().Pad(Space2)
-			ui.Divider(c)
+	// The dialog header already names the panel. This row is the section list
+	// and the selected section; only the section scrolls.
+	row := ui.Row(c).FillWidth().MinHeight(0).Gap(Space2)
+	if a.settings.dialogBody > 0 {
+		row = row.Height(a.settings.dialogBody)
+	} else {
+		row = row.Fill()
+	}
+	row.Children(func() {
+		ui.Column(c).Width(settingsNavWidth).Shrink(0).FillHeight().PadY(Space1).Gap(Space1).
+			FocusGroup(ui.FocusVertical).Children(func() {
 			for index, section := range sections {
 				selected := a.settings.section == studioSettingsSection(index)
-				color := theme.Foreground
+				color := theme.MutedForeground
+				text := theme.Foreground
 				button := ui.ButtonBase(c.KeyInt(index), section.label).FillWidth().Height(theme.Metrics.ControlHeight).
-					Justify(ui.Start).Gap(Space2).PadX(Space3).Radius(theme.Metrics.RadiusControl).
+					Justify(ui.Start).Gap(Space2).PadX(Space2).Radius(theme.Metrics.RadiusControl).
 					Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Muted)).
-					Focus(ui.Look{}.Ring(3, theme.Ring)).Transition()
+					Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 				if selected {
 					button.Background(theme.Accent)
-					color = theme.AccentForeground
+					button.Hover(ui.Look{}.Background(theme.Accent))
+					button.Pressed(ui.Look{}.Background(theme.Accent))
+					color = theme.Primary
+					text = theme.AccentForeground
 				}
 				button.Children(func() {
 					ui.Icon(c, section.icon).Size(Space4, Space4).Color(color)
-					ui.Text(c, section.label).Color(color).Ellipsis()
+					ui.Text(c, section.label).Color(text).Ellipsis()
 				})
 				if button.Clicked() {
 					c.After(func() { a.settings.section = studioSettingsSection(index) })
@@ -63,11 +73,14 @@ func (a *App) studioSettingsPage(c ui.C, mode string, appearance, general, reque
 		})
 		ui.Divider(c).Vertical()
 		section := a.settings.section
-		ui.Scroll(c.KeyInt(int(section))).Grow(1).MinWidth(0).FillHeight().Scrollbars().Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Pad(Space4).Gap(Space4).Children(func() {
+		content := ui.Scroll(c.KeyInt(int(section))).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Scrollbars()
+		if a.settings.dialogBody > 0 {
+			content = content.Height(a.settings.dialogBody)
+		}
+		content.Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Pad(settingsContentPad).Gap(Space4).Children(func() {
 				ui.Text(c, sections[section].label).FontSize(theme.Metrics.FontSizeL).Bold().Ellipsis()
 				sections[section].view()
-
 			})
 		})
 	})
@@ -83,23 +96,29 @@ func (a *App) studioThemePreview(c ui.C, mode string) {
 			fmt.Sprintf(labels.PreviewTheme, darkLabel),
 		}
 	}
-	studioCard(c, labels.ThemePreview, icons.Eye, func() {
+	ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
+			ui.Icon(c, icons.Eye).Size(Space4, Space4).Color(theme.MutedForeground)
+			ui.Text(c, labels.ThemePreview).Bold()
+		})
 		ui.Row(c).FillWidth().Gap(Space3).FocusGroup(ui.FocusHorizontal).Children(func() {
 			for index, option := range settingsThemes[:2] {
 				label := a.settingsThemeLabel(option)
 				previewTheme, palette := themes.Resolve(option == "dark")
 				selected := mode == option || mode == "system" && a.Dark() == (option == "dark")
 				kc := c.KeyInt(index)
-				tile := ui.Column(kc).Basis(0).Grow(1).MinWidth(0).Pad(Space1).Gap(Space1).Items(ui.Center).
-					Radius(theme.Metrics.RadiusSurface).HitWith(ui.ID(kc), a.settings.previewLabels[index], gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).
+				tile := ui.Column(kc).Basis(0).Grow(1).MinWidth(0).Pad(Space2).Gap(Space1).Items(ui.Center).
+					Radius(theme.Metrics.RadiusControl).Border(1, theme.Border).
+					HitWith(ui.ID(kc), a.settings.previewLabels[index], gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).
 					Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Muted)).
-					Focus(ui.Look{}.Ring(3, theme.Ring)).Transition()
+					Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 				if selected {
 					tile.Border(1, theme.Primary).Background(theme.Accent)
-					tile.Hover(ui.Look{}.Background(theme.Accent).Shadow(themes.ShadowControl))
+					tile.Hover(ui.Look{}.Background(theme.Accent))
+					tile.Pressed(ui.Look{}.Background(theme.Accent))
 				}
 				tile.Children(func() {
-					ui.Slot(c).FillWidth().Height(Space6 * 4).Radius(theme.Metrics.RadiusSurface).Clip().
+					ui.Slot(c).FillWidth().Height(Space6 * 3).Radius(theme.Metrics.RadiusControl).Clip().
 						Draw(func(context *ui.DrawContext) { drawStudioThemePreview(context, previewTheme, palette) })
 					ui.Text(c, label).FontSize(theme.Metrics.FontSizeS).Bold().Ellipsis()
 				})
