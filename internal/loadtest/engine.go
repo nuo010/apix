@@ -77,6 +77,7 @@ type Report struct {
 	Trend      []TrendPoint   `json:"trend"`
 	ResultTree []SampleResult `json:"resultTree"`
 	WorkerID   string         `json:"workerId,omitempty"`
+	Stopped    bool           `json:"stopped,omitempty"`
 	// RawLatencies is populated optionally for distributed percentile merging.
 	RawLatencies []float64 `json:"rawLatencies,omitempty"`
 }
@@ -281,6 +282,10 @@ type RunOptions struct {
 
 // Run executes plan to completion or context cancellation and returns the final Report.
 func Run(ctx context.Context, plan Plan, opts RunOptions) (Report, error) {
+	return runShard(ctx, plan, opts, 0, 1)
+}
+
+func runShard(ctx context.Context, plan Plan, opts RunOptions, shardIndex, shardCount int) (Report, error) {
 	if err := plan.Validate(); err != nil {
 		return Report{}, err
 	}
@@ -325,12 +330,10 @@ func Run(ctx context.Context, plan Plan, opts RunOptions) (Report, error) {
 	}
 
 	var wg sync.WaitGroup
-	for vu := 1; vu <= maxVUs; vu++ {
-		wg.Add(1)
-		go func(vuID int) {
-			defer wg.Done()
-			runVU(runCtx, vuID, startTime, plan, sender, collector, &activeCount)
-		}(vu)
+	for offset := shardIndex; offset < maxVUs; offset += shardCount {
+		wg.Go(func() {
+			runVU(runCtx, offset+1, startTime, plan, sender, collector, &activeCount)
+		})
 	}
 	wg.Wait()
 	if progressDone != nil {
@@ -340,7 +343,9 @@ func Run(ctx context.Context, plan Plan, opts RunOptions) (Report, error) {
 		<-progressDone
 	}
 	collector.Finish()
-	return collector.Snapshot(opts.IncludeRaw), nil
+	report := collector.Snapshot(opts.IncludeRaw)
+	report.Stopped = ctx.Err() != nil
+	return report, nil
 }
 
 func runVU(ctx context.Context, vuID int, startTime time.Time, plan Plan, sender service.RequestService, collector *Collector, activeCount *atomic.Int32) {
@@ -359,9 +364,13 @@ func runVU(ctx context.Context, vuID int, startTime time.Time, plan Plan, sender
 			if ctx.Err() != nil {
 				return
 			}
-			target := ComputeTargetVUs(plan.ThreadGroup, time.Since(startTime))
+			elapsed := time.Since(startTime)
+			target := ComputeTargetVUs(plan.ThreadGroup, elapsed)
 			if vuID <= target {
 				break
+			}
+			if plan.ThreadGroup.Mode == ModeSpike && plan.ThreadGroup.spikeEnded(elapsed) {
+				return
 			}
 			if !sleepContext(ctx, 25*time.Millisecond) {
 				return

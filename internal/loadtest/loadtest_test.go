@@ -165,6 +165,83 @@ func TestRunChainedExtractorsAndExport(t *testing.T) {
 	}
 }
 
+func TestDistributedWorkerBudget(t *testing.T) {
+	for _, group := range []ThreadGroup{
+		{Mode: ModeFixed, Concurrency: 1, Iterations: 4},
+		{Mode: ModeRampUp, Concurrency: 3, Iterations: 2, RampUpMs: 40},
+		{Mode: ModeStairs, Concurrency: 3, Iterations: 2, StairSteps: 3, StairHoldMs: 25},
+		{Mode: ModeSpike, Concurrency: 5, Iterations: 2, SpikeBase: 1, SpikePeak: 2, SpikeAtMs: 25, SpikeDurationMs: 750},
+	} {
+		t.Run(string(group.Mode), func(t *testing.T) {
+			var hits atomic.Int64
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer target.Close()
+			master := NewMasterCoordinator(nil)
+			for range 2 {
+				worker := httptest.NewServer((&WorkerServer{Sender: request.New()}).Handler())
+				t.Cleanup(worker.Close)
+				master.Register(worker.URL)
+			}
+			plan := DefaultPlan("Distributed budget")
+			plan.ThreadGroup = group
+			plan.Steps[0].Request.URL = target.URL
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			report, err := master.Execute(ctx, plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := int64(group.MaxConcurrency() * group.Iterations)
+			if hits.Load() != want || report.Metrics.TotalRequests != want || report.Stopped {
+				t.Fatalf("target hits = %d, report requests = %d, want %d", hits.Load(), report.Metrics.TotalRequests, want)
+			}
+			vus := make(map[int]int)
+			for _, sample := range report.ResultTree {
+				vus[sample.VUID]++
+			}
+			for vu := 1; vu <= group.MaxConcurrency(); vu++ {
+				if vus[vu] != group.Iterations {
+					t.Fatalf("VU %d recorded %d iterations, want %d", vu, vus[vu], group.Iterations)
+				}
+			}
+		})
+	}
+}
+
+func TestDistributedStopReturnsCurrentPartialReport(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	stop, stopRun := context.WithCancel(t.Context())
+	defer stopRun()
+	var hits atomic.Int64
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 2 {
+			stopRun()
+			select {
+			case <-r.Context().Done():
+			case <-ctx.Done():
+			}
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+	worker := httptest.NewServer((&WorkerServer{Sender: request.New()}).Handler())
+	defer worker.Close()
+	master := NewMasterCoordinator(nil)
+	master.Register(worker.URL)
+	plan := DefaultPlan("Stopped run")
+	plan.ThreadGroup = ThreadGroup{Mode: ModeFixed, Concurrency: 1, Iterations: 3}
+	plan.Steps[0].Request.URL = target.URL
+	report, err := master.ExecuteWithStop(ctx, plan, stop)
+	if err != nil || !report.Stopped || report.Metrics.TotalRequests != 1 || hits.Load() != 2 {
+		t.Fatalf("stop report = %+v, hits = %d, error = %v", report, hits.Load(), err)
+	}
+}
+
 func TestDistributedMasterWorker(t *testing.T) {
 	var hits atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

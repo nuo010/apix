@@ -12,13 +12,15 @@ import (
 	"time"
 
 	"github.com/apix/apix/internal/service"
+	"github.com/apix/apix/internal/storage"
 )
 
 // WorkerTask is dispatched by a MasterCoordinator to a WorkerServer.
 type WorkerTask struct {
-	Plan       Plan `json:"plan"`
-	ShardIndex int  `json:"shardIndex"`
-	ShardCount int  `json:"shardCount"`
+	Plan       Plan   `json:"plan"`
+	ShardIndex int    `json:"shardIndex"`
+	ShardCount int    `json:"shardCount"`
+	RunID      string `json:"runId,omitempty"`
 }
 
 // WorkerHealth is returned by GET /health on a WorkerServer.
@@ -40,27 +42,58 @@ func (w *WorkerServer) Handler() http.Handler {
 		rw.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(rw).Encode(WorkerHealth{WorkerID: w.ID, Status: "ok"})
 	})
-	mux.HandleFunc("/execute", func(rw http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
+	var runs sync.Map
+	execute := func(rw http.ResponseWriter, r *http.Request) {
 		var task WorkerTask
 		if err := json.NewDecoder(r.Body).Decode(&task); err != nil {
 			http.Error(rw, "invalid task payload", http.StatusBadRequest)
 			return
 		}
-		rep, err := Run(r.Context(), task.Plan, RunOptions{
-			Sender:     w.Sender,
-			IncludeRaw: true,
-		})
+		if err := task.Plan.Validate(); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		ctx := r.Context()
+		if r.URL.Path == "/execute" {
+			task.ShardIndex, task.ShardCount = 0, 1
+		} else {
+			if task.ShardCount < 1 || task.ShardCount > task.Plan.ThreadGroup.MaxConcurrency() ||
+				task.ShardIndex < 0 || task.ShardIndex >= task.ShardCount || task.RunID == "" {
+				http.Error(rw, "invalid load shard", http.StatusBadRequest)
+				return
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			if _, loaded := runs.LoadOrStore(task.RunID, cancel); loaded {
+				http.Error(rw, "load shard already running", http.StatusConflict)
+				return
+			}
+			defer runs.Delete(task.RunID)
+			// Acknowledge registration so a stop request cannot overtake the start.
+			rw.Header().Set("Content-Type", "application/json")
+			if err := http.NewResponseController(rw).Flush(); err != nil {
+				return
+			}
+		}
+		rep, err := runShard(ctx, task.Plan, RunOptions{Sender: w.Sender, IncludeRaw: true}, task.ShardIndex, task.ShardCount)
 		if err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
 			return
 		}
 		rep.WorkerID = w.ID
-		rw.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/execute" {
+			rw.Header().Set("Content-Type", "application/json")
+		}
 		_ = json.NewEncoder(rw).Encode(rep)
+	}
+	mux.HandleFunc("POST /execute", execute)
+	mux.HandleFunc("POST /execute-shard", execute)
+	mux.HandleFunc("POST /stop-shard/{id}", func(rw http.ResponseWriter, r *http.Request) {
+		if cancel, ok := runs.Load(r.PathValue("id")); ok {
+			cancel.(context.CancelFunc)()
+		}
+		rw.WriteHeader(http.StatusNoContent)
 	})
 	return mux
 }
@@ -97,37 +130,13 @@ func (m *MasterCoordinator) Workers() []string {
 	return slices.Clone(m.workers)
 }
 
-// SlicePlan partitions plan's concurrency across shardCount workers for shardIndex.
-func SlicePlan(plan Plan, shardIndex, shardCount int) Plan {
-	sliced := plan.Clone()
-	if shardCount <= 1 {
-		return sliced
-	}
-	splitInt := func(total int) int {
-		if total <= 0 {
-			return 0
-		}
-		base := total / shardCount
-		rem := total % shardCount
-		if shardIndex < rem {
-			base++
-		}
-		if base < 1 && total > 0 && shardIndex == 0 {
-			return 1
-		}
-		return base
-	}
-	sliced.ThreadGroup.Concurrency = max(1, splitInt(plan.ThreadGroup.Concurrency))
-	if plan.ThreadGroup.Mode == ModeSpike {
-		sliced.ThreadGroup.SpikeBase = max(1, splitInt(plan.ThreadGroup.SpikeBase))
-		sliced.ThreadGroup.SpikePeak = max(1, splitInt(plan.ThreadGroup.SpikePeak))
-	}
-	return sliced
+// Execute runs the plan across workers and aggregates the reports.
+func (m *MasterCoordinator) Execute(ctx context.Context, plan Plan) (Report, error) {
+	return m.ExecuteWithStop(ctx, plan, context.Background())
 }
 
-// Execute dispatches sliced plans to all registered workers in parallel and
-// returns the aggregated Report.
-func (m *MasterCoordinator) Execute(ctx context.Context, plan Plan) (Report, error) {
+// ExecuteWithStop asks workers to finalize their reports when stop is canceled, while ctx owns the connections.
+func (m *MasterCoordinator) ExecuteWithStop(ctx context.Context, plan Plan, stop context.Context) (Report, error) {
 	workers := m.Workers()
 	if len(workers) == 0 {
 		return Report{}, errors.New("no workers registered")
@@ -136,6 +145,8 @@ func (m *MasterCoordinator) Execute(ctx context.Context, plan Plan) (Report, err
 		return Report{}, err
 	}
 
+	workers = workers[:min(len(workers), plan.ThreadGroup.MaxConcurrency())]
+	runID := storage.NewID()
 	type result struct {
 		rep Report
 		err error
@@ -147,11 +158,12 @@ func (m *MasterCoordinator) Execute(ctx context.Context, plan Plan) (Report, err
 		go func(idx int, baseURL string) {
 			defer wg.Done()
 			task := WorkerTask{
-				Plan:       SlicePlan(plan, idx, len(workers)),
+				Plan:       plan,
 				ShardIndex: idx,
 				ShardCount: len(workers),
+				RunID:      runID,
 			}
-			rep, err := m.dispatchOne(ctx, baseURL, task)
+			rep, err := m.dispatchOne(ctx, baseURL, task, stop)
 			results[idx] = result{rep: rep, err: err}
 		}(i, wurl)
 	}
@@ -167,12 +179,14 @@ func (m *MasterCoordinator) Execute(ctx context.Context, plan Plan) (Report, err
 	return AggregateReports(plan, reports), nil
 }
 
-func (m *MasterCoordinator) dispatchOne(ctx context.Context, baseURL string, task WorkerTask) (Report, error) {
+func (m *MasterCoordinator) dispatchOne(ctx context.Context, baseURL string, task WorkerTask, stop context.Context) (Report, error) {
 	body, err := json.Marshal(task)
 	if err != nil {
 		return Report{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/execute", bytes.NewReader(body))
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/execute-shard", bytes.NewReader(body))
 	if err != nil {
 		return Report{}, err
 	}
@@ -184,6 +198,25 @@ func (m *MasterCoordinator) dispatchOne(ctx context.Context, baseURL string, tas
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return Report{}, fmt.Errorf("worker returned HTTP %d", resp.StatusCode)
+	}
+	if stop.Done() != nil {
+		unregister := context.AfterFunc(stop, func() {
+			stopCtx, done := context.WithTimeout(ctx, 2*time.Second)
+			defer done()
+			request, err := http.NewRequestWithContext(stopCtx, http.MethodPost, baseURL+"/stop-shard/"+task.RunID, nil)
+			if err == nil {
+				var response *http.Response
+				response, err = m.client.Do(request)
+				if err == nil {
+					response.Body.Close()
+					if response.StatusCode == http.StatusNoContent {
+						return
+					}
+				}
+			}
+			cancel()
+		})
+		defer unregister()
 	}
 	var rep Report
 	if err := json.NewDecoder(resp.Body).Decode(&rep); err != nil {
@@ -207,6 +240,7 @@ func AggregateReports(plan Plan, reports []Report) Report {
 	trendMap := make(map[int]*trendBucket)
 
 	for i, r := range reports {
+		out.Stopped = out.Stopped || r.Stopped
 		if i == 0 || (!r.StartedAt.IsZero() && (out.StartedAt.IsZero() || r.StartedAt.Before(out.StartedAt))) {
 			out.StartedAt = r.StartedAt
 		}

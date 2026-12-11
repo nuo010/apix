@@ -9,6 +9,18 @@ type P3Features struct {
 	LoadTestRun         string
 	LoadTestStop        string
 	LoadTestRunning     string
+	LoadTestStopping    string
+	LoadTestStopped     string
+	LoadTestCompleted   string
+	LoadTestFailed      string
+	LoadTestByDuration  string
+	LoadTestByIteration string
+	LoadTestIterations  string
+	LoadTestBadNumber   string
+	LoadTestBadSpike    string
+	LoadTestBadMode     string
+	LoadTestBadTarget   string
+	LoadTestBadWorker   string
 	LoadTestExportJSON  string
 	LoadTestExportCSV   string
 	LoadTestMode        string
@@ -80,6 +92,18 @@ var p3Zh = P3Features{
 	LoadTestRun:         "开始压测",
 	LoadTestStop:        "停止压测",
 	LoadTestRunning:     "压测运行中…",
+	LoadTestStopping:    "正在停止压测…",
+	LoadTestStopped:     "压测已停止 · 本轮部分结果",
+	LoadTestCompleted:   "压测已完成",
+	LoadTestFailed:      "压测执行失败",
+	LoadTestByDuration:  "按时长",
+	LoadTestByIteration: "按迭代次数",
+	LoadTestIterations:  "每个虚拟用户的迭代次数",
+	LoadTestBadNumber:   "「%s」请输入不小于 %d 且在支持范围内的整数。",
+	LoadTestBadSpike:    "峰值并发不能小于基线并发。",
+	LoadTestBadMode:     "请选择有效的负载模式。",
+	LoadTestBadTarget:   "请为第 %d 个步骤填写有效的 HTTP 或 HTTPS 地址。",
+	LoadTestBadWorker:   "第 %d 个 Worker 地址无效，请填写 HTTP 或 HTTPS 基础地址。",
 	LoadTestExportJSON:  "导出 JSON",
 	LoadTestExportCSV:   "导出 CSV",
 	LoadTestMode:        "负载模式",
@@ -150,6 +174,18 @@ var p3En = P3Features{
 	LoadTestRun:         "Start Load Test",
 	LoadTestStop:        "Stop",
 	LoadTestRunning:     "Load test running…",
+	LoadTestStopping:    "Stopping load test…",
+	LoadTestStopped:     "Load test stopped · partial results",
+	LoadTestCompleted:   "Load test completed",
+	LoadTestFailed:      "Load test failed",
+	LoadTestByDuration:  "By Duration",
+	LoadTestByIteration: "By Iteration Count",
+	LoadTestIterations:  "Iterations per VU",
+	LoadTestBadNumber:   "%s must be a supported integer of at least %d.",
+	LoadTestBadSpike:    "Peak VUs must be at least the baseline VUs.",
+	LoadTestBadMode:     "Choose a supported load mode.",
+	LoadTestBadTarget:   "Enter a valid HTTP or HTTPS address for step %d.",
+	LoadTestBadWorker:   "Enter a valid HTTP or HTTPS base URL for worker %d.",
 	LoadTestExportJSON:  "Export JSON",
 	LoadTestExportCSV:   "Export CSV",
 	LoadTestMode:        "Load Mode",

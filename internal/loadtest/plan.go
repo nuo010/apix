@@ -9,6 +9,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/apix/apix/internal/model"
@@ -102,6 +104,7 @@ func DefaultPlan(name string) Plan {
 			Mode:            ModeFixed,
 			Concurrency:     5,
 			DurationMs:      5000,
+			Iterations:      1,
 			RampUpMs:        2000,
 			StairSteps:      3,
 			StairHoldMs:     1500,
@@ -138,17 +141,24 @@ func (p Plan) Validate() error {
 		return errors.New("load plan requires at least one step")
 	}
 	for i, s := range p.Steps {
-		if s.Request.URL == "" {
+		if strings.TrimSpace(s.Request.URL) == "" {
 			return fmt.Errorf("step %d (%s) has empty URL", i+1, s.Name)
 		}
 	}
-	if p.ThreadGroup.Concurrency <= 0 && p.ThreadGroup.Mode != ModeSpike {
+	tg := p.ThreadGroup
+	if tg.Mode != "" && !slices.Contains(LoadModes, tg.Mode) {
+		return fmt.Errorf("unsupported load mode %q", tg.Mode)
+	}
+	if tg.Concurrency <= 0 && tg.Mode != ModeSpike {
 		return errors.New("concurrency must be positive")
 	}
-	if p.ThreadGroup.Mode == ModeSpike && p.ThreadGroup.SpikePeak <= 0 && p.ThreadGroup.Concurrency <= 0 {
+	if tg.Mode == ModeSpike && tg.SpikePeak <= 0 && tg.Concurrency <= 0 {
 		return errors.New("spike peak concurrency must be positive")
 	}
-	if p.ThreadGroup.DurationMs <= 0 && p.ThreadGroup.Iterations <= 0 {
+	if tg.DurationMs < 0 || int64(tg.DurationMs) > math.MaxInt64/int64(time.Millisecond) {
+		return errors.New("durationMs is outside the supported range")
+	}
+	if tg.Iterations < 0 || (tg.DurationMs == 0 && tg.Iterations == 0) {
 		return errors.New("either durationMs or iterations must be positive")
 	}
 	return nil
@@ -156,19 +166,19 @@ func (p Plan) Validate() error {
 
 // MaxConcurrency returns the maximum number of virtual users that tg may run.
 func (tg ThreadGroup) MaxConcurrency() int {
-	n := tg.Concurrency
 	if tg.Mode == ModeSpike {
-		if tg.SpikePeak > n {
-			n = tg.SpikePeak
-		}
-		if tg.SpikeBase > n {
-			n = tg.SpikeBase
-		}
+		_, peak := tg.spikeConcurrency()
+		return peak
 	}
-	if n < 1 {
-		n = 1
+	return max(1, tg.Concurrency)
+}
+
+func (tg ThreadGroup) spikeConcurrency() (base, peak int) {
+	base, peak = max(1, tg.SpikeBase), tg.SpikePeak
+	if peak < base {
+		peak = max(base, tg.Concurrency)
 	}
-	return n
+	return base, peak
 }
 
 // ComputeTargetVUs returns the desired active virtual user count at elapsed
@@ -222,30 +232,23 @@ func ComputeTargetVUs(tg ThreadGroup, elapsed time.Duration) int {
 		}
 		return v
 	case ModeSpike:
-		base := tg.SpikeBase
-		if base < 1 {
-			base = 1
-		}
-		peak := tg.SpikePeak
-		if peak < base {
-			peak = target
-		}
-		if peak < base {
-			peak = base
-		}
-		ms := elapsed.Milliseconds()
-		start := int64(tg.SpikeAtMs)
-		dur := int64(tg.SpikeDurationMs)
-		if dur <= 0 {
-			dur = 1000
-		}
-		if ms >= start && ms < start+dur {
+		base, peak := tg.spikeConcurrency()
+		if elapsed.Milliseconds() >= int64(tg.SpikeAtMs) && !tg.spikeEnded(elapsed) {
 			return peak
 		}
 		return base
 	default: // ModeFixed
 		return target
 	}
+}
+
+func (tg ThreadGroup) spikeEnded(elapsed time.Duration) bool {
+	duration := tg.SpikeDurationMs
+	if duration <= 0 {
+		duration = 1000
+	}
+	start := int64(max(0, tg.SpikeAtMs))
+	return elapsed.Milliseconds()-start >= int64(duration)
 }
 
 // LoadConfig reads performance_config.json from dir. Missing file returns empty slice.

@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/loadtest"
@@ -23,6 +27,8 @@ type loadtestState struct {
 	selected     int
 	concurrency  string
 	durationMs   string
+	iterations   string
+	byIterations bool
 	rampUpMs     string
 	stairSteps   string
 	stairHoldMs  string
@@ -38,12 +44,15 @@ type loadtestState struct {
 	exportEffect *ui.EffectState[struct{}, *loadtestExportWork]
 	report       *loadtest.Report
 	lastErr      string
+	runFailed    bool
+	stopRun      context.CancelFunc
 }
 
 type loadtestRunWork struct {
 	plan    loadtest.Plan
 	workers []string
 	sender  service.RequestService
+	stop    context.Context
 }
 
 type loadtestExportWork struct {
@@ -87,7 +96,9 @@ func (s *loadtestState) syncFieldsFromSelected() {
 	s.syncedPlanID = p.ID
 	tg := p.ThreadGroup
 	s.concurrency = strconv.Itoa(tg.Concurrency)
+	s.byIterations = tg.DurationMs == 0
 	s.durationMs = strconv.Itoa(tg.DurationMs)
+	s.iterations = strconv.Itoa(tg.Iterations)
 	s.rampUpMs = strconv.Itoa(tg.RampUpMs)
 	s.stairSteps = strconv.Itoa(tg.StairSteps)
 	s.stairHoldMs = strconv.Itoa(tg.StairHoldMs)
@@ -97,26 +108,96 @@ func (s *loadtestState) syncFieldsFromSelected() {
 	s.spikeDurMs = strconv.Itoa(tg.SpikeDurationMs)
 }
 
-func (s *loadtestState) applyFieldsToSelected() {
-	p := s.currentPlan()
-	if p == nil {
-		return
+func (a *App) loadTestParameters(tg loadtest.ThreadGroup) (loadtest.ThreadGroup, error) {
+	s, l := &a.loadtest, a.S.P3
+	if tg.Mode == "" {
+		tg.Mode = loadtest.ModeFixed
 	}
-	parsePos := func(val string, fallback int) int {
-		if n, err := strconv.Atoi(strings.TrimSpace(val)); err == nil && n >= 0 {
-			return n
+	if !slices.Contains(loadtest.LoadModes, tg.Mode) {
+		return tg, fmt.Errorf("%s", l.LoadTestBadMode)
+	}
+	type field struct {
+		text, label  string
+		value        *int
+		min          int
+		milliseconds bool
+	}
+	var fields []field
+	if s.byIterations {
+		tg.DurationMs = 0
+		fields = append(fields, field{s.iterations, l.LoadTestIterations, &tg.Iterations, 1, false})
+	} else {
+		fields = append(fields, field{s.durationMs, l.LoadTestDurationMs, &tg.DurationMs, 1, true})
+	}
+	if tg.Mode != loadtest.ModeSpike {
+		fields = append(fields, field{s.concurrency, l.LoadTestConcurrency, &tg.Concurrency, 1, false})
+	}
+	switch tg.Mode {
+	case loadtest.ModeRampUp:
+		fields = append(fields, field{s.rampUpMs, l.LoadTestRampUpMs, &tg.RampUpMs, 0, true})
+	case loadtest.ModeStairs:
+		fields = append(fields, field{s.stairSteps, l.LoadTestStairSteps, &tg.StairSteps, 1, false}, field{s.stairHoldMs, l.LoadTestStairHoldMs, &tg.StairHoldMs, 0, true})
+	case loadtest.ModeSpike:
+		fields = append(fields, field{s.spikeBase, l.LoadTestSpikeBase, &tg.SpikeBase, 1, false}, field{s.spikePeak, l.LoadTestSpikePeak, &tg.SpikePeak, 1, false},
+			field{s.spikeAtMs, l.LoadTestSpikeAtMs, &tg.SpikeAtMs, 0, true}, field{s.spikeDurMs, l.LoadTestSpikeDurMs, &tg.SpikeDurationMs, 0, true})
+	}
+	for _, f := range fields {
+		n, err := strconv.Atoi(strings.TrimSpace(f.text))
+		if err != nil || n < f.min || (f.milliseconds && int64(n) > math.MaxInt64/int64(time.Millisecond)) {
+			return tg, fmt.Errorf(l.LoadTestBadNumber, f.label, f.min)
 		}
-		return fallback
+		*f.value = n
 	}
-	p.ThreadGroup.Concurrency = max(1, parsePos(s.concurrency, p.ThreadGroup.Concurrency))
-	p.ThreadGroup.DurationMs = parsePos(s.durationMs, p.ThreadGroup.DurationMs)
-	p.ThreadGroup.RampUpMs = parsePos(s.rampUpMs, p.ThreadGroup.RampUpMs)
-	p.ThreadGroup.StairSteps = max(1, parsePos(s.stairSteps, p.ThreadGroup.StairSteps))
-	p.ThreadGroup.StairHoldMs = parsePos(s.stairHoldMs, p.ThreadGroup.StairHoldMs)
-	p.ThreadGroup.SpikeBase = max(1, parsePos(s.spikeBase, p.ThreadGroup.SpikeBase))
-	p.ThreadGroup.SpikePeak = max(1, parsePos(s.spikePeak, p.ThreadGroup.SpikePeak))
-	p.ThreadGroup.SpikeAtMs = parsePos(s.spikeAtMs, p.ThreadGroup.SpikeAtMs)
-	p.ThreadGroup.SpikeDurationMs = parsePos(s.spikeDurMs, p.ThreadGroup.SpikeDurationMs)
+	if tg.Mode == loadtest.ModeSpike && tg.SpikePeak < tg.SpikeBase {
+		return tg, fmt.Errorf("%s", l.LoadTestBadSpike)
+	}
+	return tg, nil
+}
+
+func (a *App) startLoadTest(p *loadtest.Plan) error {
+	s, l := &a.loadtest, a.S.P3
+	plan := p.Clone()
+	var err error
+	plan.ThreadGroup, err = a.loadTestParameters(plan.ThreadGroup)
+	if err != nil {
+		return err
+	}
+	for i := range plan.Steps {
+		step := &plan.Steps[i]
+		raw := strings.TrimSpace(step.Request.URL)
+		step.Request.URL = raw
+		if strings.Contains(raw, "{{") && strings.Contains(raw, "}}") {
+			continue
+		}
+		if !strings.Contains(raw, "://") {
+			raw = "http://" + raw
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return fmt.Errorf(l.LoadTestBadTarget, i+1)
+		}
+	}
+	if err := plan.Validate(); err != nil {
+		return err
+	}
+	var workers []string
+	for i, entry := range strings.Split(s.workersInput, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		u, err := url.Parse(entry)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return fmt.Errorf(l.LoadTestBadWorker, i+1)
+		}
+		workers = append(workers, strings.TrimRight(entry, "/"))
+	}
+	p.ThreadGroup = plan.ThreadGroup
+	stop, cancel := context.WithCancel(context.Background())
+	s.stopRun = cancel
+	s.report, s.runFailed = nil, false
+	s.runJob = &loadtestRunWork{plan: plan, workers: workers, sender: a.Svc.Requests, stop: stop}
+	return nil
 }
 
 func (a *App) declareLoadTest(c ui.C) {
@@ -127,7 +208,10 @@ func (a *App) declareLoadTest(c ui.C) {
 		}
 		ui.Effect(c.Key("loadtest-run"), s.runEffect, s.runJob)
 		if rep, err, ok := s.runEffect.Take(); ok {
+			s.stopRun()
+			s.stopRun = nil
 			s.runJob = nil
+			s.runFailed = err != nil
 			if err != nil {
 				s.lastErr = err.Error()
 			} else {
@@ -159,9 +243,16 @@ func runLoadTestWork(ctx context.Context, work *loadtestRunWork) (loadtest.Repor
 		for _, w := range work.workers {
 			master.Register(w)
 		}
-		return master.Execute(ctx, work.plan)
+		return master.ExecuteWithStop(ctx, work.plan, work.stop)
 	}
-	return loadtest.Run(ctx, work.plan, loadtest.RunOptions{Sender: work.sender})
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	unregister := context.AfterFunc(work.stop, cancel)
+	defer unregister()
+	if work.stop.Err() != nil {
+		cancel()
+	}
+	return loadtest.Run(runCtx, work.plan, loadtest.RunOptions{Sender: work.sender})
 }
 
 func exportLoadTestWork(ctx context.Context, work *loadtestExportWork) (struct{}, error) {
@@ -263,30 +354,26 @@ func (a *App) loadtestPage(c ui.C) {
 					if !busy {
 						if ui.Button(c, l.LoadTestRun).Icon(icons.Play).Clicked() {
 							c.After(func() {
-								s.applyFieldsToSelected()
-								var workers []string
-								for _, part := range strings.Split(s.workersInput, ",") {
-									part = strings.TrimSpace(part)
-									if part != "" {
-										workers = append(workers, part)
-									}
-								}
 								s.lastErr = ""
-								s.runJob = &loadtestRunWork{
-									plan:    p.Clone(),
-									workers: workers,
-									sender:  a.Svc.Requests,
+								if err := a.startLoadTest(p); err != nil {
+									s.lastErr = err.Error()
 								}
 							})
 						}
 					} else {
-						if ui.Button(c, l.LoadTestStop).Destructive().Clicked() {
-							c.After(func() { s.runJob = nil })
+						if ui.Button(c, l.LoadTestStop).Destructive().Disabled(s.runJob.stop.Err() != nil).Clicked() {
+							c.After(s.stopRun)
 						}
 					}
 					if ui.Button(c, l.LoadTestSavePlan).Icon(icons.Save).Outline().Clicked() {
 						c.After(func() {
-							s.applyFieldsToSelected()
+							tg, err := a.loadTestParameters(p.ThreadGroup)
+							if err != nil {
+								s.lastErr = err.Error()
+								return
+							}
+							p.ThreadGroup = tg
+							s.lastErr = ""
 							if err := loadtest.SaveConfig("", s.plans); err != nil {
 								a.Toast(a.S.Common.Error, err.Error(), ui.ToastError)
 							} else {
@@ -307,7 +394,11 @@ func (a *App) loadtestPage(c ui.C) {
 				if busy {
 					ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
 						ui.Spinner(c)
-						ui.Text(c, l.LoadTestRunning).Muted()
+						status := l.LoadTestRunning
+						if s.runJob.stop.Err() != nil {
+							status = l.LoadTestStopping
+						}
+						ui.Text(c, status).Muted()
 					})
 				}
 				if s.lastErr != "" {
@@ -317,15 +408,30 @@ func (a *App) loadtestPage(c ui.C) {
 				// Thread group configuration card
 				studioCard(c, l.LoadTestMode, icons.Timer, func() {
 					ui.Choice(c, &p.ThreadGroup.Mode, loadtest.LoadModes, a.loadtestModeLabel)
+					ui.Choice(c, &s.byIterations, []bool{false, true}, func(iterations bool) string {
+						if iterations {
+							return l.LoadTestByIteration
+						}
+						return l.LoadTestByDuration
+					})
 					ui.Row(c).FillWidth().Gap(Space2).Children(func() {
+						if p.ThreadGroup.Mode != loadtest.ModeSpike {
+							ui.Column(c).Grow(1).Gap(Space1).Children(func() {
+								ui.Text(c, l.LoadTestConcurrency).FontSize(theme.Metrics.FontSizeS).Muted()
+								ui.TextField(c, &s.concurrency, l.LoadTestConcurrency, "5").FillWidth()
+							})
+						}
 						ui.Column(c).Grow(1).Gap(Space1).Children(func() {
-							ui.Text(c, l.LoadTestConcurrency).FontSize(theme.Metrics.FontSizeS).Muted()
-							ui.TextField(c, &s.concurrency, l.LoadTestConcurrency, "5").FillWidth()
+							if s.byIterations {
+								ui.Text(c, l.LoadTestIterations).FontSize(theme.Metrics.FontSizeS).Muted()
+								ui.TextField(c.Key("iterations"), &s.iterations, l.LoadTestIterations, "1").FillWidth()
+							} else {
+								ui.Text(c, l.LoadTestDurationMs).FontSize(theme.Metrics.FontSizeS).Muted()
+								ui.TextField(c.Key("duration"), &s.durationMs, l.LoadTestDurationMs, "5000").FillWidth()
+							}
 						})
-						ui.Column(c).Grow(1).Gap(Space1).Children(func() {
-							ui.Text(c, l.LoadTestDurationMs).FontSize(theme.Metrics.FontSizeS).Muted()
-							ui.TextField(c, &s.durationMs, l.LoadTestDurationMs, "5000").FillWidth()
-						})
+					})
+					ui.Row(c).FillWidth().Gap(Space2).Children(func() {
 						switch p.ThreadGroup.Mode {
 						case loadtest.ModeRampUp:
 							ui.Column(c).Grow(1).Gap(Space1).Children(func() {
@@ -413,10 +519,17 @@ func (a *App) loadtestPage(c ui.C) {
 				})
 
 				// Report & Trend Visualization
-				if s.report == nil {
-					ui.Wrap(c, l.LoadTestNoResults).Muted()
-				} else {
+				if s.report != nil {
+					status := l.LoadTestCompleted
+					if s.report.Stopped {
+						status = l.LoadTestStopped
+					}
+					ui.Wrap(c, s.report.PlanName+" · "+status).FillWidth().Muted()
 					a.loadtestReportView(c, *s.report)
+				} else if s.runFailed {
+					ui.Text(c, l.LoadTestFailed).Color(theme.Danger)
+				} else if !busy {
+					ui.Wrap(c, l.LoadTestNoResults).Muted()
 				}
 			})
 		})
