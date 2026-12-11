@@ -35,7 +35,8 @@ type Palette = themes.Palette
 
 func (a *App) Palette() *Palette { return &a.palette }
 
-const studioInspectorWidth = Space6 * 11
+// studioInspectorWidth is the open width of every right-rail panel.
+const studioInspectorWidth = Space6 * 13
 
 func (a *App) studioInspectorFits(c ui.C, reserved float32) bool {
 	return c.Bounds().Width-a.sideSplit.Pos-RailWidth-reserved >= studioInspectorWidth+Space6*31+Space3

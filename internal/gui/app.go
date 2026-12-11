@@ -550,6 +550,12 @@ func (a *App) Page(c ui.C) {
 				a.workbench(c)
 			}
 		})
+		// Window buttons fill the whole titlebar, and their hover is painted after
+		// this page, so the rule sits on the first pixel below the strip.
+		line := ui.Slot(c).Absolute().Left(0).Top(TitlebarHeight).Height(1).Background(c.Theme().Border)
+		if a.rightRailVisible() {
+			line.Right(rightRailWidth)
+		}
 	})
 	if !previewing {
 		a.dialogs(c)

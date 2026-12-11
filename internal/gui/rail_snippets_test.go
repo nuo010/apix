@@ -27,6 +27,27 @@ func TestRightRailInspectorTogglePersists(t *testing.T) {
 	}
 }
 
+func TestRightRailRepeatClickClosesTheOpenPanel(t *testing.T) {
+	h := newHarness(t)
+	studioResize(t, h, 1586, 992)
+	details := h.App.S.Request.Details
+	h.click(h.App.S.Snippets.InfoPanel)
+	h.pump()
+	if !h.shows(details) {
+		t.Fatal("info panel did not open")
+	}
+	h.click(h.App.S.VarPanel.Rail)
+	h.pump()
+	if !h.shows(h.App.S.VarPanel.Title) || h.shows(details) {
+		t.Fatal("variables did not replace the info panel")
+	}
+	h.click(h.App.S.VarPanel.Rail)
+	h.pump()
+	if h.App.varPanelOpen || h.shows(h.App.S.VarPanel.Title) || h.shows(details) || h.App.showRequestInspector {
+		t.Fatal("clicking the open variables panel restored the info panel")
+	}
+}
+
 func TestSnippetsPanelGeneratesCopiesAndCloses(t *testing.T) {
 	h := newHarness(t)
 	studioResize(t, h, 1586, 992)

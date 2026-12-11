@@ -308,13 +308,8 @@ func requestBodyFormatApply(format string) (model.BodyMode, string) {
 
 func (a *App) bodyModeRadiosFit(c ui.C) bool {
 	width := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - Space2 - 2*Space3
-	if a.workbenchPanelsFit(c) {
-		switch {
-		case a.varPanelOpen:
-			width -= varPanelWidth
-		case a.snippetsOpen || a.showRequestInspector || a.inspectorOverlay:
-			width -= studioInspectorWidth
-		}
+	if a.workbenchPanelsFit(c) && (a.varPanelOpen || a.snippetsOpen || a.showRequestInspector || a.inspectorOverlay) {
+		width -= studioInspectorWidth
 	}
 	return width >= Space6*33+max(0, c.Theme().Metrics.FontSizeM-13)*Space6
 }

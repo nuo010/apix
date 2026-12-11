@@ -45,13 +45,22 @@ func (a *App) windowConfig(base app.Config) app.Config {
 	base.TitlebarHeight = TitlebarHeight
 	base.WindowControls = func() app.WindowControlsStyle {
 		theme, s := a.theme, a.S.Titlebar
+		// The titlebar is the sidebar color. The shared hover tone sits on the
+		// page surface and disappears here, so these two are mixed from the bar.
+		hover, pressed := windowControlFeedback(a.palette.Sidebar, theme.Foreground)
 		return app.WindowControlsStyle{
-			Foreground: theme.MutedForeground, Hover: theme.Hover, Pressed: theme.Muted,
+			Foreground: theme.MutedForeground, Hover: hover, Pressed: pressed,
 			Close: theme.Danger, CloseForeground: theme.DangerForeground,
 			Minimize: s.Minimize, Maximize: s.Maximize, Restore: s.Restore, CloseName: s.Close,
 		}
 	}
 	return base
+}
+
+// windowControlFeedback is the minimize and maximize fill. The page hover
+// color is nearly the titlebar color, so the fill is mixed from the bar.
+func windowControlFeedback(bar, ink ui.Color) (hover, pressed ui.Color) {
+	return bar.Mix(ink, 0.14), bar.Mix(ink, 0.22)
 }
 
 // titlebarInsets uses Viva on the host and its v0.6.0 constants when previewing
@@ -73,11 +82,6 @@ func (a *App) titlebarStrip(c ui.C) {
 	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(a.palette.Sidebar).
 		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
 		Children(func() {
-			// The line stops at the right rail so that rail stays one piece with this bar.
-			line := ui.Slot(c).Absolute().Left(0).Bottom(0).Height(1).Background(c.Theme().Border)
-			if a.rightRailVisible() {
-				line.Right(rightRailWidth)
-			}
 			a.titlebarBrand(c)
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)

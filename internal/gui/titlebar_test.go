@@ -135,9 +135,13 @@ func TestTitlebarWindowControlsFollowThemeAndLanguage(t *testing.T) {
 	if light.Foreground == dark.Foreground {
 		t.Fatal("window control foreground did not follow theme change")
 	}
-	if dark.Foreground != h.App.theme.MutedForeground || dark.Hover != h.App.theme.Hover ||
-		dark.Pressed != h.App.theme.Muted || dark.Close != h.App.theme.Danger || dark.CloseForeground != h.App.theme.DangerForeground {
+	hover, pressed := windowControlFeedback(h.App.palette.Sidebar, h.App.theme.Foreground)
+	if dark.Foreground != h.App.theme.MutedForeground || dark.Hover != hover || dark.Pressed != pressed ||
+		dark.Close != h.App.theme.Danger || dark.CloseForeground != h.App.theme.DangerForeground {
 		t.Fatal("window control style does not use current theme")
+	}
+	if dark.Hover == h.App.theme.Hover || dark.Hover == h.App.palette.Sidebar {
+		t.Fatal("minimize and maximize hover matches the titlebar")
 	}
 	if dark.Minimize != "Minimize" || dark.Maximize != "Maximize" || dark.Restore != "Restore" || dark.CloseName != "Close" {
 		t.Fatalf("window controls did not follow English switch: %+v", dark)

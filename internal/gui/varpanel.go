@@ -10,9 +10,6 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// varPanelWidth keeps the longest built-in name unellipsized.
-const varPanelWidth = studioInspectorWidth + Space6*2
-
 type varPanelState struct {
 	scope      string
 	refreshSeq int
@@ -40,8 +37,7 @@ func (a *App) varPanelView(c ui.C, t *Tab) {
 	theme, l := c.Theme(), &a.S.VarPanel
 	a.varPanelBuild(t)
 	s := &a.varPanel
-	ui.Column(c).Width(varPanelWidth).Shrink(0).FillHeight().Background(theme.Card).
-		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(func() {
+	studioSidePanel(c, func() {
 		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
 			ui.Text(c, l.Title).Bold().Grow(1).Ellipsis()
 			if ui.Button(c, l.Refresh).Icon(icons.RefreshCw).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(l.Refresh).Shrink(0).Clicked() {

@@ -34,25 +34,42 @@ func (a *App) studioRightRail(c ui.C) {
 		})
 		a.railToggle(c, icons.CodeXml, a.S.Snippets.CodePanel, a.snippetsOpen, func() {
 			a.snippetsOpen = !a.snippetsOpen
-			a.varPanelOpen, a.inspectorOverlay = false, false
+			a.varPanelOpen = false
+			if a.snippetsOpen {
+				a.closeRequestInspector(c)
+			}
 		})
 		a.railToggle(c, icons.Variable, a.S.VarPanel.Rail, a.varPanelOpen, func() {
 			a.varPanelOpen = !a.varPanelOpen
-			a.snippetsOpen, a.inspectorOverlay = false, false
+			a.snippetsOpen = false
+			if a.varPanelOpen {
+				a.closeRequestInspector(c)
+			}
 		})
 	})
 }
 
+// closeRequestInspector turns the info panel off. Code and variable panels
+// replace it; closing those must not bring the info panel back.
+func (a *App) closeRequestInspector(c ui.C) {
+	a.inspectorOverlay = false
+	if !a.showRequestInspector {
+		return
+	}
+	current := a.Svc.Settings.Get()
+	current.ShowRequestInspector = false
+	a.showRequestInspector = false
+	a.saveSettingsAfter(c, current)
+}
+
 func (a *App) workbenchPanelsFit(c ui.C) bool {
-	return a.studioInspectorFits(c, rightRailWidth+varPanelWidth-studioInspectorWidth)
+	return a.studioInspectorFits(c, rightRailWidth)
 }
 
 func (a *App) workbenchPanelDrawers(c ui.C, t *Tab) {
 	spec := ui.DrawerSpec{Size: studioInspectorWidth, NonModal: true, Inset: gfx.Insets{Top: TitlebarHeight + TabBarHeight, Right: rightRailWidth}}
 	ui.Drawer(c, &a.snippetsOpen, "", spec, func() { a.snippetsPanel(c, t) }, nil)
-	spec.Size = varPanelWidth
 	ui.Drawer(c, &a.varPanelOpen, "", spec, func() { a.varPanelView(c, t) }, nil)
-	spec.Size = studioInspectorWidth
 	ui.Drawer(c, &a.inspectorOverlay, "", spec, func() { a.studioRequestInspector(c, t) }, nil)
 }
 
@@ -86,8 +103,7 @@ func (a *App) snippetsPanel(c ui.C, t *Tab) {
 	if a.snippetLang == "" {
 		a.snippetLang = snippetLangs[0]
 	}
-	ui.Column(c).Width(studioInspectorWidth).Shrink(0).FillHeight().Background(theme.Card).
-		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(func() {
+	studioSidePanel(c, func() {
 		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
 			ui.Text(c, l.Title).Bold().Grow(1).Ellipsis()
 			wrapBg := ui.Color{}

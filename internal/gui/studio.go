@@ -280,6 +280,13 @@ func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, sel
 	ui.ContextMenu(c, button, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
 }
 
+// studioSidePanel is the open right-rail sheet: one width, one border, one header row.
+func studioSidePanel(c ui.C, body func()) {
+	theme := c.Theme()
+	ui.Column(c).Width(studioInspectorWidth).Shrink(0).FillHeight().Background(theme.Card).
+		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(body)
+}
+
 func studioCard(c ui.C, title string, icon gfx.Icon, body func()) {
 	studioCardWithAction(c, title, icon, nil, body)
 }
@@ -309,16 +316,18 @@ func studioDetail(c ui.C, label, value string) {
 
 func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
 	theme, labels := c.Theme(), a.S.Request
-	ui.Scroll(c).Width(studioInspectorWidth).FillHeight().Shrink(0).Scrollbars().Children(func() {
-		ui.Column(c).FillWidth().Pad(Space1).PadRight(Space2).Gap(Space2).Children(func() {
-			studioCardWithAction(c, labels.Details, icons.Info, func() {
-				if ui.Button(c, labels.HideDetails).Small().Ghost().Icon(icons.X).IconOnly().Tooltip(labels.HideDetails).Shrink(0).Clicked() {
-					current := a.Svc.Settings.Get()
-					a.inspectorOverlay = false
-					current.ShowRequestInspector = false
-					a.saveSettingsAfter(c, current)
-				}
-			}, func() {
+	studioSidePanel(c, func() {
+		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
+			ui.Text(c, labels.Details).Bold().Grow(1).Ellipsis()
+			if ui.Button(c, labels.HideDetails).Icon(icons.X).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(labels.HideDetails).Shrink(0).Clicked() {
+				current := a.Svc.Settings.Get()
+				a.inspectorOverlay = false
+				current.ShowRequestInspector = false
+				a.saveSettingsAfter(c, current)
+			}
+		})
+		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Scrollbars().Children(func() {
+			ui.Column(c).FillWidth().Gap(Space2).Children(func() {
 				ui.Row(c).FillWidth().Items(ui.Center).Gap(Space1).Children(func() {
 					a.MethodBadge(c, tab.Request.Method)
 					ui.Text(c, a.requestTabTitle(tab)).Bold().Grow(1).Ellipsis()
@@ -334,19 +343,21 @@ func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
 				if ui.Button(c, labels.Preview).Icon(icons.Eye).Outline().FillWidth().Clicked() {
 					c.After(func() { a.requestTab(tab).previewOpen = true })
 				}
+				response := a.response.views[tab.ID]
+				if tab.Response == nil || response == nil || response.source != tab.Response || tab.Sending || tab.Err != "" {
+					return
+				}
+				ui.Divider(c)
+				ui.Text(c, a.S.Response.Title).Bold().FontSize(theme.Metrics.FontSizeS)
+				statusColor := a.palette.StatusColor(theme, tab.Response.StatusCode)
+				ui.Text(c, tab.Response.Status).Bold().Color(statusColor).Ellipsis()
+				studioDetail(c, a.S.Response.Duration, response.duration)
+				studioDetail(c, a.S.Response.Size, response.size)
+				if response.json && response.pretty != "" {
+					ui.Paragraph(c, studioResponseExcerpt(response.pretty), 10).Mono().FillWidth().Pad(Space2).
+						FontSize(theme.Metrics.FontSizeS).Background(theme.Muted).Radius(theme.Metrics.RadiusControl)
+				}
 			})
-			if response := a.response.views[tab.ID]; tab.Response != nil && response != nil && response.source == tab.Response && !tab.Sending && tab.Err == "" {
-				studioCard(c, a.S.Response.Title, icons.Braces, func() {
-					statusColor := a.palette.StatusColor(theme, tab.Response.StatusCode)
-					ui.Text(c, tab.Response.Status).Bold().Color(statusColor).Ellipsis()
-					studioDetail(c, a.S.Response.Duration, response.duration)
-					studioDetail(c, a.S.Response.Size, response.size)
-					if response.json && response.pretty != "" {
-						ui.Paragraph(c, studioResponseExcerpt(response.pretty), 10).Mono().FillWidth().Pad(Space2).
-							FontSize(theme.Metrics.FontSizeS).Background(theme.Muted).Radius(theme.Metrics.RadiusControl)
-					}
-				})
-			}
 		})
 	})
 }
