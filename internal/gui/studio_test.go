@@ -417,6 +417,45 @@ func railShowsItem(h *harness, label string) bool {
 	return false
 }
 
+func railSelected(h *harness, label string) bool {
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == label && hit.Role == gfx.RoleButton && hit.Bounds.X >= 0 && hit.Bounds.X < RailWidth &&
+			hit.Bounds.Y >= TitlebarHeight && hit.Bounds.Width == railButtonSize && hit.Bounds.Height == railButtonSize && hit.Selected {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSettingsDialogKeepsSingleRailSelection(t *testing.T) {
+	h := studioFixture(t, "zh", "light")
+	h.click(h.App.S.Shell.History)
+	h.pump()
+	if !railSelected(h, h.App.S.Shell.History) {
+		t.Fatal("history rail item is not selected before opening settings")
+	}
+
+	h.App.openSettings()
+	settingsRepaint(h.t, h)
+	h.pump()
+	if railSelected(h, h.App.S.Shell.History) {
+		t.Fatal("history rail item stays selected while settings dialog is open")
+	}
+	if !railSelected(h, h.App.S.Settings.Title) {
+		t.Fatal("settings rail item is not selected while settings dialog is open")
+	}
+
+	h.App.settings.open = false
+	settingsRepaint(h.t, h)
+	h.pump()
+	if !railSelected(h, h.App.S.Shell.History) {
+		t.Fatal("history rail item is not selected after closing settings")
+	}
+	if railSelected(h, h.App.S.Settings.Title) {
+		t.Fatal("settings rail item stays selected after closing settings")
+	}
+}
+
 func studioFixture(t *testing.T, lang, mode string) *harness {
 	t.Helper()
 	svc := fake.New()

@@ -234,6 +234,66 @@ func TestP1SettingsProxyMTLSAndCookieManagerUI(t *testing.T) {
 	}
 }
 
+func TestMTLSAddDialogLayoutClean(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	h := newHarness(t)
+	h.click(h.App.S.Settings.Title)
+	h.click(h.App.S.Settings.Requests)
+	s := h.App.S.P1
+	settingsReveal(t, h, s.CertsAdd)
+	h.click(s.CertsAdd)
+	h.pump()
+	if !h.shows(s.CertHost) || !h.shows(s.CertPEM) || !h.shows(s.CertKeyPEM) {
+		t.Fatal("mTLS add dialog did not open")
+	}
+
+	var host, port, cert, key, ca, note gfx.Hit
+	for _, hit := range h.D.Snapshot().Hits {
+		switch hit.Label {
+		case s.CertHost:
+			host = hit
+		case s.CertPort:
+			port = hit
+		case s.CertPEM:
+			cert = hit
+		case s.CertKeyPEM:
+			key = hit
+		case s.CertCAPEM:
+			ca = hit
+		case s.CertNote:
+			note = hit
+		}
+	}
+	for _, field := range []gfx.Hit{host, port, cert, key, ca, note} {
+		if field.ID.IsZero() {
+			t.Fatalf("mTLS field %q not found", field.Label)
+		}
+	}
+	if host.Bounds.X+host.Bounds.Width >= port.Bounds.X {
+		t.Fatal("host and port fields overlap horizontally")
+	}
+	var closeHit gfx.Hit
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Layer == host.Layer && hit.Label == "Close dialog" {
+			closeHit = hit
+			break
+		}
+	}
+	if closeHit.ID.IsZero() {
+		t.Fatal("certificate dialog close button not found")
+	}
+	right := closeHit.Bounds.X + closeHit.Bounds.Width
+	for _, field := range []gfx.Hit{host, port, cert, key, ca, note} {
+		if end := field.Bounds.X + field.Bounds.Width; end > right+1 {
+			t.Errorf("%q extends to x=%g beyond the dialog's content edge x=%g", field.Label, end, right)
+		}
+	}
+	h.click(h.App.S.Settings.Cancel)
+	if h.App.ensureP1().mtlsUI.addOpen {
+		t.Fatal("cancel did not close the certificate dialog")
+	}
+}
+
 func TestP1ProxySaveFeedbackAndIndependentCookieControls(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	for _, lang := range []string{"zh", "en"} {

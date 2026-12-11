@@ -17,6 +17,7 @@ import (
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/service/fake"
 	"github.com/apix/apix/internal/service/request"
+	"github.com/apix/apix/internal/update"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 
@@ -976,11 +977,11 @@ func TestRequestCompactTableToolbar(t *testing.T) {
 							t.Fatalf("default-header eye is not before the count: %+v, %+v", eye, count)
 						}
 						h.click(labels.ShowDefaultHeaders)
-						if !h.shows("apix/0.1") || !h.shows("gzip") || h.shows(labels.PreviewTitle) {
+						if !h.shows("apix/"+update.Current) || !h.shows("gzip") || h.shows(labels.PreviewTitle) {
 							t.Fatal("header eye did not show only the automatic defaults")
 						}
 						h.click(labels.HideDefaultHeaders)
-						if h.shows("apix/0.1") || h.shows("gzip") {
+						if h.shows("apix/"+update.Current) || h.shows("gzip") {
 							t.Fatal("header eye did not hide the defaults")
 						}
 					}
@@ -1537,7 +1538,7 @@ func TestRequestDefaultHeadersToggleAndPreview(t *testing.T) {
 					t.Fatalf("full preview is not beside the section tabs: preview=%+v eye=%+v", preview, eye)
 				}
 				h.click(labels.ShowDefaultHeaders)
-				if h.App.requestPreviewOpen() || !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/0.1") || h.shows("(2)") {
+				if h.App.requestPreviewOpen() || !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/"+update.Current) || h.shows("(2)") {
 					t.Fatal("default-header eye opened preview or ignored custom overrides/body defaults")
 				}
 				h.click(labels.HideDefaultHeaders)

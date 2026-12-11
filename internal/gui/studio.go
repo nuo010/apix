@@ -116,6 +116,9 @@ func (id railItemID) setHidden(h *model.RailHidden, hidden bool) {
 }
 
 func (id railItemID) selected(a *App) bool {
+	if a.settings.open {
+		return false
+	}
 	switch id {
 	case railItemEnvironments:
 		return a.Main == PageWorkbench && a.Section == SectionEnvironments
@@ -197,7 +200,7 @@ func (a *App) studioRail(c ui.C) {
 		Gap(Space2).Items(ui.Center).FocusGroup(ui.FocusVertical).
 		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
 	rail.Children(func() {
-		a.studioRailButton(c.Key("requests"), a.S.Shell.APIs, a.S.Shell.APIs, icons.Send, a.Main == PageWorkbench && a.Section == SectionAPIs, false, func() { a.SelectSection(SectionAPIs) })
+		a.studioRailButton(c.Key("requests"), a.S.Shell.APIs, a.S.Shell.APIs, icons.Send, !a.settings.open && a.Main == PageWorkbench && a.Section == SectionAPIs, false, func() { a.SelectSection(SectionAPIs) })
 		for id := range railItemCount {
 			if id.hidden(a.hiddenRail) {
 				continue

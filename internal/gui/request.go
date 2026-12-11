@@ -21,6 +21,7 @@ import (
 	"github.com/apix/apix/internal/importer"
 	"github.com/apix/apix/internal/model"
 	requestservice "github.com/apix/apix/internal/service/request"
+	"github.com/apix/apix/internal/update"
 	"github.com/apix/apix/internal/vars"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -1015,7 +1016,7 @@ func requestDefaultHeaders(req *model.Request) []model.KV {
 		})
 	}
 	if !has("User-Agent") {
-		defaults = append(defaults, model.KV{Key: "User-Agent", Value: "apix/0.1"})
+		defaults = append(defaults, model.KV{Key: "User-Agent", Value: "apix/" + update.Current})
 	}
 	if req.Method != model.MethodHead && !has("Accept-Encoding") && !has("Range") {
 		defaults = append(defaults, model.KV{Key: "Accept-Encoding", Value: "gzip"})

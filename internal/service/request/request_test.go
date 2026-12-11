@@ -21,6 +21,7 @@ import (
 
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/service/request"
+	"github.com/apix/apix/internal/update"
 )
 
 func uploadFile(t *testing.T, name, text string) string {
@@ -136,7 +137,7 @@ func TestSendParamsHeadersAndScheme(t *testing.T) {
 		if got := r.Header.Values("X-Multi"); !slices.Equal(got, []string{"one", "two"}) {
 			t.Errorf("multi header = %v", got)
 		}
-		if r.Header.Get("X-Off") != "" || r.Header.Get("User-Agent") != "apix/0.1" {
+		if r.Header.Get("X-Off") != "" || r.Header.Get("User-Agent") != "apix/"+update.Current {
 			t.Errorf("headers = %v", r.Header)
 		}
 		if r.Host != "custom.local" {

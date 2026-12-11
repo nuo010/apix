@@ -16,6 +16,7 @@ import (
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/mtls"
 	"github.com/apix/apix/internal/service"
+	"github.com/apix/apix/internal/update"
 	"github.com/apix/apix/internal/vars"
 )
 
@@ -101,7 +102,7 @@ func (s *Service) send(ctx context.Context, req model.Request, variables []model
 	if err := auth.ApplyHeaders(httpReq.Header, req.Auth); err != nil {
 		return model.Response{}, err
 	}
-	setDefaultHeader(httpReq.Header, "User-Agent", "apix/0.1")
+	setDefaultHeader(httpReq.Header, "User-Agent", "apix/"+update.Current)
 	if contentType != "" {
 		setDefaultHeader(httpReq.Header, "Content-Type", contentType)
 	}
