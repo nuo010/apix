@@ -102,7 +102,7 @@ func (a *App) functionalSidebar(c ui.C) {
 	st, theme, labels := &a.functional, c.Theme(), a.S.Functional
 	ui.Column(c).Width(Space6 * 12).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
 		ui.Column(c).FillWidth().Pad(Space3).Gap(Space2).Children(func() {
-			a.studioSidebarHeader(c, icons.Activity, labels.Title, func() {
+			a.studioSidebarHeader(c, icons.ListChecks, labels.Title, func() {
 				if ui.Button(c, labels.NewSuite).Icon(icons.Plus).IconOnly().Tooltip(labels.NewSuite).Clicked() {
 					c.After(func() {
 						suite := functional.Suite{
@@ -141,7 +141,7 @@ func (a *App) functionalSidebar(c ui.C) {
 						btn.Background(theme.Accent)
 					}
 					btn.Children(func() {
-						ui.Icon(kc, icons.Activity).Size(Space4, Space4).Color(theme.Primary)
+						ui.Icon(kc, icons.ListChecks).Size(Space4, Space4).Color(theme.Primary)
 						ui.Column(kc).Grow(1).MinWidth(0).Children(func() {
 							ui.Text(kc, suite.Name).Bold().Ellipsis()
 							ui.Text(kc, fmt.Sprintf("%d %s", len(suite.Steps), labels.Steps)).FontSize(theme.Metrics.FontSizeS).Muted().Ellipsis()

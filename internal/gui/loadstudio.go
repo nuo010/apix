@@ -105,6 +105,8 @@ func (a *App) ensureLoadStudio() {
 		return
 	}
 	s.loaded = true
+	// the zero value would expand the first API row on every fresh load.
+	s.openAPI = -1
 	if s.numBufs == nil {
 		s.numBufs = map[*int]*studioNumField{}
 	}
@@ -129,7 +131,7 @@ func studioDefaultScene(title string) studioScene {
 	return studioScene{
 		ID: storage.NewID(), Name: title + " 1", Mode: loadtest.ModeFixed,
 		Users: 10, DurSec: 60, GraceSec: 5, RampStart: 1, RampSec: 20,
-		StairStart: 1, StairStep: 2, StairHold: 5, SpikeBase: 2, SpikeLast: 5,
+		StairStart: 1, StairStep: 2, StairHold: 5, SpikeBase: 2, SpikeAt: 30, SpikeLast: 5,
 	}
 }
 
@@ -341,17 +343,22 @@ func (a *App) scenePlan(sc studioScene) loadtest.Plan {
 
 func (a *App) startLoadStudio() {
 	s := &a.loadStudio
+	s.lastErr = ""
 	scenes := make([]studioScene, 0, len(s.doc.Scenes))
 	for _, sc := range s.doc.Scenes {
-		copy := sc
+		kept := sc
 		apis := make([]studioAPI, 0, len(sc.APIs))
 		for _, api := range sc.APIs {
 			if strings.TrimSpace(api.URL) != "" {
 				apis = append(apis, api)
 			}
 		}
-		copy.APIs = apis
-		scenes = append(scenes, copy)
+		// an enabled group without steps makes the whole plan invalid.
+		if len(apis) == 0 {
+			continue
+		}
+		kept.APIs = apis
+		scenes = append(scenes, kept)
 	}
 	if len(scenes) == 0 {
 		s.lastErr = a.S.LoadTestPro.NeedAPI
@@ -431,10 +438,7 @@ func (a *App) loadStudioSources() []studioSource {
 	for _, col := range cols {
 		src := studioSource{Label: col.Name}
 		model.WalkRequests(col.Items, func(req *model.Request) {
-			name := req.Name
-			if name == "" {
-				name = req.URL
-			}
+			name := studioAPIDisplayName(req.Name, req.URL, string(req.Method))
 			src.APIs = append(src.APIs, studioAPI{Name: name, Method: req.Method, URL: req.URL, Params: append([]model.KV(nil), req.Params...), Headers: append([]model.KV(nil), req.Headers...), Body: req.Body, Auth: req.Auth})
 		})
 		if len(src.APIs) > 0 {
@@ -443,10 +447,7 @@ func (a *App) loadStudioSources() []studioSource {
 	}
 	hist := studioSource{Label: a.S.LoadTestPro.PickHistory}
 	for _, h := range a.Svc.History.List() {
-		name := h.Request.Name
-		if name == "" {
-			name = h.Request.URL
-		}
+		name := studioAPIDisplayName(h.Request.Name, h.Request.URL, string(h.Request.Method))
 		hist.APIs = append(hist.APIs, studioAPI{Name: name, Method: h.Request.Method, URL: h.Request.URL, Params: append([]model.KV(nil), h.Request.Params...), Headers: append([]model.KV(nil), h.Request.Headers...), Body: h.Request.Body, Auth: h.Request.Auth})
 		if len(hist.APIs) >= 20 {
 			break
@@ -459,10 +460,7 @@ func (a *App) loadStudioSources() []studioSource {
 		cur := studioSource{Label: a.S.LoadTestPro.PickCurrent}
 		if active.Kind == requestTabKind {
 			req := active.Request
-			name := req.Name
-			if name == "" {
-				name = req.URL
-			}
+			name := studioAPIDisplayName(req.Name, req.URL, string(req.Method))
 			cur.APIs = append(cur.APIs, studioAPI{Name: name, Method: req.Method, URL: req.URL, Params: append([]model.KV(nil), req.Params...), Headers: append([]model.KV(nil), req.Headers...), Body: req.Body, Auth: req.Auth})
 		}
 		if len(cur.APIs) > 0 {
@@ -470,6 +468,16 @@ func (a *App) loadStudioSources() []studioSource {
 		}
 	}
 	return out
+}
+
+func studioAPIDisplayName(name, url, method string) string {
+	if n := strings.TrimSpace(name); n != "" {
+		return n
+	}
+	if u := strings.TrimSpace(url); u != "" {
+		return u
+	}
+	return method
 }
 
 func studioExport(report loadtest.Report, format string) (string, error) {
@@ -629,7 +637,7 @@ func (a *App) loadStudioSidebar(c ui.C) {
 								}
 								return c.Theme().Foreground
 							}())
-							if selected && ui.Button(c.Key("del"), l.DeleteScene).Small().Ghost().Tooltip(l.DeleteScene).Clicked() {
+							if selected && ui.Button(c.Key("del"), l.DeleteScene).Small().Ghost().Tooltip(l.DeleteScene).Disabled(len(s.doc.Scenes) < 2).Clicked() {
 								c.After(func() { a.deleteStudioScene(i) })
 							}
 						})
@@ -713,6 +721,10 @@ func (a *App) loadStudioSetup(c ui.C) {
 			}
 		})
 		ui.Text(c, studioModeDesc(&l, sc.Mode)).FontSize(c.Theme().Metrics.FontSizeS).Muted()
+		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
+			ui.Text(c, l.CurveTitle).Bold().FontSize(c.Theme().Metrics.FontSizeS)
+			ui.Text(c, l.CurveHint).FontSize(c.Theme().Metrics.FontSizeS).Muted().Ellipsis()
+		})
 		a.studioCurve(c, *sc)
 
 		ui.Divider(c)
@@ -756,16 +768,10 @@ func studioModeDesc(l *i18n.LoadTestPro, mode loadtest.LoadMode) string {
 }
 
 func studioUsersLabel(l *i18n.LoadTestPro, mode loadtest.LoadMode) string {
-	switch mode {
-	case loadtest.ModeRampUp:
-		return l.RampStart
-	case loadtest.ModeStairs:
-		return l.StairStart
-	case loadtest.ModeSpike:
-		return l.SpikeBase
-	default:
+	if mode == loadtest.ModeFixed {
 		return l.Users
 	}
+	return l.UsersTarget
 }
 
 type studioNumField struct {
@@ -804,6 +810,7 @@ func (a *App) studioModeFields(c ui.C, sc *studioScene) {
 		})
 	case loadtest.ModeStairs:
 		ui.Row(c).FillWidth().Gap(Space4).Children(func() {
+			a.studioNumber(c, l.StairStart, &sc.StairStart, "1")
 			a.studioNumber(c, l.StairStep, &sc.StairStep, "2")
 			a.studioNumber(c, l.StairHold, &sc.StairHold, "5")
 		})
@@ -921,11 +928,13 @@ func (a *App) studioAPIRow(c ui.C, sc *studioScene, index int) {
 			ui.TextField(c, &api.URL, l.ReqURL, "https://example.test/api").FillWidth()
 		})
 		ui.Text(c, l.ReqParams).Bold().FontSize(theme.Metrics.FontSizeS)
+		// column headers must differ from the row checkbox label ("键"), and the
+		// request editor's own wording is what users see for the same fields.
 		s.paramTable.requestStyle = true
-		a.kvTableWithLabels(c, &s.paramTable, &api.Params, "", a.S.P3.LoadTestKey, a.S.P3.LoadTestValue, "", a.S.Request.AddParam)
+		a.kvTableWithLabels(c, &s.paramTable, &api.Params, "", a.S.Request.ParamName, a.S.Request.ParamValue, "", a.S.Request.AddParam)
 		ui.Text(c, l.ReqHeaders).Bold().FontSize(theme.Metrics.FontSizeS)
 		s.headerTable.requestStyle = true
-		a.kvTableWithLabels(c, &s.headerTable, &api.Headers, "", a.S.P3.LoadTestKey, a.S.P3.LoadTestValue, "", a.S.Request.AddHeader)
+		a.kvTableWithLabels(c, &s.headerTable, &api.Headers, "", a.S.Request.HeaderName, a.S.Request.HeaderValue, "", a.S.Request.AddHeader)
 		ui.Text(c, l.ReqBody).Bold().FontSize(theme.Metrics.FontSizeS)
 		ui.TextArea(c, &api.Body.Text, l.ReqBody, "{}").FillWidth().Height(Space6 * 4)
 		ui.Row(c).FillWidth().Gap(Space4).Children(func() {
@@ -1072,7 +1081,10 @@ func (a *App) studioRunStatus(c ui.C, rep *loadtest.Report) {
 	ui.Column(c).FillWidth().Pad(Space2).Gap(Space1).Background(theme.Card).Radius(theme.Metrics.RadiusControl).Children(func() {
 		ui.Text(c, l.RunStatus).Bold()
 		ui.Text(c, l.RunStatus+": "+status).FontSize(theme.Metrics.FontSizeS)
+		ui.Text(c, l.StartAt+": "+rep.StartedAt.Format("15:04:05")).FontSize(theme.Metrics.FontSizeS).Muted()
 		ui.Text(c, l.Elapsed+": "+strconv.Itoa(sec)+"s").FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Text(c, l.OnlineUsers+": "+strconv.Itoa(rep.ActiveVUs)+"/"+strconv.Itoa(rep.Metrics.PeakVUs)).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Text(c, l.Traffic+": "+formatStatsBytes(rep.Metrics.TotalBytes)).FontSize(theme.Metrics.FontSizeS).Muted()
 	})
 }
 
@@ -1084,39 +1096,59 @@ func (a *App) studioReport(c ui.C, rep *loadtest.Report) {
 			ui.Text(c, l.ColCount).Bold().Width(Space6 * 3)
 			ui.Text(c, l.ColFail).Bold().Width(Space6 * 3)
 			ui.Text(c, l.ColAvg).Bold().Width(Space6 * 3)
+			ui.Text(c, l.ColMax).Bold().Width(Space6 * 3)
 		})
 		for _, api := range rep.APIs {
-			ui.Row(c).FillWidth().Gap(Space2).Children(func() {
+			ui.Row(c.Key(api.Name)).FillWidth().Gap(Space2).Children(func() {
 				ui.Text(c, api.Method+" "+api.Name).Grow(2).Ellipsis()
 				ui.Text(c, strconv.FormatInt(api.Total, 10)).Width(Space6 * 3)
-				ui.Text(c, strconv.FormatInt(api.Fail, 10)).Width(Space6 * 3).Color(c.Theme().Danger)
+				fail := ui.Text(c, strconv.FormatInt(api.Fail, 10)).Width(Space6 * 3)
+				if api.Fail > 0 {
+					fail.Color(c.Theme().Danger)
+				}
 				ui.Text(c, strconv.Itoa(int(api.AvgMs))+"ms").Width(Space6 * 3)
+				ui.Text(c, strconv.Itoa(int(api.MaxMs))+"ms").Width(Space6 * 3)
 			})
 		}
 	})
 }
 
 func (a *App) studioResults(c ui.C, rep *loadtest.Report) {
-	l := a.S.LoadTestPro
-	ui.Column(c).FillWidth().Pad(Space2).Background(c.Theme().Card).Radius(c.Theme().Metrics.RadiusControl).Children(func() {
+	l, theme := a.S.LoadTestPro, c.Theme()
+	ui.Column(c).FillWidth().Pad(Space2).Gap(Space1).Background(theme.Card).Radius(theme.Metrics.RadiusControl).Children(func() {
+		ui.Row(c).FillWidth().Gap(Space2).Children(func() {
+			for _, label := range []string{l.ColTime, l.ColVU, l.ColAPI, l.ColCode, l.ColAvg, l.ColNote} {
+				ui.Text(c, label).FontSize(theme.Metrics.FontSizeS).Bold().Muted()
+			}
+		})
 		if len(rep.ResultTree) == 0 {
 			ui.Text(c, l.TrendEmpty).Muted()
 			return
 		}
-		for _, smp := range rep.ResultTree {
-			ui.Row(c).FillWidth().Gap(Space2).Children(func() {
-				ui.Text(c, smp.Timestamp.Format("15:04:05")).Width(Space6 * 4).FontSize(c.Theme().Metrics.FontSizeS).Muted()
-				ui.Text(c, "VU "+strconv.Itoa(smp.VUID)).Width(Space6 * 3).FontSize(c.Theme().Metrics.FontSizeS)
+		// every sample becomes a widget row, so only the newest ones are painted.
+		start := 0
+		if over := len(rep.ResultTree) - studioResultsPaintCap; over > 0 {
+			start = over
+			ui.Text(c, l.ResultsShown+" "+strconv.Itoa(len(rep.ResultTree)-over)+"/"+strconv.Itoa(len(rep.ResultTree))).
+				FontSize(theme.Metrics.FontSizeS).Muted()
+		}
+		for i := start; i < len(rep.ResultTree); i++ {
+			smp := rep.ResultTree[i]
+			ui.Row(c.KeyInt(i)).FillWidth().Gap(Space2).Children(func() {
+				ui.Text(c, smp.Timestamp.Format("15:04:05")).Width(Space6 * 4).FontSize(theme.Metrics.FontSizeS).Muted()
+				ui.Text(c, "VU "+strconv.Itoa(smp.VUID)).Width(Space6 * 3).FontSize(theme.Metrics.FontSizeS)
 				ui.Text(c, smp.StepName).Grow(1).Ellipsis()
-				ui.Text(c, strconv.Itoa(smp.StatusCode)).Width(Space6 * 2)
+				ui.Text(c, strconv.Itoa(smp.StatusCode)).Width(Space6 * 2).Color(a.palette.StatusColor(theme, smp.StatusCode))
 				ui.Text(c, strconv.Itoa(int(smp.LatencyMs))+"ms").Width(Space6 * 3)
 				if smp.Error != "" {
-					ui.Text(c, smp.Error).Color(c.Theme().Danger).FontSize(c.Theme().Metrics.FontSizeS).Ellipsis()
+					ui.Text(c, smp.Error).Color(theme.Danger).FontSize(theme.Metrics.FontSizeS).Ellipsis()
 				}
 			})
 		}
 	})
 }
+
+const studioResultsPaintCap = 400
 
 func (a *App) studioSummary(c ui.C, rep *loadtest.Report) {
 	l, theme := a.S.LoadTestPro, c.Theme()
@@ -1211,7 +1243,8 @@ func (a *App) studioPickRow(c ui.C, gi, ai int, source string, api studioAPI) {
 		checked = &v
 		s.pickChecks[key] = checked
 	}
-	row := ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).PadY(Space1).Children(func() {
+	row := ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).PadY(Space1).
+		HitWith(ui.ID(c), api.Name, gfx.HitOptions{Role: gfx.RoleCheckbox, Selected: *checked}).Children(func() {
 		ui.Checkbox(c, checked, "")
 		ui.Text(c, string(api.Method)).Bold().Color(a.palette.MethodColor(api.Method)).FontSize(c.Theme().Metrics.FontSizeS)
 		ui.Text(c, api.Name).Grow(1).Ellipsis()

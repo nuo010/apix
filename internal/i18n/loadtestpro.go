@@ -6,7 +6,7 @@ type LoadTestPro struct {
 	ModeFixed, ModeRamp, ModeStairs, ModeSpike                                                                    string
 	ModeDescFixed, ModeDescRamp, ModeDescStairs, ModeDescSpike                                                    string
 	ThreadMode, CurveTitle, CurveHint                                                                             string
-	Users, Duration, RampStart, RampUp                                                                            string
+	Users, UsersTarget, Duration, RampStart, RampUp                                                               string
 	StairStart, StairStep, StairHold                                                                              string
 	SpikeBase, SpikeAt, SpikeLast, Grace, OnError                                                                 string
 	ContinueOnError, StopOnError                                                                                  string
@@ -20,7 +20,7 @@ type LoadTestPro struct {
 	TabTrend, TabReport, TabResults, TabSummary                                                                   string
 	TotalRequests, Success, OnlineNow, PeakUsers, TPS, AvgMs, P95Ms, Failed, ErrorRate                            string
 	RunStatus, StartAt, OnlineUsers, Traffic, ModeLine, TrendEmpty, TrendHint                                     string
-	ColAPI, ColCount, ColFail, ColAvg, ColMax, ColTime, ColVU, ColCode, ColNote                                   string
+	ColAPI, ColCount, ColFail, ColAvg, ColMax, ColTime, ColVU, ColCode, ColNote, ResultsShown                     string
 	SummaryTotal, SummarySuccessFail, SummaryDuration, SummaryPeak, SummaryLatency, SummaryThroughput, SummaryLog string
 	Saved, Exported, NeedAPI, RunFailed, ConfirmDelete                                                            string
 }
@@ -34,7 +34,7 @@ var loadTestProZh = LoadTestPro{
 	ModeDescStairs: "每隔一段时间固定增加一批用户，逐档观察表现。",
 	ModeDescSpike:  "平时少量用户，某一刻瞬间冲到峰值再回落，测突发流量。",
 	ThreadMode:     "线程模式", CurveTitle: "用户数曲线预览", CurveHint: "用户怎么进入系统",
-	Users: "同时多少人访问", Duration: "持续时间", RampStart: "起始人数", RampUp: "递增时长",
+	Users: "同时多少人访问", UsersTarget: "目标人数", Duration: "持续时间", RampStart: "起始人数", RampUp: "递增时长",
 	StairStart: "起始人数", StairStep: "每次增加", StairHold: "每档持续",
 	SpikeBase: "平时人数", SpikeAt: "尖刺出现在", SpikeLast: "峰值持续", Grace: "完成等待", OnError: "出错后",
 	ContinueOnError: "继续测试，记录错误", StopOnError: "立即停止",
@@ -49,7 +49,7 @@ var loadTestProZh = LoadTestPro{
 	TabTrend: "实时趋势", TabReport: "报表", TabResults: "结果表", TabSummary: "结束报告",
 	TotalRequests: "已发出请求", Success: "成功", OnlineNow: "当前在线", PeakUsers: "峰值用户", TPS: "每秒请求", AvgMs: "平均响应", P95Ms: "P95", Failed: "失败", ErrorRate: "错误率",
 	RunStatus: "运行状态", StartAt: "开始时间", OnlineUsers: "在线用户", Traffic: "网络流量", ModeLine: "线程模式", TrendEmpty: "趋势图将在采样后显示", TrendHint: "启动压测后，这里会显示响应时间、每秒请求和错误数",
-	ColAPI: "接口", ColCount: "次数", ColFail: "失败", ColAvg: "平均", ColMax: "最大", ColTime: "时间", ColVU: "用户", ColCode: "状态", ColNote: "说明",
+	ColAPI: "接口", ColCount: "次数", ColFail: "失败", ColAvg: "平均", ColMax: "最大", ColTime: "时间", ColVU: "用户", ColCode: "状态", ColNote: "说明", ResultsShown: "仅显示最近",
 	SummaryTotal: "总请求", SummarySuccessFail: "成功 / 失败", SummaryDuration: "持续时间", SummaryPeak: "峰值用户", SummaryLatency: "响应时间", SummaryThroughput: "吞吐", SummaryLog: "运行日志",
 	Saved: "压测计划已保存", Exported: "压测报告已导出", NeedAPI: "请先添加至少一个带地址的接口", RunFailed: "压测失败", ConfirmDelete: "确定删除这个场景？",
 }
@@ -63,7 +63,7 @@ var loadTestProEn = LoadTestPro{
 	ModeDescStairs: "Add a fixed batch of users at each interval, to observe level by level.",
 	ModeDescSpike:  "Few users normally, then a sudden spike and drop, to test burst traffic.",
 	ThreadMode:     "Thread mode", CurveTitle: "User curve preview", CurveHint: "How users enter the system",
-	Users: "Concurrent users", Duration: "Duration", RampStart: "Start users", RampUp: "Ramp duration",
+	Users: "Concurrent users", UsersTarget: "Target users", Duration: "Duration", RampStart: "Start users", RampUp: "Ramp duration",
 	StairStart: "Start users", StairStep: "Users per step", StairHold: "Step hold",
 	SpikeBase: "Base users", SpikeAt: "Spike at", SpikeLast: "Peak hold", Grace: "Grace period", OnError: "On error",
 	ContinueOnError: "Continue and record errors", StopOnError: "Stop immediately",
@@ -78,7 +78,7 @@ var loadTestProEn = LoadTestPro{
 	TabTrend: "Trend", TabReport: "Report", TabResults: "Results", TabSummary: "Summary",
 	TotalRequests: "Requests", Success: "Success", OnlineNow: "Online now", PeakUsers: "Peak users", TPS: "TPS", AvgMs: "Avg", P95Ms: "P95", Failed: "Failed", ErrorRate: "Error rate",
 	RunStatus: "Status", StartAt: "Started at", OnlineUsers: "Online users", Traffic: "Traffic", ModeLine: "Thread mode", TrendEmpty: "Trend appears after sampling", TrendHint: "After starting, response time, TPS and errors are plotted here",
-	ColAPI: "API", ColCount: "Count", ColFail: "Fail", ColAvg: "Avg", ColMax: "Max", ColTime: "Time", ColVU: "User", ColCode: "Status", ColNote: "Note",
+	ColAPI: "API", ColCount: "Count", ColFail: "Fail", ColAvg: "Avg", ColMax: "Max", ColTime: "Time", ColVU: "User", ColCode: "Status", ColNote: "Note", ResultsShown: "showing last",
 	SummaryTotal: "Total requests", SummarySuccessFail: "Success / failed", SummaryDuration: "Duration", SummaryPeak: "Peak users", SummaryLatency: "Latency", SummaryThroughput: "Throughput", SummaryLog: "Run log",
 	Saved: "Load test plan saved", Exported: "Load test report exported", NeedAPI: "Add at least one API with a URL first", RunFailed: "Load test failed", ConfirmDelete: "Delete this scene?",
 }

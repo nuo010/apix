@@ -70,10 +70,12 @@ func (id railItemID) icon() gfx.Icon {
 		return icons.History
 	case railItemMockServer:
 		return icons.Radio
+	// Activity already means WebSocket (timeline, netlog, connect), so the two
+	// test pages need their own glyphs or the rail shows the same icon twice.
 	case railItemFunctional:
-		return icons.Activity
+		return icons.ListChecks
 	case railItemLoadTest:
-		return icons.Activity
+		return icons.Gauge
 	case railItemLoadStudio:
 		return icons.Rocket
 	default:

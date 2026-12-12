@@ -670,6 +670,22 @@ var FolderOpen = gfx.Icon{
 	},
 }
 
+// gauge is a compiled vector icon.
+var Gauge = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(12.0, 14.0),
+		gfx.LineTo(16.0, 10.0),
+		gfx.MoveTo(3.34, 19.0),
+		gfx.CubicTo(0.913254, 14.7972, 1.85438, 9.45878, 5.57199, 6.33922),
+		gfx.CubicTo(9.2896, 3.21967, 14.7104, 3.21967, 18.428, 6.33922),
+		gfx.CubicTo(22.1456, 9.45878, 23.0867, 14.7972, 20.66, 19.0),
+	},
+}
+
 // globe is a compiled vector icon.
 var Globe = gfx.Icon{
 	ViewBox: 24.0,
@@ -885,6 +901,28 @@ var Link = gfx.Icon{
 		gfx.CubicTo(1.56514, 15.4219, 1.59224, 18.5404, 3.52091, 20.4691),
 		gfx.CubicTo(5.44958, 22.3978, 8.56811, 22.4249, 10.53, 20.53),
 		gfx.LineTo(12.24, 18.82),
+	},
+}
+
+// list-checks is a compiled vector icon.
+var ListChecks = gfx.Icon{
+	ViewBox: 24.0,
+	Stroke:  2.0,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(3.0, 17.0),
+		gfx.LineTo(5.0, 19.0),
+		gfx.LineTo(9.0, 15.0),
+		gfx.MoveTo(3.0, 7.0),
+		gfx.LineTo(5.0, 9.0),
+		gfx.LineTo(9.0, 5.0),
+		gfx.MoveTo(13.0, 6.0),
+		gfx.LineTo(21.0, 6.0),
+		gfx.MoveTo(13.0, 12.0),
+		gfx.LineTo(21.0, 12.0),
+		gfx.MoveTo(13.0, 18.0),
+		gfx.LineTo(21.0, 18.0),
 	},
 }
 

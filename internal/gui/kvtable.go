@@ -271,7 +271,9 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 	s.resize(len(display))
 	theme, labels := c.Theme(), &a.S.Request
 	rowHeight := theme.Metrics.ControlHeight
-	checkWidth := rowHeight + Space1
+	// the checkbox hit is a quarter wider than the box, so the cell needs the slack
+	// or it reaches into the key field's hit area.
+	checkWidth := rowHeight + Space2
 	const valueWeight = 1
 	divider := func(vertical bool) {
 		if !s.requestStyle {

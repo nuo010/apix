@@ -92,3 +92,40 @@ func TestLoadStudioScenePlanKeepsRequests(t *testing.T) {
 		t.Fatalf("headers not copied: %+v", step.Request.Headers)
 	}
 }
+
+func TestLoadStudioSkipsScenesWithoutRequests(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	h := newHarness(t)
+	a, l := h.App, h.App.S.LoadTestPro
+	s := &a.loadStudio
+	s.doc = studioDocument{Version: model.SchemaVersion, Scenes: []studioScene{
+		{ID: "empty", Name: "empty", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1},
+		{ID: "kept", Name: "kept", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1, APIs: []studioAPI{
+			{Name: "u", Method: model.MethodGet, URL: " "},
+			{Name: "ok", Method: model.MethodGet, URL: "http://127.0.0.1:1/x"},
+		}},
+		{ID: "empty2", Name: "empty2", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1},
+	}}
+	s.loaded = true
+	a.startLoadStudio()
+	if s.runJob == nil {
+		t.Fatalf("run blocked by empty scenes: err=%q", s.lastErr)
+	}
+	groups := s.runJob.plan.ThreadGroups
+	if len(groups) != 1 || len(groups[0].Steps) != 1 {
+		t.Fatalf("merged plan kept empty scenes: %+v", groups)
+	}
+	if err := s.runJob.plan.Validate(); err != nil {
+		t.Fatalf("merged plan invalid: %v", err)
+	}
+	a.stopLoadStudio()
+
+	s.doc = studioDocument{Version: model.SchemaVersion, Scenes: []studioScene{
+		{ID: "only", Name: "only", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1},
+	}}
+	s.selected, s.runJob = 0, nil
+	a.startLoadStudio()
+	if s.runJob != nil || s.lastErr != l.NeedAPI {
+		t.Fatalf("want NeedAPI, job=%v err=%q", s.runJob, s.lastErr)
+	}
+}
