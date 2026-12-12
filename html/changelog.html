@@ -27,11 +27,15 @@
   <a class="back-link" href="./">← 返回首页</a>
   <div class="changelog-heading"><p class="eyebrow">CHANGELOG / 持续打磨</p><h1>每一步，都算数。</h1><p>新功能、小改进，还有那些不该打断你的问题。<br>在这里，看看 apix 最近发生了什么。</p></div>
   <div class="changelog-layout">
-    <nav class="version-nav" aria-label="版本导航"><h2>版本记录</h2><div data-version-nav><a href="#v1.0.13">v1.0.13<small>最新</small></a><a href="#v1.0.12">v1.0.12</a><a href="#v1.0.11">v1.0.11</a><a href="#v1.0.10">v1.0.10</a><a href="#v1.0.9">v1.0.9</a><a href="#v1.0.8">v1.0.8</a><a href="#v1.0.7">v1.0.7</a></div></nav>
+    <nav class="version-nav" aria-label="版本导航"><h2>版本记录</h2><div data-version-nav><a href="#v1.0.14">v1.0.14<small>最新</small></a><a href="#v1.0.13">v1.0.13</a><a href="#v1.0.12">v1.0.12</a><a href="#v1.0.11">v1.0.11</a><a href="#v1.0.10">v1.0.10</a><a href="#v1.0.9">v1.0.9</a><a href="#v1.0.8">v1.0.8</a><a href="#v1.0.7">v1.0.7</a></div></nav>
     <div>
       <div data-changelog>
+        <article class="changelog-entry" id="v1.0.14" aria-labelledby="title-v1.0.14">
+          <div class="entry-meta"><h2 id="title-v1.0.14">v1.0.14</h2><span class="latest-label">最新版本</span><time datetime="2026-12-12">2026.12.12</time></div>
+          <div class="entry-body"><h3>优化请求标签与工作台</h3><ul class="release-notes"><li>新建或复制的请求尚未保存时，标签用警示色提示；已保存请求的修改继续用主色标记。</li><li>移除发送前请求预览，发送时保留工作台布局；统一侧栏标题和搜索框，精简历史、压测、功能测试与 Mock 页头。</li><li>请求失败时显示更易读的说明并保留连接错误原文；重定向失败时隐藏下一跳地址，历史记录中的敏感请求头会脱敏。</li><li>删除压测计划前需要确认，统计耗时按量级显示，并修复 Windows 上 WebSocket 握手耗时可能显示为零的问题。</li></ul></div>
+        </article>
         <article class="changelog-entry" id="v1.0.13" aria-labelledby="title-v1.0.13">
-          <div class="entry-meta"><h2 id="title-v1.0.13">v1.0.13</h2><span class="latest-label">最新版本</span><time datetime="2026-12-12">2026.12.12</time></div>
+          <div class="entry-meta"><h2 id="title-v1.0.13">v1.0.13</h2><time datetime="2026-12-12">2026.12.12</time></div>
           <div class="entry-body"><h3>重整压测与 Mock 服务器</h3><ul class="release-notes"><li>压测工作台改用计划、线程组与步骤树编辑配置，运行结果分为趋势、报告和结果视图。</li><li>压测支持远端 Worker、执行模式和停止宽限期配置，新增负载曲线预览与实时进度，修复分布式请求计数和停止后的报告。</li><li>Mock 服务器扩展请求匹配规则和脚本能力，支持示例响应，并更新配置页面。</li><li>统一默认请求标识，修复设置界面显示问题。</li></ul></div>
         </article>
         <article class="changelog-entry" id="v1.0.12" aria-labelledby="title-v1.0.12">
