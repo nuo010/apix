@@ -57,7 +57,7 @@ func (w *WorkerServer) Handler() http.Handler {
 		if r.URL.Path == "/execute" {
 			task.ShardIndex, task.ShardCount = 0, 1
 		} else {
-			if task.ShardCount < 1 || task.ShardCount > task.Plan.ThreadGroup.MaxConcurrency() ||
+			if task.ShardCount < 1 || task.ShardCount > task.Plan.DispatchConcurrency() ||
 				task.ShardIndex < 0 || task.ShardIndex >= task.ShardCount || task.RunID == "" {
 				http.Error(rw, "invalid load shard", http.StatusBadRequest)
 				return
@@ -145,7 +145,7 @@ func (m *MasterCoordinator) ExecuteWithStop(ctx context.Context, plan Plan, stop
 		return Report{}, err
 	}
 
-	workers = workers[:min(len(workers), plan.ThreadGroup.MaxConcurrency())]
+	workers = workers[:min(len(workers), plan.DispatchConcurrency())]
 	runID := storage.NewID()
 	type result struct {
 		rep Report
@@ -251,6 +251,7 @@ func AggregateReports(plan Plan, reports []Report) Report {
 		out.Metrics.SuccessCount += r.Metrics.SuccessCount
 		out.Metrics.ErrorCount += r.Metrics.ErrorCount
 		out.Metrics.TotalBytes += r.Metrics.TotalBytes
+		out.Metrics.SentBytes += r.Metrics.SentBytes
 		sumWeightedLat += r.Metrics.AvgMs * float64(r.Metrics.TotalRequests)
 		if r.Metrics.TotalRequests > 0 {
 			if out.Metrics.MinMs == 0 || r.Metrics.MinMs < out.Metrics.MinMs {
@@ -259,6 +260,9 @@ func AggregateReports(plan Plan, reports []Report) Report {
 			if r.Metrics.MaxMs > out.Metrics.MaxMs {
 				out.Metrics.MaxMs = r.Metrics.MaxMs
 			}
+		}
+		if r.Metrics.PeakVUs > out.Metrics.PeakVUs {
+			out.Metrics.PeakVUs = r.Metrics.PeakVUs
 		}
 		for _, lat := range r.RawLatencies {
 			if len(latencies) < MaxLatencySamples {

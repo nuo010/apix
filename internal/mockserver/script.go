@@ -3,7 +3,9 @@ package mockserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +63,39 @@ func (s *sessionStore) clear(sessionID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.sessions, sessionID)
+}
+
+// StateEntry is one pm.state value visible on the state page.
+type StateEntry struct {
+	SessionID string
+	Key       string
+	Value     string
+}
+
+func (s *sessionStore) list() []StateEntry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]StateEntry, 0)
+	for sessionID, values := range s.sessions {
+		for key, value := range values {
+			out = append(out, StateEntry{SessionID: sessionID, Key: key, Value: formatStateValue(value)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SessionID != out[j].SessionID {
+			return out[i].SessionID < out[j].SessionID
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
+func formatStateValue(value any) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprint(value)
+	}
+	return string(encoded)
 }
 
 type mockScriptInput struct {

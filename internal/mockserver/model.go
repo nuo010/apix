@@ -26,6 +26,10 @@ const (
 	HeaderResponseCod = "x-mock-response-code"
 	HeaderResponseDel = "x-mock-response-delay"
 	HeaderSessionID   = "x-mock-session-id"
+
+	// SourceCollection marks a route projected from a linked collection.
+	// Manual routes leave Source empty.
+	SourceCollection = "collection"
 )
 
 var (
@@ -56,6 +60,7 @@ type Route struct {
 	Name         string            `json:"name"`
 	Method       string            `json:"method"`
 	Path         string            `json:"path"`
+	Source       string            `json:"source,omitempty"`
 	MatchQuery   []model.KV        `json:"matchQuery,omitempty"`
 	MatchHeaders []model.KV        `json:"matchHeaders,omitempty"`
 	MatchBody    string            `json:"matchBody,omitempty"`

@@ -60,29 +60,49 @@ type Step struct {
 }
 
 // ThreadGroup configures how virtual users are scheduled.
+// Durations are milliseconds. The UI edits whole seconds and multiplies by 1000.
+// Ramp, stairs and spike curves are the same integer-second formulas the preview draws.
 type ThreadGroup struct {
-	Mode            LoadMode `json:"mode"`
-	Concurrency     int      `json:"concurrency"`               // target/max virtual users
-	DurationMs      int      `json:"durationMs,omitempty"`      // total duration in ms (0 => use Iterations)
-	Iterations      int      `json:"iterations,omitempty"`      // per-VU iteration limit when DurationMs == 0
-	RampUpMs        int      `json:"rampUpMs,omitempty"`        // ModeRampUp: time to reach Concurrency
-	StairSteps      int      `json:"stairSteps,omitempty"`      // ModeStairs: number of step increments
-	StairHoldMs     int      `json:"stairHoldMs,omitempty"`     // ModeStairs: hold duration per step
-	SpikeBase       int      `json:"spikeBase,omitempty"`       // ModeSpike: baseline VUs outside spike
-	SpikePeak       int      `json:"spikePeak,omitempty"`       // ModeSpike: peak VUs during spike
-	SpikeAtMs       int      `json:"spikeAtMs,omitempty"`       // ModeSpike: offset when spike begins
-	SpikeDurationMs int      `json:"spikeDurationMs,omitempty"` // ModeSpike: how long the spike lasts
+	ID      string   `json:"id,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Enabled bool     `json:"enabled,omitempty"`
+	Mode    LoadMode `json:"mode"`
+	Steps   []Step   `json:"steps,omitempty"`
+
+	Concurrency int `json:"concurrency"`          // fixed users, and the max users of ramp/stairs
+	DurationMs  int `json:"durationMs,omitempty"` // time-based run length; 0 uses Iterations
+	Iterations  int `json:"iterations,omitempty"` // per-VU loops when DurationMs == 0
+	GraceMs     int `json:"graceMs,omitempty"`    // after DurationMs, wait this long for in-flight requests
+
+	RampStart int `json:"rampStart,omitempty"` // ramp-up starting users; SpikeBase is the legacy alias
+	RampUpMs  int `json:"rampUpMs,omitempty"`  // ramp-up length
+
+	StairStart  int `json:"stairStart,omitempty"`  // stairs starting users; SpikeBase is the legacy alias
+	StairSteps  int `json:"stairSteps,omitempty"`  // users added each hold (step size, not a step count)
+	StairHoldMs int `json:"stairHoldMs,omitempty"` // how long each stair holds
+
+	SpikeBase       int `json:"spikeBase,omitempty"`       // spike minimum users
+	SpikePeak       int `json:"spikePeak,omitempty"`       // spike maximum users
+	SpikeAtMs       int `json:"spikeAtMs,omitempty"`       // spike ramp-up length
+	SpikeDurationMs int `json:"spikeDurationMs,omitempty"` // spike hold length
+	SpikeRampDownMs int `json:"spikeRampDownMs,omitempty"` // spike ramp-down length
 }
 
 // Plan is a saved load test configuration.
+// ThreadGroups is the editable tree. ThreadGroup and Steps mirror the first
+// group so older performance_config.json files and callers keep working.
 type Plan struct {
-	SchemaVersion int         `json:"schemaVersion"`
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	ThreadGroup   ThreadGroup `json:"threadGroup"`
-	Steps         []Step      `json:"steps"`
-	Variables     []model.KV  `json:"variables,omitempty"`
-	UpdatedAt     time.Time   `json:"updatedAt,omitempty"`
+	SchemaVersion int           `json:"schemaVersion"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	ThreadGroups  []ThreadGroup `json:"threadGroups,omitempty"`
+	ThreadGroup   ThreadGroup   `json:"threadGroup"`
+	Steps         []Step        `json:"steps"`
+	Variables     []model.KV    `json:"variables,omitempty"`
+	// Efficient keeps result-table rows to failures and slow requests.
+	// Metrics still count every request.
+	Efficient bool      `json:"efficient,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt,omitempty"`
 }
 
 // ConfigDocument is the on-disk wrapper for performance_config.json.
@@ -102,16 +122,17 @@ func DefaultPlan(name string) Plan {
 		Name:          name,
 		ThreadGroup: ThreadGroup{
 			Mode:            ModeFixed,
-			Concurrency:     5,
-			DurationMs:      5000,
+			Concurrency:     20,
+			DurationMs:      60000,
 			Iterations:      1,
 			RampUpMs:        2000,
 			StairSteps:      3,
 			StairHoldMs:     1500,
-			SpikeBase:       2,
+			SpikeBase:       1,
 			SpikePeak:       10,
 			SpikeAtMs:       1500,
 			SpikeDurationMs: 2000,
+			GraceMs:         5000,
 		},
 		Steps: []Step{{
 			ID:      storage.NewID(),
@@ -125,35 +146,98 @@ func DefaultPlan(name string) Plan {
 // Clone returns a deep copy of p.
 func (p Plan) Clone() Plan {
 	out := p
-	out.Steps = make([]Step, len(p.Steps))
-	for i, s := range p.Steps {
-		s.Request = s.Request.Clone()
-		s.Extractors = append([]Extractor(nil), s.Extractors...)
-		out.Steps[i] = s
+	out.Steps = cloneSteps(p.Steps)
+	out.ThreadGroups = make([]ThreadGroup, len(p.ThreadGroups))
+	for i, g := range p.ThreadGroups {
+		g.Steps = cloneSteps(g.Steps)
+		out.ThreadGroups[i] = g
 	}
 	out.Variables = append([]model.KV(nil), p.Variables...)
 	return out
 }
 
+func cloneSteps(steps []Step) []Step {
+	out := make([]Step, len(steps))
+	for i, s := range steps {
+		s.Request = s.Request.Clone()
+		s.Extractors = append([]Extractor(nil), s.Extractors...)
+		out[i] = s
+	}
+	return out
+}
+
+// withGroups returns a plan whose ThreadGroups are the runnable set.
+// A plan that only has the legacy ThreadGroup and Steps becomes one enabled group.
+func (p Plan) withGroups() Plan {
+	if len(p.ThreadGroups) > 0 {
+		return p
+	}
+	g := p.ThreadGroup
+	g.Enabled = true
+	if g.Name == "" {
+		g.Name = "Thread Group"
+	}
+	g.Steps = p.Steps
+	p.ThreadGroups = []ThreadGroup{g}
+	return p
+}
+
+// DispatchConcurrency is the number of virtual users a local or distributed run may start.
+func (p Plan) DispatchConcurrency() int {
+	prepared := p.withGroups()
+	n := 0
+	for _, g := range prepared.ThreadGroups {
+		if g.Enabled {
+			n += g.MaxConcurrency()
+		}
+	}
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
 // Validate checks that p has runnable parameters.
 func (p Plan) Validate() error {
-	if len(p.Steps) == 0 {
+	prepared := p.withGroups()
+	enabled := 0
+	for _, tg := range prepared.ThreadGroups {
+		if !tg.Enabled {
+			continue
+		}
+		enabled++
+		if err := tg.validate(); err != nil {
+			return err
+		}
+	}
+	if enabled == 0 {
+		return errors.New("load plan requires an enabled thread group")
+	}
+	return nil
+}
+
+func (tg ThreadGroup) validate() error {
+	if len(tg.Steps) == 0 {
 		return errors.New("load plan requires at least one step")
 	}
-	for i, s := range p.Steps {
+	for i, s := range tg.Steps {
 		if strings.TrimSpace(s.Request.URL) == "" {
 			return fmt.Errorf("step %d (%s) has empty URL", i+1, s.Name)
 		}
 	}
-	tg := p.ThreadGroup
 	if tg.Mode != "" && !slices.Contains(LoadModes, tg.Mode) {
 		return fmt.Errorf("unsupported load mode %q", tg.Mode)
 	}
-	if tg.Concurrency <= 0 && tg.Mode != ModeSpike {
+	if tg.Mode == ModeSpike {
+		minUsers := tg.SpikeBase
+		if minUsers < 1 {
+			minUsers = 1
+		}
+		if tg.SpikePeak < minUsers {
+			return errors.New("spike peak is below the minimum")
+		}
+	} else if tg.Concurrency <= 0 {
 		return errors.New("concurrency must be positive")
-	}
-	if tg.Mode == ModeSpike && tg.SpikePeak <= 0 && tg.Concurrency <= 0 {
-		return errors.New("spike peak concurrency must be positive")
 	}
 	if tg.DurationMs < 0 || int64(tg.DurationMs) > math.MaxInt64/int64(time.Millisecond) {
 		return errors.New("durationMs is outside the supported range")
@@ -167,88 +251,304 @@ func (p Plan) Validate() error {
 // MaxConcurrency returns the maximum number of virtual users that tg may run.
 func (tg ThreadGroup) MaxConcurrency() int {
 	if tg.Mode == ModeSpike {
-		_, peak := tg.spikeConcurrency()
-		return peak
+		if tg.SpikePeak > 0 {
+			return tg.SpikePeak
+		}
+		return max(1, tg.Concurrency)
 	}
 	return max(1, tg.Concurrency)
 }
 
-func (tg ThreadGroup) spikeConcurrency() (base, peak int) {
-	base, peak = max(1, tg.SpikeBase), tg.SpikePeak
-	if peak < base {
-		peak = max(base, tg.Concurrency)
+func (tg ThreadGroup) rampStartUsers() int {
+	start := tg.RampStart
+	if start <= 0 {
+		start = tg.SpikeBase
 	}
-	return base, peak
+	if start < 1 {
+		return 1
+	}
+	return start
 }
 
-// ComputeTargetVUs returns the desired active virtual user count at elapsed
-// time for all 4 JMeter-style load modes.
+func (tg ThreadGroup) stairStartUsers() int {
+	start := tg.StairStart
+	if start <= 0 {
+		start = tg.SpikeBase
+	}
+	if start < 1 {
+		return 1
+	}
+	return start
+}
+
+// ComputeTargetVUs returns the desired active virtual user count at elapsed.
+// Ramp, stairs and spike follow the integer-second scheduler: the preview and
+// the runner both call this function.
 func ComputeTargetVUs(tg ThreadGroup, elapsed time.Duration) int {
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	target := tg.Concurrency
-	if target < 1 {
-		target = 1
+	sec := int(elapsed.Milliseconds() / 1000)
+	if sec < 0 {
+		sec = 0
 	}
 	switch tg.Mode {
 	case ModeRampUp:
-		if tg.RampUpMs <= 0 {
-			return target
-		}
-		ratio := float64(elapsed.Milliseconds()) / float64(tg.RampUpMs)
-		if ratio >= 1 {
-			return target
-		}
-		v := int(math.Ceil(ratio * float64(target)))
-		if v < 1 {
-			return 1
-		}
-		return v
+		return rampTarget(tg, sec)
 	case ModeStairs:
-		steps := tg.StairSteps
-		if steps <= 1 {
-			return target
-		}
-		hold := tg.StairHoldMs
-		if hold <= 0 {
-			if tg.DurationMs > 0 {
-				hold = tg.DurationMs / steps
-			}
-			if hold <= 0 {
-				hold = 1000
-			}
-		}
-		stage := int(elapsed.Milliseconds())/hold + 1
-		if stage > steps {
-			stage = steps
-		}
-		v := int(math.Ceil(float64(stage) / float64(steps) * float64(target)))
-		if v < 1 {
+		return stairsTarget(tg, sec)
+	case ModeSpike:
+		return spikeTarget(tg, sec)
+	default:
+		if tg.Concurrency < 1 {
 			return 1
 		}
-		if v > target {
-			return target
-		}
-		return v
-	case ModeSpike:
-		base, peak := tg.spikeConcurrency()
-		if elapsed.Milliseconds() >= int64(tg.SpikeAtMs) && !tg.spikeEnded(elapsed) {
-			return peak
-		}
-		return base
-	default: // ModeFixed
-		return target
+		return tg.Concurrency
 	}
 }
 
-func (tg ThreadGroup) spikeEnded(elapsed time.Duration) bool {
-	duration := tg.SpikeDurationMs
-	if duration <= 0 {
-		duration = 1000
+func rampTarget(tg ThreadGroup, sec int) int {
+	start := tg.rampStartUsers()
+	end := tg.Concurrency
+	if end < 1 {
+		end = 1
 	}
-	start := int64(max(0, tg.SpikeAtMs))
-	return elapsed.Milliseconds()-start >= int64(duration)
+	if end < start {
+		end = start
+	}
+	rampSec := tg.RampUpMs / 1000
+	if rampSec <= 0 || sec >= rampSec {
+		return end
+	}
+	add := int(float64(end-start) / float64(rampSec) * float64(sec))
+	v := start + add
+	if v > end {
+		return end
+	}
+	if v < start {
+		return start
+	}
+	return v
+}
+
+func stairsTarget(tg ThreadGroup, sec int) int {
+	start := tg.stairStartUsers()
+	end := tg.Concurrency
+	if end < start {
+		end = start
+	}
+	step := tg.StairSteps
+	if step < 1 {
+		step = 1
+	}
+	holdSec := tg.StairHoldMs / 1000
+	if holdSec < 1 {
+		holdSec = 1
+	}
+	span := end - start
+	totalStairs := max(1, (span+step-1)/step)
+	stair := sec / holdSec
+	if stair > totalStairs {
+		stair = totalStairs
+	}
+	v := start + stair*step
+	if v > end {
+		return end
+	}
+	if v < start {
+		return start
+	}
+	return v
+}
+
+type spikePhases struct {
+	rampUp int
+	hold   int
+	down   int
+}
+
+// resolveSpikePhases matches EasyPostman's SpikePhaseDurations.resolve.
+// Phase lengths are whole seconds. When they sum past the total they are compressed.
+func resolveSpikePhases(rampUp, hold, rampDown, total int) spikePhases {
+	safeTotal := total
+	if safeTotal < 1 {
+		safeTotal = 1
+	}
+	weights := []int{max(0, rampUp), max(0, hold), max(0, rampDown)}
+	positive := 0
+	totalWeight := 0
+	for _, w := range weights {
+		if w > 0 {
+			positive++
+			totalWeight += w
+		}
+	}
+	if positive == 0 {
+		return spikePhases{down: safeTotal}
+	}
+	if totalWeight <= safeTotal {
+		return spikePhases{weights[0], weights[1], weights[2]}
+	}
+	seconds := []int{0, 0, 0}
+	if safeTotal < positive {
+		for i := 0; i < safeTotal; i++ {
+			seconds[largestUnassigned(weights, seconds)] = 1
+		}
+		return spikePhases{seconds[0], seconds[1], seconds[2]}
+	}
+	remaining := safeTotal
+	for i, w := range weights {
+		if w > 0 {
+			seconds[i] = 1
+			remaining--
+		}
+	}
+	if remaining <= 0 {
+		return spikePhases{seconds[0], seconds[1], seconds[2]}
+	}
+	remainders := []int{0, 0, 0}
+	assigned := 0
+	for i, w := range weights {
+		if w <= 0 {
+			continue
+		}
+		scaled := remaining * w
+		whole := scaled / totalWeight
+		seconds[i] += whole
+		assigned += whole
+		remainders[i] = scaled % totalWeight
+	}
+	for assigned < remaining {
+		idx := largestRemainder(remainders, weights)
+		seconds[idx]++
+		remainders[idx] = -1
+		assigned++
+	}
+	return spikePhases{seconds[0], seconds[1], seconds[2]}
+}
+
+func largestUnassigned(weights, seconds []int) int {
+	selected := 0
+	best := math.MinInt
+	for i, w := range weights {
+		if seconds[i] == 0 && w > best {
+			selected = i
+			best = w
+		}
+	}
+	return selected
+}
+
+func largestRemainder(remainders, weights []int) int {
+	selected := 0
+	bestRem := math.MinInt
+	bestWeight := math.MinInt
+	for i, rem := range remainders {
+		if weights[i] <= 0 {
+			continue
+		}
+		if rem > bestRem || (rem == bestRem && weights[i] > bestWeight) {
+			selected = i
+			bestRem = rem
+			bestWeight = weights[i]
+		}
+	}
+	return selected
+}
+
+func (p spikePhases) target(elapsed, minUsers, maxUsers int) int {
+	if maxUsers < minUsers {
+		maxUsers = minUsers
+	}
+	if p.rampUp > 0 && elapsed < p.rampUp {
+		progress := float64(elapsed) / float64(p.rampUp)
+		return minUsers + int(progress*float64(maxUsers-minUsers))
+	}
+	if p.hold > 0 && elapsed < p.rampUp+p.hold {
+		return maxUsers
+	}
+	progress := 1.0
+	if p.down > 0 {
+		progress = float64(elapsed-p.rampUp-p.hold) / float64(p.down)
+	}
+	v := maxUsers - int(progress*float64(maxUsers-minUsers))
+	if v < minUsers {
+		return minUsers
+	}
+	return v
+}
+
+func spikeTarget(tg ThreadGroup, sec int) int {
+	up := tg.SpikeAtMs / 1000
+	hold := tg.SpikeDurationMs / 1000
+	down := tg.SpikeRampDownMs / 1000
+	total := tg.DurationMs / 1000
+	if total < 1 {
+		total = up + hold + down
+	}
+	phases := resolveSpikePhases(up, hold, down, total)
+	minUsers := tg.SpikeBase
+	if minUsers < 1 {
+		minUsers = 1
+	}
+	maxUsers := tg.SpikePeak
+	if maxUsers < 1 {
+		maxUsers = max(minUsers, tg.Concurrency)
+	}
+	return phases.target(sec, minUsers, maxUsers)
+}
+
+// PreviewAxisMax is the preview chart's vertical headroom. The curve uses the
+// real user count, while the axis is 1.5× that peak so a fixed line sits below the top.
+func PreviewAxisMax(users int) int {
+	if users < 1 {
+		users = 1
+	}
+	v := int(math.Ceil(float64(users) * 1.5))
+	if v <= users {
+		return users + 1
+	}
+	return v
+}
+
+// PreviewPhaseSeconds returns the second marks where a ramp, stair or spike changes.
+func PreviewPhaseSeconds(tg ThreadGroup) []int {
+	total := tg.DurationMs / 1000
+	if total < 1 {
+		total = 60
+	}
+	switch tg.Mode {
+	case ModeRampUp:
+		sec := tg.RampUpMs / 1000
+		if sec > 0 && sec < total {
+			return []int{sec}
+		}
+	case ModeStairs:
+		hold := tg.StairHoldMs / 1000
+		if hold < 1 {
+			hold = 1
+		}
+		var marks []int
+		for t := hold; t < total && len(marks) < 12; t += hold {
+			marks = append(marks, t)
+		}
+		return marks
+	case ModeSpike:
+		phases := resolveSpikePhases(tg.SpikeAtMs/1000, tg.SpikeDurationMs/1000, tg.SpikeRampDownMs/1000, total)
+		var marks []int
+		at := 0
+		for _, sec := range []int{phases.rampUp, phases.hold, phases.down} {
+			if sec <= 0 {
+				continue
+			}
+			at += sec
+			if at > 0 && at < total {
+				marks = append(marks, at)
+			}
+		}
+		return marks
+	}
+	return nil
 }
 
 // LoadConfig reads performance_config.json from dir. Missing file returns empty slice.

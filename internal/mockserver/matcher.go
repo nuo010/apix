@@ -276,6 +276,7 @@ func collectRoutesFromItems(items []model.Item, out *[]Route) {
 			*out = append(*out, Route{
 				ID:     "col-" + req.ID,
 				Name:   req.Name,
+				Source: SourceCollection,
 				Method: string(req.Method),
 				Path:   path,
 				Examples: []ResponseExample{
@@ -326,4 +327,102 @@ func escapeJSONString(s string) string {
 		return string(b[1 : len(b)-1])
 	}
 	return s
+}
+
+// IsCollectionRoute reports a route projected from a linked collection.
+func IsCollectionRoute(r Route) bool {
+	return r.Source == SourceCollection || strings.HasPrefix(r.ID, "col-")
+}
+
+// RoutesFromCollections builds the current routes for the linked collections.
+func RoutesFromCollections(collections []model.Collection, linkedIDs []string) []Route {
+	return routesFromCollections(collections, linkedIDs)
+}
+
+// MergeCollectionRoutes keeps manual routes and overlays saved collection
+// responses onto the latest collection paths. Manual routes are not replaced.
+func MergeCollectionRoutes(saved, generated []Route) []Route {
+	overrides := make(map[string]Route, len(saved))
+	manual := make([]Route, 0, len(saved))
+	for _, route := range saved {
+		if IsCollectionRoute(route) {
+			overrides[route.ID] = route
+			continue
+		}
+		manual = append(manual, route)
+	}
+	out := make([]Route, len(manual), len(manual)+len(generated))
+	copy(out, manual)
+	for _, route := range generated {
+		route.Source = SourceCollection
+		if savedRoute, ok := overrides[route.ID]; ok {
+			if strings.TrimSpace(savedRoute.Name) != "" {
+				route.Name = savedRoute.Name
+			}
+			if len(savedRoute.Examples) > 0 {
+				route.Examples = savedRoute.Examples
+			}
+			route.Script = savedRoute.Script
+			route.Disabled = savedRoute.Disabled
+			route.MatchQuery = savedRoute.MatchQuery
+			route.MatchHeaders = savedRoute.MatchHeaders
+			route.MatchBody = savedRoute.MatchBody
+		}
+		out = append(out, route)
+	}
+	return out
+}
+
+// ConflictGroupCount is the number of method+path pairs owned by more than one route.
+// Different response examples of the same route are not a conflict.
+func ConflictGroupCount(routes []Route) int {
+	groups := map[string]map[string]struct{}{}
+	for _, route := range routes {
+		if route.Disabled {
+			continue
+		}
+		key := conflictKey(route)
+		owners := groups[key]
+		if owners == nil {
+			owners = map[string]struct{}{}
+			groups[key] = owners
+		}
+		owners[conflictOwner(route)] = struct{}{}
+	}
+	count := 0
+	for _, owners := range groups {
+		if len(owners) > 1 {
+			count++
+		}
+	}
+	return count
+}
+
+// RouteInConflict reports whether routes[index] shares its method and path with another route.
+func RouteInConflict(routes []Route, index int) bool {
+	if index < 0 || index >= len(routes) || routes[index].Disabled {
+		return false
+	}
+	key := conflictKey(routes[index])
+	owner := conflictOwner(routes[index])
+	for i, route := range routes {
+		if i == index || route.Disabled {
+			continue
+		}
+		if conflictKey(route) == key && conflictOwner(route) != owner {
+			return true
+		}
+	}
+	return false
+}
+
+func conflictKey(route Route) string {
+	return strings.ToUpper(strings.TrimSpace(route.Method)) + " " + cleanPath(route.Path)
+}
+
+func conflictOwner(route Route) string {
+	if route.ID != "" {
+		return route.ID
+	}
+	return route.Name + "\n" + route.Method + "\n" + route.Path
 }

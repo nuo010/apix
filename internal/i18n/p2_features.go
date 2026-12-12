@@ -2,40 +2,89 @@ package i18n
 
 // MockServer holds UI copy for the built-in Mock Server manager.
 type MockServer struct {
-	Title          string
-	NewServer      string
-	ServerName     string
-	Host           string
-	Port           string
-	APIKey         string
-	APIKeyHint     string
-	CORS           string
-	DefaultDelayMs string
-	GlobalScript   string
-	Start          string
-	Stop           string
-	Running        string
-	Stopped        string
-	Save           string
-	Delete         string
-	CopyCLI        string
-	Copied         string
-	Routes         string
-	AddRoute       string
-	RouteName      string
-	Method         string
-	Path           string
-	MatchBody      string
-	ResponseStatus string
-	ResponseBody   string
-	RouteScript    string
-	LinkedCols     string
-	CallLogs       string
-	RefreshLogs    string
-	ClearLogs      string
-	NoServers      string
-	NoLogs         string
-	Saved          string
+	Title            string
+	NewServer        string
+	ServerName       string
+	Host             string
+	Port             string
+	APIKey           string
+	APIKeyHint       string
+	CORS             string
+	DefaultDelayMs   string
+	GlobalScript     string
+	Start            string
+	Stop             string
+	Running          string
+	Stopped          string
+	Save             string
+	Delete           string
+	CopyCLI          string
+	Copied           string
+	Routes           string
+	AddRoute         string
+	RouteName        string
+	Method           string
+	Path             string
+	MatchBody        string
+	ResponseStatus   string
+	ResponseBody     string
+	RouteScript      string
+	LinkedCols       string
+	CallLogs         string
+	RefreshLogs      string
+	ClearLogs        string
+	NoServers        string
+	NoLogs           string
+	Saved            string
+	EmptyTitle       string
+	CopyURL          string
+	EditServer       string
+	Refresh          string
+	AddExample       string
+	DeleteExample    string
+	EditRoute        string
+	ExampleCount     string
+	Conflict         string
+	RequestName      string
+	ResponseName     string
+	Source           string
+	SourceManual     string
+	SourceCollection string
+	Mode             string
+	ModeStatic       string
+	ModeScript       string
+	TabScript        string
+	TabLogs          string
+	TabState         string
+	LogTime          string
+	LogLatency       string
+	LogRoute         string
+	LogHit           string
+	LogError         string
+	HitYes           string
+	HitNo            string
+	StateEmpty       string
+	Session          string
+	StateKey         string
+	StateValue       string
+	ClearScript      string
+	Examples         string
+	BadPort          string
+	HeaderLines      string
+	DelayMs          string
+	DefaultExample   string
+	ScriptHint       string
+	ScriptAPI        string
+	NewRouteName     string
+	NewExampleName   string
+	NoCollections    string
+	ExBody           string
+	ExAuth           string
+	ExEcho           string
+	ExQuery          string
+	ExState          string
+	ExDelay          string
+	ExPath           string
 }
 
 // MCP holds UI copy for the built-in MCP Server integration panel.
@@ -80,77 +129,175 @@ type Functional struct {
 }
 
 var mockServerZh = MockServer{
-	Title:          "Mock 服务",
-	NewServer:      "新建 Mock 服务",
-	ServerName:     "服务名称",
-	Host:           "监听地址",
-	Port:           "端口",
-	APIKey:         "访问密钥 (x-api-key)",
-	APIKeyHint:     "留空则不校验密钥",
-	CORS:           "启用 CORS",
-	DefaultDelayMs: "默认延迟 (ms)",
-	GlobalScript:   "全局 Code Mock 脚本 (JS)",
-	Start:          "启动",
-	Stop:           "停止",
-	Running:        "运行中",
-	Stopped:        "已停止",
-	Save:           "保存配置",
-	Delete:         "删除服务",
-	CopyCLI:        "复制无头启动命令",
-	Copied:         "已复制",
-	Routes:         "路由规则",
-	AddRoute:       "添加路由",
-	RouteName:      "路由名称",
-	Method:         "方法",
-	Path:           "路径 (支持 :param)",
-	MatchBody:      "匹配请求体 (可选)",
-	ResponseStatus: "响应状态码",
-	ResponseBody:   "响应体",
-	RouteScript:    "路由 Code Mock 脚本 (JS)",
-	LinkedCols:     "关联请求组",
-	CallLogs:       "调用日志",
-	RefreshLogs:    "刷新日志",
-	ClearLogs:      "清空日志",
-	NoServers:      "暂无 Mock 服务，点击上方按钮新建。",
-	NoLogs:         "暂无调用记录。",
-	Saved:          "Mock 配置已保存",
+	Title:            "Mock 服务",
+	NewServer:        "新建 Mock 服务",
+	ServerName:       "服务名称",
+	Host:             "监听地址",
+	Port:             "端口",
+	APIKey:           "访问密钥 (x-api-key)",
+	APIKeyHint:       "留空则不校验密钥",
+	CORS:             "启用 CORS",
+	DefaultDelayMs:   "默认延迟 (ms)",
+	GlobalScript:     "全局 Code Mock 脚本 (JS)",
+	Start:            "启动",
+	Stop:             "停止",
+	Running:          "运行中",
+	Stopped:          "已停止",
+	Save:             "保存配置",
+	Delete:           "删除服务",
+	CopyCLI:          "复制无头启动命令",
+	Copied:           "已复制",
+	Routes:           "路由",
+	AddRoute:         "添加路由",
+	RouteName:        "路由名称",
+	Method:           "方法",
+	Path:             "路径 (支持 :param)",
+	MatchBody:        "匹配请求体 (可选)",
+	ResponseStatus:   "响应状态码",
+	ResponseBody:     "响应体",
+	RouteScript:      "路由脚本",
+	LinkedCols:       "关联集合",
+	CallLogs:         "调用日志",
+	RefreshLogs:      "刷新日志",
+	ClearLogs:        "清空日志",
+	NoServers:        "新建一台本地 Mock 服务，用静态响应或脚本来应答请求。",
+	NoLogs:           "暂无调用记录。",
+	Saved:            "Mock 配置已保存",
+	EmptyTitle:       "还没有 Mock 服务",
+	CopyURL:          "复制基址",
+	EditServer:       "编辑服务器",
+	Refresh:          "刷新",
+	AddExample:       "添加响应示例",
+	DeleteExample:    "删除当前示例",
+	EditRoute:        "编辑",
+	ExampleCount:     "示例",
+	Conflict:         "冲突",
+	RequestName:      "请求名",
+	ResponseName:     "响应示例",
+	Source:           "来源",
+	SourceManual:     "手工路由",
+	SourceCollection: "从集合导入",
+	Mode:             "模式",
+	ModeStatic:       "静态",
+	ModeScript:       "脚本",
+	TabScript:        "全局脚本",
+	TabLogs:          "日志",
+	TabState:         "状态",
+	LogTime:          "时间",
+	LogLatency:       "耗时",
+	LogRoute:         "路由名",
+	LogHit:           "命中",
+	LogError:         "错误",
+	HitYes:           "是",
+	HitNo:            "否",
+	StateEmpty:       "当前会话还没有脚本写入的状态。",
+	Session:          "会话",
+	StateKey:         "键",
+	StateValue:       "值",
+	ClearScript:      "清空",
+	Examples:         "示例",
+	BadPort:          "端口必须是 0 到 65535 的整数",
+	HeaderLines:      "响应头",
+	DelayMs:          "延迟 (ms)",
+	DefaultExample:   "默认示例",
+	ScriptHint:       "脚本在每次命中后运行，使用 pm.request、pm.response 和 pm.state。",
+	ScriptAPI:        "pm.request.header / query / pathVariable · pm.response.setStatusCode / setHeader / setBody / setDelayMs · pm.state.get / set",
+	NewRouteName:     "新路由",
+	NewExampleName:   "新示例",
+	NoCollections:    "没有可关联的集合",
+	ExBody:           "按请求体分支",
+	ExAuth:           "校验 Bearer",
+	ExEcho:           "回显请求",
+	ExQuery:          "分页查询",
+	ExState:          "轮询计数",
+	ExDelay:          "固定延迟",
+	ExPath:           "读取路径参数",
 }
 
 var mockServerEn = MockServer{
-	Title:          "Mock Server",
-	NewServer:      "New Mock Server",
-	ServerName:     "Server Name",
-	Host:           "Host",
-	Port:           "Port",
-	APIKey:         "API Key (x-api-key)",
-	APIKeyHint:     "Leave empty to disable auth",
-	CORS:           "Enable CORS",
-	DefaultDelayMs: "Default Delay (ms)",
-	GlobalScript:   "Global Code Mock Script (JS)",
-	Start:          "Start",
-	Stop:           "Stop",
-	Running:        "Running",
-	Stopped:        "Stopped",
-	Save:           "Save Config",
-	Delete:         "Delete Server",
-	CopyCLI:        "Copy Headless CLI",
-	Copied:         "Copied",
-	Routes:         "Routes",
-	AddRoute:       "Add Route",
-	RouteName:      "Route Name",
-	Method:         "Method",
-	Path:           "Path (supports :param)",
-	MatchBody:      "Match Body (optional)",
-	ResponseStatus: "Status Code",
-	ResponseBody:   "Response Body",
-	RouteScript:    "Route Code Mock Script (JS)",
-	LinkedCols:     "Linked Request groups",
-	CallLogs:       "Call Logs",
-	RefreshLogs:    "Refresh Logs",
-	ClearLogs:      "Clear Logs",
-	NoServers:      "No Mock Servers yet. Click New Mock Server to create one.",
-	NoLogs:         "No calls recorded yet.",
-	Saved:          "Mock config saved",
+	Title:            "Mock Server",
+	NewServer:        "New Mock Server",
+	ServerName:       "Server Name",
+	Host:             "Host",
+	Port:             "Port",
+	APIKey:           "API Key (x-api-key)",
+	APIKeyHint:       "Leave empty to disable auth",
+	CORS:             "Enable CORS",
+	DefaultDelayMs:   "Default Delay (ms)",
+	GlobalScript:     "Global Code Mock Script (JS)",
+	Start:            "Start",
+	Stop:             "Stop",
+	Running:          "Running",
+	Stopped:          "Stopped",
+	Save:             "Save Config",
+	Delete:           "Delete Server",
+	CopyCLI:          "Copy Headless CLI",
+	Copied:           "Copied",
+	Routes:           "Routes",
+	AddRoute:         "Add Route",
+	RouteName:        "Route Name",
+	Method:           "Method",
+	Path:             "Path (supports :param)",
+	MatchBody:        "Match Body (optional)",
+	ResponseStatus:   "Status Code",
+	ResponseBody:     "Response Body",
+	RouteScript:      "Route Script",
+	LinkedCols:       "Linked collections",
+	CallLogs:         "Call Logs",
+	RefreshLogs:      "Refresh Logs",
+	ClearLogs:        "Clear Logs",
+	NoServers:        "Create a local mock server and answer requests with a static body or a script.",
+	NoLogs:           "No calls recorded yet.",
+	Saved:            "Mock config saved",
+	EmptyTitle:       "No mock servers yet",
+	CopyURL:          "Copy base URL",
+	EditServer:       "Edit server",
+	Refresh:          "Refresh",
+	AddExample:       "Add response example",
+	DeleteExample:    "Delete example",
+	EditRoute:        "Edit",
+	ExampleCount:     "Examples",
+	Conflict:         "Conflict",
+	RequestName:      "Request",
+	ResponseName:     "Response example",
+	Source:           "Source",
+	SourceManual:     "Manual route",
+	SourceCollection: "From collection",
+	Mode:             "Mode",
+	ModeStatic:       "Static",
+	ModeScript:       "Script",
+	TabScript:        "Global script",
+	TabLogs:          "Logs",
+	TabState:         "State",
+	LogTime:          "Time",
+	LogLatency:       "Latency",
+	LogRoute:         "Route",
+	LogHit:           "Matched",
+	LogError:         "Error",
+	HitYes:           "Yes",
+	HitNo:            "No",
+	StateEmpty:       "No script state has been written in this session.",
+	Session:          "Session",
+	StateKey:         "Key",
+	StateValue:       "Value",
+	ClearScript:      "Clear",
+	Examples:         "Examples",
+	BadPort:          "Port must be an integer from 0 to 65535",
+	HeaderLines:      "Response headers",
+	DelayMs:          "Delay (ms)",
+	DefaultExample:   "Default example",
+	ScriptHint:       "The script runs after each match using pm.request, pm.response, and pm.state.",
+	ScriptAPI:        "pm.request.header / query / pathVariable · pm.response.setStatusCode / setHeader / setBody / setDelayMs · pm.state.get / set",
+	NewRouteName:     "New route",
+	NewExampleName:   "New example",
+	NoCollections:    "No collections to link",
+	ExBody:           "Branch on body",
+	ExAuth:           "Check Bearer",
+	ExEcho:           "Echo request",
+	ExQuery:          "Page query",
+	ExState:          "Polling counter",
+	ExDelay:          "Fixed delay",
+	ExPath:           "Read path parameter",
 }
 
 var mcpZh = MCP{

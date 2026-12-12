@@ -71,6 +71,7 @@ type Manager struct {
 	mu      sync.RWMutex
 	running map[string]*runningServer
 	logs    map[string]*logRing
+	wake    chan struct{}
 }
 
 // NewManager creates an empty Mock Server manager.
@@ -78,6 +79,7 @@ func NewManager() *Manager {
 	return &Manager{
 		running: make(map[string]*runningServer),
 		logs:    make(map[string]*logRing),
+		wake:    make(chan struct{}, 1),
 	}
 }
 
@@ -106,9 +108,7 @@ func (m *Manager) Start(cfg ServerConfig, collections []model.Collection) (strin
 		return "", fmt.Errorf("listen %s: %w", listenAddr, err)
 	}
 
-	allRoutes := make([]Route, 0, len(cfg.Routes))
-	allRoutes = append(allRoutes, cfg.Routes...)
-	allRoutes = append(allRoutes, routesFromCollections(collections, cfg.CollectionIDs)...)
+	allRoutes := MergeCollectionRoutes(cfg.Routes, routesFromCollections(collections, cfg.CollectionIDs))
 
 	state := newSessionStore()
 	handler := &mockHandler{
@@ -116,6 +116,7 @@ func (m *Manager) Start(cfg ServerConfig, collections []model.Collection) (strin
 		routes: allRoutes,
 		state:  state,
 		logs:   ring,
+		notify: m.ping,
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -207,11 +208,41 @@ func (m *Manager) ClearLogs(serverID string) {
 	}
 }
 
+// State returns the script session values for a running server.
+func (m *Manager) State(serverID string) []StateEntry {
+	m.mu.RLock()
+	rs := m.running[serverID]
+	m.mu.RUnlock()
+	if rs == nil || rs.state == nil {
+		return nil
+	}
+	return rs.state.list()
+}
+
+// Wake receives one signal when a call log is recorded.
+func (m *Manager) Wake() <-chan struct{} {
+	if m == nil || m.wake == nil {
+		return nil
+	}
+	return m.wake
+}
+
+func (m *Manager) ping() {
+	if m == nil || m.wake == nil {
+		return
+	}
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
 type mockHandler struct {
 	cfg    ServerConfig
 	routes []Route
 	state  *sessionStore
 	logs   *logRing
+	notify func()
 }
 
 func (h *mockHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -316,8 +347,19 @@ func (h *mockHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 	}
 	w.WriteHeader(resp.StatusCode)
+	resp.Body = applyPathParams(resp.Body, matched.pathParams)
 	_, _ = io.WriteString(w, resp.Body)
 	h.recordLog(r, resp.StatusCode, start, matched.route.Name, true, sessionID, "")
+}
+
+func applyPathParams(body string, params map[string]string) string {
+	if len(params) == 0 || !strings.Contains(body, "{{") {
+		return body
+	}
+	for key, value := range params {
+		body = strings.ReplaceAll(body, "{{"+key+"}}", value)
+	}
+	return body
 }
 
 func (h *mockHandler) resolveDelayMs(headers http.Header, resp mockScriptResponse, ex ResponseExample) int {
@@ -360,6 +402,9 @@ func (h *mockHandler) recordLog(r *http.Request, status int, start time.Time, ro
 		SessionID:  sessionID,
 		Error:      errMsg,
 	})
+	if h.notify != nil {
+		h.notify()
+	}
 }
 
 // HeadlessCommand returns a copyable CLI invocation for starting cfg via apix-mock.

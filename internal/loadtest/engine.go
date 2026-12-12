@@ -20,7 +20,8 @@ import (
 )
 
 // MaxResultTree caps stored per-request samples so memory stays bounded.
-const MaxResultTree = 200
+// The on-screen table paints a window of the newest rows and shows this count.
+const MaxResultTree = 100000
 
 // MaxLatencySamples caps stored raw latencies for percentile calculation.
 const MaxLatencySamples = 50000
@@ -35,7 +36,29 @@ type SampleResult struct {
 	StatusCode int       `json:"statusCode"`
 	LatencyMs  float64   `json:"latencyMs"`
 	Bytes      int       `json:"bytes"`
+	SentBytes  int       `json:"sentBytes,omitempty"`
 	Error      string    `json:"error,omitempty"`
+}
+
+// SlowSampleMs is the latency at or above which an otherwise successful
+// sample is kept when efficient mode is on.
+const SlowSampleMs = 1000
+
+// APIReport is one request name in the load-test report.
+type APIReport struct {
+	Name          string  `json:"name"`
+	Method        string  `json:"method"`
+	Total         int64   `json:"total"`
+	Success       int64   `json:"success"`
+	Fail          int64   `json:"fail"`
+	ErrorRate     float64 `json:"errorRate"`
+	TPS           float64 `json:"tps"`
+	SentBytes     int64   `json:"sentBytes"`
+	ReceivedBytes int64   `json:"receivedBytes"`
+	SentKBps      float64 `json:"sentKBps"`
+	RecvKBps      float64 `json:"recvKBps"`
+	AvgMs         float64 `json:"avgMs"`
+	MaxMs         float64 `json:"maxMs"`
 }
 
 // TrendPoint aggregates activity in a single 1-second time bucket.
@@ -55,6 +78,9 @@ type Metrics struct {
 	ErrorCount    int64   `json:"errorCount"`
 	ErrorRate     float64 `json:"errorRate"`
 	TotalBytes    int64   `json:"totalBytes"`
+	SentBytes     int64   `json:"sentBytes,omitempty"`
+	SentKBps      float64 `json:"sentKBps,omitempty"`
+	RecvKBps      float64 `json:"recvKBps,omitempty"`
 	DurationMs    int64   `json:"durationMs"`
 	TPS           float64 `json:"tps"`
 	MinMs         float64 `json:"minMs"`
@@ -64,6 +90,7 @@ type Metrics struct {
 	P95Ms         float64 `json:"p95Ms"`
 	P99Ms         float64 `json:"p99Ms"`
 	MaxMs         float64 `json:"maxMs"`
+	PeakVUs       int     `json:"peakVUs,omitempty"`
 }
 
 // Report is the complete snapshot or final result of a load test execution.
@@ -75,9 +102,11 @@ type Report struct {
 	FinishedAt time.Time      `json:"finishedAt,omitempty"`
 	Metrics    Metrics        `json:"metrics"`
 	Trend      []TrendPoint   `json:"trend"`
+	APIs       []APIReport    `json:"apis,omitempty"`
 	ResultTree []SampleResult `json:"resultTree"`
 	WorkerID   string         `json:"workerId,omitempty"`
 	Stopped    bool           `json:"stopped,omitempty"`
+	ActiveVUs  int            `json:"activeVUs,omitempty"`
 	// RawLatencies is populated optionally for distributed percentile merging.
 	RawLatencies []float64 `json:"rawLatencies,omitempty"`
 }
@@ -94,12 +123,25 @@ type Collector struct {
 	successCount int64
 	errorCount   int64
 	totalBytes   int64
+	sentBytes    int64
 	sumLatency   float64
 	minLatency   float64
 	maxLatency   float64
 	latencies    []float64
 	buckets      map[int]*trendBucket
 	results      []SampleResult
+	apis         map[string]*apiBucket
+	efficient    bool
+	active       int
+	peak         int
+}
+
+type apiBucket struct {
+	name, method         string
+	total, success, fail int64
+	sent, recv           int64
+	sumLat               float64
+	minLat, maxLat       float64
 }
 
 type trendBucket struct {
@@ -117,6 +159,8 @@ func NewCollector(plan Plan) *Collector {
 		mode:      plan.ThreadGroup.Mode,
 		startedAt: time.Now().UTC(),
 		buckets:   make(map[int]*trendBucket),
+		apis:      make(map[string]*apiBucket),
+		efficient: plan.Efficient,
 	}
 }
 
@@ -127,6 +171,7 @@ func (c *Collector) Record(sample SampleResult, activeVUs int) {
 
 	c.totalReqs++
 	c.totalBytes += int64(sample.Bytes)
+	c.sentBytes += int64(sample.SentBytes)
 	c.sumLatency += sample.LatencyMs
 	if c.totalReqs == 1 || sample.LatencyMs < c.minLatency {
 		c.minLatency = sample.LatencyMs
@@ -161,13 +206,96 @@ func (c *Collector) Record(sample SampleResult, activeVUs int) {
 	if activeVUs > b.activeVUs {
 		b.activeVUs = activeVUs
 	}
+	if activeVUs > c.peak {
+		c.peak = activeVUs
+	}
+	c.noteAPI(sample, isErr)
 
+	keep := !c.efficient || isErr || sample.LatencyMs >= SlowSampleMs
+	if !keep {
+		return
+	}
 	if len(c.results) >= MaxResultTree {
 		copy(c.results, c.results[1:])
 		c.results[len(c.results)-1] = sample
 	} else {
 		c.results = append(c.results, sample)
 	}
+}
+
+func (c *Collector) noteAPI(sample SampleResult, isErr bool) {
+	name := sample.StepName
+	if name == "" {
+		name = sample.URL
+	}
+	key := sample.Method + " " + name
+	b := c.apis[key]
+	if b == nil {
+		b = &apiBucket{name: name, method: sample.Method, minLat: sample.LatencyMs}
+		c.apis[key] = b
+	}
+	b.total++
+	b.sent += int64(sample.SentBytes)
+	b.recv += int64(sample.Bytes)
+	b.sumLat += sample.LatencyMs
+	if sample.LatencyMs < b.minLat {
+		b.minLat = sample.LatencyMs
+	}
+	if sample.LatencyMs > b.maxLat {
+		b.maxLat = sample.LatencyMs
+	}
+	if isErr {
+		b.fail++
+	} else {
+		b.success++
+	}
+}
+
+func (c *Collector) apiReports(seconds float64) []APIReport {
+	if seconds <= 0 {
+		seconds = 0.001
+	}
+	keys := make([]string, 0, len(c.apis))
+	for k := range c.apis {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	out := make([]APIReport, 0, len(keys))
+	for _, k := range keys {
+		b := c.apis[k]
+		row := APIReport{
+			Name:          b.name,
+			Method:        b.method,
+			Total:         b.total,
+			Success:       b.success,
+			Fail:          b.fail,
+			SentBytes:     b.sent,
+			ReceivedBytes: b.recv,
+			SentKBps:      float64(b.sent) / 1024 / seconds,
+			RecvKBps:      float64(b.recv) / 1024 / seconds,
+			MaxMs:         b.maxLat,
+		}
+		if b.total > 0 {
+			row.ErrorRate = float64(b.fail) / float64(b.total)
+			row.AvgMs = b.sumLat / float64(b.total)
+			row.TPS = float64(b.total) / seconds
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// NoteActive records the number of virtual users currently inside the schedule.
+func (c *Collector) NoteActive(n int) {
+	if c == nil || n < 0 {
+		return
+	}
+	c.mu.Lock()
+	c.active = n
+	if n > c.peak {
+		c.peak = n
+	}
+	c.mu.Unlock()
 }
 
 // Finish stamps the end time of the run.
@@ -196,14 +324,18 @@ func (c *Collector) Snapshot(includeRaw bool) Report {
 		SuccessCount:  c.successCount,
 		ErrorCount:    c.errorCount,
 		TotalBytes:    c.totalBytes,
+		SentBytes:     c.sentBytes,
 		DurationMs:    dur.Milliseconds(),
 		MinMs:         c.minLatency,
 		MaxMs:         c.maxLatency,
+		PeakVUs:       c.peak,
 	}
 	if c.totalReqs > 0 {
 		m.ErrorRate = float64(c.errorCount) / float64(c.totalReqs)
 		m.AvgMs = c.sumLatency / float64(c.totalReqs)
 		m.TPS = float64(c.totalReqs) / dur.Seconds()
+		m.SentKBps = float64(c.sentBytes) / 1024 / dur.Seconds()
+		m.RecvKBps = float64(c.totalBytes) / 1024 / dur.Seconds()
 	}
 	if len(c.latencies) > 0 {
 		sorted := slices.Clone(c.latencies)
@@ -244,7 +376,9 @@ func (c *Collector) Snapshot(includeRaw bool) Report {
 		FinishedAt: c.finishedAt,
 		Metrics:    m,
 		Trend:      trend,
+		APIs:       c.apiReports(dur.Seconds()),
 		ResultTree: slices.Clone(c.results),
+		ActiveVUs:  c.active,
 	}
 	if includeRaw {
 		rep.RawLatencies = slices.Clone(c.latencies)
@@ -286,6 +420,7 @@ func Run(ctx context.Context, plan Plan, opts RunOptions) (Report, error) {
 }
 
 func runShard(ctx context.Context, plan Plan, opts RunOptions, shardIndex, shardCount int) (Report, error) {
+	plan = plan.withGroups()
 	if err := plan.Validate(); err != nil {
 		return Report{}, err
 	}
@@ -293,22 +428,32 @@ func runShard(ctx context.Context, plan Plan, opts RunOptions, shardIndex, shard
 	if sender == nil {
 		sender = request.New()
 	}
-
-	runCtx := ctx
-	var cancel context.CancelFunc
-	if plan.ThreadGroup.DurationMs > 0 {
-		runCtx, cancel = context.WithTimeout(ctx, time.Duration(plan.ThreadGroup.DurationMs)*time.Millisecond)
-		defer cancel()
+	if shardCount < 1 {
+		shardCount = 1
 	}
 
+	// runCtx is cancelled when every virtual user has returned. Count mode has
+	// no deadline, so the progress goroutine would otherwise block Run forever.
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	for i := range plan.ThreadGroups {
+		if plan.ThreadGroups[i].Enabled && plan.ThreadGroups[i].Mode != "" {
+			plan.ThreadGroup.Mode = plan.ThreadGroups[i].Mode
+			break
+		}
+	}
 	collector := NewCollector(plan)
-	maxVUs := plan.ThreadGroup.MaxConcurrency()
 	var activeCount atomic.Int32
 	startTime := time.Now()
 
-	// Optional periodic progress callback.
 	var progressDone chan struct{}
 	if opts.OnProgress != nil {
+		publish := func() {
+			collector.NoteActive(int(activeCount.Load()))
+			opts.OnProgress(collector.Snapshot(false))
+		}
+		publish()
 		interval := opts.ProgressEvery
 		if interval <= 0 {
 			interval = 250 * time.Millisecond
@@ -323,82 +468,119 @@ func runShard(ctx context.Context, plan Plan, opts RunOptions, shardIndex, shard
 				case <-runCtx.Done():
 					return
 				case <-ticker.C:
-					opts.OnProgress(collector.Snapshot(false))
+					publish()
 				}
 			}
 		}()
 	}
 
 	var wg sync.WaitGroup
-	for offset := shardIndex; offset < maxVUs; offset += shardCount {
+	for _, group := range plan.ThreadGroups {
+		if !group.Enabled {
+			continue
+		}
 		wg.Go(func() {
-			runVU(runCtx, offset+1, startTime, plan, sender, collector, &activeCount)
+			runThreadGroup(runCtx, group, startTime, plan.Variables, sender, collector, &activeCount, shardIndex, shardCount)
 		})
 	}
 	wg.Wait()
+	cancel()
 	if progressDone != nil {
-		if cancel != nil {
-			cancel()
-		}
 		<-progressDone
 	}
 	collector.Finish()
 	report := collector.Snapshot(opts.IncludeRaw)
 	report.Stopped = ctx.Err() != nil
+	report.ActiveVUs = 0
 	return report, nil
 }
 
-func runVU(ctx context.Context, vuID int, startTime time.Time, plan Plan, sender service.RequestService, collector *Collector, activeCount *atomic.Int32) {
-	iterations := plan.ThreadGroup.Iterations
-	useDuration := plan.ThreadGroup.DurationMs > 0
+func runThreadGroup(ctx context.Context, group ThreadGroup, start time.Time, variables []model.KV, sender service.RequestService, collector *Collector, activeCount *atomic.Int32, shardIndex, shardCount int) {
+	maxVUs := group.MaxConcurrency()
+	groupCtx := ctx
+	deadline := time.Time{}
+	if group.DurationMs > 0 {
+		deadline = start.Add(time.Duration(group.DurationMs) * time.Millisecond)
+		grace := time.Duration(max(0, group.GraceMs)) * time.Millisecond
+		var cancel context.CancelFunc
+		groupCtx, cancel = context.WithDeadline(ctx, deadline.Add(grace))
+		defer cancel()
+	}
+	var wg sync.WaitGroup
+	for offset := shardIndex; offset < maxVUs; offset += shardCount {
+		vuID := offset + 1
+		wg.Go(func() {
+			runVU(groupCtx, vuID, start, deadline, group, variables, sender, collector, activeCount)
+		})
+	}
+	wg.Wait()
+}
 
-	for iter := 0; ; iter++ {
+func runVU(ctx context.Context, vuID int, startTime time.Time, deadline time.Time, group ThreadGroup, variables []model.KV, sender service.RequestService, collector *Collector, activeCount *atomic.Int32) {
+	timed := !deadline.IsZero()
+	iterations := group.Iterations
+	if iterations < 1 {
+		iterations = 1
+	}
+	admitted := false
+	release := func() {
+		if admitted {
+			activeCount.Add(-1)
+			admitted = false
+		}
+	}
+	defer release()
+
+	for iter := 0; ; {
 		if ctx.Err() != nil {
 			return
 		}
-		if !useDuration && iter >= iterations {
+		if timed {
+			if !time.Now().Before(deadline) {
+				return
+			}
+			target := ComputeTargetVUs(group, time.Since(startTime))
+			if vuID > target {
+				release()
+				if !sleepContext(ctx, 20*time.Millisecond) {
+					return
+				}
+				continue
+			}
+		} else if iter >= iterations {
 			return
 		}
-		// Gate VU activity according to the thread group schedule.
-		for {
-			if ctx.Err() != nil {
-				return
-			}
-			elapsed := time.Since(startTime)
-			target := ComputeTargetVUs(plan.ThreadGroup, elapsed)
-			if vuID <= target {
-				break
-			}
-			if plan.ThreadGroup.Mode == ModeSpike && plan.ThreadGroup.spikeEnded(elapsed) {
-				return
-			}
-			if !sleepContext(ctx, 25*time.Millisecond) {
-				return
-			}
+		if !admitted {
+			cur := int(activeCount.Add(1))
+			admitted = true
+			collector.NoteActive(cur)
 		}
-
-		cur := int(activeCount.Add(1))
-		vuVars := slices.Clone(plan.Variables)
-		for _, step := range plan.Steps {
+		vuVars := slices.Clone(variables)
+		for _, step := range group.Steps {
 			if ctx.Err() != nil {
-				activeCount.Add(-1)
 				return
+			}
+			if timed && !time.Now().Before(deadline) {
+				return
+			}
+			req := step.Request
+			if req.Options.TimeoutMs == 0 {
+				req.Options.TimeoutMs = 10000
 			}
 			stepStart := time.Now()
-			resp, err := sender.Send(ctx, step.Request, vuVars)
+			resp, err := sender.Send(ctx, req, vuVars)
 			elapsedMs := float64(time.Since(stepStart).Microseconds()) / 1000.0
-
 			sample := SampleResult{
 				Timestamp: time.Now().UTC(),
 				VUID:      vuID,
 				StepName:  step.Name,
-				Method:    string(step.Request.Method),
-				URL:       step.Request.URL,
+				Method:    string(req.Method),
+				URL:       req.URL,
 				LatencyMs: elapsedMs,
+				SentBytes: requestSentBytes(req),
 			}
 			if err != nil {
 				if ctx.Err() != nil {
-					activeCount.Add(-1)
 					return
 				}
 				sample.Error = err.Error()
@@ -414,17 +596,30 @@ func runVU(ctx context.Context, vuID int, startTime time.Time, plan Plan, sender
 					}
 				}
 			}
-			collector.Record(sample, cur)
-
-			if step.ThinkTimeMs > 0 {
-				if !sleepContext(ctx, time.Duration(step.ThinkTimeMs)*time.Millisecond) {
-					activeCount.Add(-1)
-					return
-				}
+			collector.Record(sample, int(activeCount.Load()))
+			if step.ThinkTimeMs > 0 && !sleepContext(ctx, time.Duration(step.ThinkTimeMs)*time.Millisecond) {
+				return
 			}
 		}
-		activeCount.Add(-1)
+		iter++
 	}
+}
+
+func requestSentBytes(req model.Request) int {
+	n := len(req.Method) + len(req.URL) + len(req.Body.Text)
+	for _, row := range req.Headers {
+		if row.Disabled || strings.TrimSpace(row.Key) == "" {
+			continue
+		}
+		n += len(row.Key) + len(row.Value)
+	}
+	for _, row := range req.Params {
+		if row.Disabled || strings.TrimSpace(row.Key) == "" {
+			continue
+		}
+		n += len(row.Key) + len(row.Value)
+	}
+	return n
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {

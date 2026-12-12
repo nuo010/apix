@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,18 +23,18 @@ func TestComputeTargetVUsModes(t *testing.T) {
 		t.Fatalf("fixed(0) = %d, want 8", got)
 	}
 
-	ramp := ThreadGroup{Mode: ModeRampUp, Concurrency: 10, RampUpMs: 1000}
+	ramp := ThreadGroup{Mode: ModeRampUp, Concurrency: 10, RampStart: 1, RampUpMs: 1000}
 	if got := ComputeTargetVUs(ramp, 0); got != 1 {
 		t.Fatalf("ramp(0) = %d, want 1", got)
 	}
-	if got := ComputeTargetVUs(ramp, 500*time.Millisecond); got != 5 {
-		t.Fatalf("ramp(500ms) = %d, want 5", got)
+	if got := ComputeTargetVUs(ramp, 500*time.Millisecond); got != 1 {
+		t.Fatalf("ramp(500ms) = %d, want 1", got)
 	}
-	if got := ComputeTargetVUs(ramp, 1500*time.Millisecond); got != 10 {
-		t.Fatalf("ramp(1500ms) = %d, want 10", got)
+	if got := ComputeTargetVUs(ramp, time.Second); got != 10 {
+		t.Fatalf("ramp(1s) = %d, want 10", got)
 	}
 
-	stairs := ThreadGroup{Mode: ModeStairs, Concurrency: 9, StairSteps: 3, StairHoldMs: 1000}
+	stairs := ThreadGroup{Mode: ModeStairs, Concurrency: 9, StairStart: 3, StairSteps: 3, StairHoldMs: 1000}
 	if got := ComputeTargetVUs(stairs, 100*time.Millisecond); got != 3 {
 		t.Fatalf("stairs(100ms) = %d, want 3", got)
 	}
@@ -43,15 +45,29 @@ func TestComputeTargetVUsModes(t *testing.T) {
 		t.Fatalf("stairs(2500ms) = %d, want 9", got)
 	}
 
-	spike := ThreadGroup{Mode: ModeSpike, SpikeBase: 2, SpikePeak: 12, SpikeAtMs: 500, SpikeDurationMs: 1000}
-	if got := ComputeTargetVUs(spike, 100*time.Millisecond); got != 2 {
-		t.Fatalf("spike(100ms) = %d, want 2", got)
+	// Same breakpoints as EasyPostman SpikePhaseDurations.resolve(2, 1, 2, 6).
+	spike := ThreadGroup{
+		Mode: ModeSpike, SpikeBase: 1, SpikePeak: 5,
+		SpikeAtMs: 2000, SpikeDurationMs: 1000, SpikeRampDownMs: 2000, DurationMs: 6000,
 	}
-	if got := ComputeTargetVUs(spike, 700*time.Millisecond); got != 12 {
-		t.Fatalf("spike(700ms) = %d, want 12", got)
+	for _, tc := range []struct {
+		at   time.Duration
+		want int
+	}{
+		{0, 1},
+		{time.Second, 3},
+		{2 * time.Second, 5},
+		{3 * time.Second, 5},
+		{4 * time.Second, 3},
+		{5 * time.Second, 1},
+	} {
+		if got := ComputeTargetVUs(spike, tc.at); got != tc.want {
+			t.Fatalf("spike(%s) = %d, want %d", tc.at, got, tc.want)
+		}
 	}
-	if got := ComputeTargetVUs(spike, 1600*time.Millisecond); got != 2 {
-		t.Fatalf("spike(1600ms) = %d, want 2", got)
+	compressed := resolveSpikePhases(20, 15, 20, 3)
+	if compressed != (spikePhases{1, 1, 1}) {
+		t.Fatalf("compressed phases = %+v, want 1,1,1", compressed)
 	}
 }
 
@@ -242,6 +258,93 @@ func TestDistributedStopReturnsCurrentPartialReport(t *testing.T) {
 	}
 }
 
+func TestRunMetricsMatchResponses(t *testing.T) {
+	var hits atomic.Int64
+	var bad atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || r.Method != http.MethodPost || r.URL.Query().Get("q") != "1" || r.Header.Get("X-Test") != "apix" || string(body) != `{"n":1}` {
+			bad.Add(1)
+		}
+		if hits.Add(1) == 4 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte("no"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	plan := Plan{
+		ID:   "metrics",
+		Name: "Metrics",
+		ThreadGroup: ThreadGroup{
+			Mode:        ModeFixed,
+			Concurrency: 2,
+			Iterations:  2,
+		},
+		Steps: []Step{{
+			Name: "Ping",
+			Request: model.Request{
+				Method:  model.MethodPost,
+				URL:     srv.URL + "/ping",
+				Params:  []model.KV{{Key: "q", Value: "1"}},
+				Headers: []model.KV{{Key: "X-Test", Value: "apix"}},
+				Body:    model.Body{Mode: model.BodyJSON, Text: `{"n":1}`},
+			},
+		}},
+	}
+	var mu sync.Mutex
+	var prev int64
+	var snaps int
+	var progressBad bool
+	rep, err := Run(context.Background(), plan, RunOptions{
+		Sender:        request.New(),
+		ProgressEvery: 20 * time.Millisecond,
+		OnProgress: func(got Report) {
+			mu.Lock()
+			defer mu.Unlock()
+			snaps++
+			if got.Metrics.TotalRequests < prev || got.Metrics.SuccessCount+got.Metrics.ErrorCount != got.Metrics.TotalRequests {
+				progressBad = true
+			}
+			prev = got.Metrics.TotalRequests
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if progressBad {
+		t.Fatal("progress totals moved backwards or did not balance")
+	}
+	var trendReqs, trendErrs int64
+	for _, point := range rep.Trend {
+		trendReqs += point.Requests
+		trendErrs += point.ErrorCount
+	}
+	m := rep.Metrics
+	if bad.Load() != 0 || snaps == 0 || hits.Load() != 4 || m.TotalRequests != 4 || m.SuccessCount != 3 || m.ErrorCount != 1 || m.ErrorRate != 0.25 || m.TotalBytes != 8 || trendReqs != 4 || trendErrs != 1 || len(rep.ResultTree) != 4 || m.P99Ms < m.MinMs || m.P99Ms > m.MaxMs {
+		t.Fatalf("bad=%d hits=%d snaps=%d metrics=%+v trendReqs=%d trendErrs=%d samples=%d", bad.Load(), hits.Load(), snaps, m, trendReqs, trendErrs, len(rep.ResultTree))
+	}
+	var failed int
+	for _, sample := range rep.ResultTree {
+		if sample.StatusCode == http.StatusInternalServerError {
+			failed++
+			if sample.Bytes != 2 {
+				t.Fatalf("error sample bytes = %d", sample.Bytes)
+			}
+		} else if sample.StatusCode != http.StatusOK || sample.Bytes != 2 || sample.Error != "" {
+			t.Fatalf("sample = %+v", sample)
+		}
+	}
+	if failed != 1 {
+		t.Fatalf("failed samples = %d", failed)
+	}
+}
+
 func TestDistributedMasterWorker(t *testing.T) {
 	var hits atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -287,5 +390,248 @@ func TestDistributedMasterWorker(t *testing.T) {
 	}
 	if rep.Metrics.P95Ms <= 0 && rep.Metrics.MaxMs > 0 {
 		t.Fatalf("expected P95Ms to be computed, got %+v", rep.Metrics)
+	}
+}
+
+func TestDefaultPlanIsTwentyUsersForSixtySeconds(t *testing.T) {
+	plan := DefaultPlan("defaults")
+	tg := plan.ThreadGroup
+	if tg.Concurrency != 20 || tg.DurationMs != 60000 || tg.Mode != ModeFixed {
+		t.Fatalf("defaults = %+v", tg)
+	}
+	if PreviewAxisMax(20) != 30 {
+		t.Fatalf("axis max = %d, want 30", PreviewAxisMax(20))
+	}
+	marks := PreviewPhaseSeconds(ThreadGroup{Mode: ModeRampUp, RampUpMs: 10000, DurationMs: 60000})
+	if len(marks) != 1 || marks[0] != 10 {
+		t.Fatalf("ramp phases = %v", marks)
+	}
+}
+
+func TestEfficientModeKeepsFailuresAndAPIRates(t *testing.T) {
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = r.Method + " " + r.URL.RawQuery + " " + r.Header.Get("X-Test") + " " + string(body)
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte("no"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	plan := Plan{
+		Name:        "efficient",
+		Efficient:   true,
+		ThreadGroup: ThreadGroup{Mode: ModeFixed, Concurrency: 1, Iterations: 1},
+		Steps: []Step{
+			{Name: "ok", Request: model.Request{Method: model.MethodGet, URL: srv.URL + "/ok"}},
+			{Name: "bad", Request: model.Request{
+				Method:  model.MethodPost,
+				URL:     srv.URL + "/bad",
+				Params:  []model.KV{{Key: "q", Value: "1"}},
+				Headers: []model.KV{{Key: "X-Test", Value: "apix"}},
+				Body:    model.Body{Mode: model.BodyJSON, Text: `{"n":1}`},
+			}},
+		},
+	}
+	rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Metrics.TotalRequests != 2 || rep.Metrics.SuccessCount != 1 || rep.Metrics.ErrorCount != 1 || len(rep.ResultTree) != 1 || rep.ResultTree[0].StatusCode != http.StatusInternalServerError {
+		t.Fatalf("metrics=%+v tree=%+v", rep.Metrics, rep.ResultTree)
+	}
+	if len(rep.APIs) != 2 || rep.APIs[0].RecvKBps < 0 || rep.Metrics.SentBytes <= 0 {
+		t.Fatalf("apis=%+v sent=%d body=%q", rep.APIs, rep.Metrics.SentBytes, sent)
+	}
+	var bad APIReport
+	for _, api := range rep.APIs {
+		if api.Name == "bad" {
+			bad = api
+		}
+	}
+	if bad.Fail != 1 || bad.Method != "POST" || bad.ReceivedBytes != 2 || bad.SentKBps <= 0 || bad.RecvKBps <= 0 {
+		t.Fatalf("bad api = %+v sent=%q", bad, sent)
+	}
+}
+
+func TestSpikePeakBelowMinimumRejected(t *testing.T) {
+	plan := DefaultPlan("bad spike")
+	plan.ThreadGroup = ThreadGroup{
+		Mode: ModeSpike, SpikeBase: 4, SpikePeak: 2, DurationMs: 1000, Enabled: true,
+	}
+	plan.Steps[0].Request.URL = "http://127.0.0.1/"
+	if err := plan.Validate(); err == nil {
+		t.Fatal("spike peak below the minimum was accepted")
+	}
+}
+
+func TestFixedCountIgnoresDurationAndReturns(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	plan := Plan{
+		Name: "count",
+		ThreadGroup: ThreadGroup{
+			Mode: ModeFixed, Concurrency: 1, Iterations: 1, DurationMs: 0, GraceMs: 5000,
+		},
+		Steps: []Step{{Name: "once", Request: model.Request{Method: model.MethodGet, URL: srv.URL}}},
+	}
+	start := time.Now()
+	rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New(), OnProgress: func(Report) {}, ProgressEvery: 50 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Metrics.TotalRequests != 1 || time.Since(start) > time.Second || rep.Stopped {
+		t.Fatalf("count run = %+v elapsed %s", rep.Metrics, time.Since(start))
+	}
+}
+
+func TestFixedTimeUsesSecondsNotIterations(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	plan := Plan{
+		Name: "time",
+		ThreadGroup: ThreadGroup{
+			Mode: ModeFixed, Concurrency: 1, Iterations: 1, DurationMs: 1000, GraceMs: 200,
+		},
+		Steps: []Step{{Name: "loop", Request: model.Request{Method: model.MethodGet, URL: srv.URL}}},
+	}
+	start := time.Now()
+	rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New()})
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed < 800*time.Millisecond || elapsed > 2*time.Second || rep.Metrics.TotalRequests < 2 {
+		t.Fatalf("time run requests=%d elapsed=%s", rep.Metrics.TotalRequests, elapsed)
+	}
+}
+
+func TestGraceChangesInFlightWait(t *testing.T) {
+	blocking := func(delay time.Duration) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(delay):
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("ok"))
+			}
+		}))
+	}
+	run := func(grace, delay int) (Report, time.Duration) {
+		srv := blocking(time.Duration(delay) * time.Millisecond)
+		defer srv.Close()
+		plan := Plan{
+			Name: "grace",
+			ThreadGroup: ThreadGroup{
+				Mode: ModeFixed, Concurrency: 1, DurationMs: 200, GraceMs: grace, Iterations: 50,
+			},
+			Steps: []Step{{Name: "slow", Request: model.Request{Method: model.MethodGet, URL: srv.URL}}},
+		}
+		start := time.Now()
+		rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep, time.Since(start)
+	}
+	short, shortElapsed := run(100, 800)
+	long, longElapsed := run(2000, 500)
+	if short.Metrics.SuccessCount != 0 || shortElapsed > 700*time.Millisecond {
+		t.Fatalf("short grace success=%d elapsed=%s", short.Metrics.SuccessCount, shortElapsed)
+	}
+	if long.Metrics.SuccessCount < 1 || longElapsed > 1500*time.Millisecond {
+		t.Fatalf("long grace success=%d elapsed=%s", long.Metrics.SuccessCount, longElapsed)
+	}
+}
+
+func TestLoadProfilesReachConfiguredPeak(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	cases := []ThreadGroup{
+		{Mode: ModeRampUp, RampStart: 1, Concurrency: 3, RampUpMs: 1000, DurationMs: 2000, GraceMs: 200, Iterations: 99},
+		{Mode: ModeStairs, StairStart: 1, Concurrency: 3, StairSteps: 1, StairHoldMs: 1000, DurationMs: 3000, GraceMs: 200, Iterations: 99},
+		{Mode: ModeSpike, SpikeBase: 1, SpikePeak: 3, SpikeAtMs: 1000, SpikeDurationMs: 1000, SpikeRampDownMs: 1000, DurationMs: 3000, GraceMs: 200, Iterations: 99},
+	}
+	for _, group := range cases {
+		t.Run(string(group.Mode), func(t *testing.T) {
+			plan := Plan{
+				Name:        string(group.Mode),
+				ThreadGroup: group,
+				Steps:       []Step{{Name: "ping", Request: model.Request{Method: model.MethodGet, URL: srv.URL}}},
+			}
+			start := time.Now()
+			rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New(), OnProgress: func(Report) {}, ProgressEvery: 100 * time.Millisecond})
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peakSample := 0
+			for _, sample := range rep.ResultTree {
+				if sample.VUID > peakSample {
+					peakSample = sample.VUID
+				}
+			}
+			var trendPeak int
+			for _, point := range rep.Trend {
+				if point.ActiveVUs > trendPeak {
+					trendPeak = point.ActiveVUs
+				}
+			}
+			if rep.Metrics.PeakVUs != 3 || peakSample != 3 || trendPeak != 3 {
+				t.Fatalf("peak metric=%d sample=%d trend=%d elapsed=%s requests=%d", rep.Metrics.PeakVUs, peakSample, trendPeak, elapsed, rep.Metrics.TotalRequests)
+			}
+			if elapsed < time.Duration(group.DurationMs)*time.Millisecond-300*time.Millisecond {
+				t.Fatalf("finished too soon: %s", elapsed)
+			}
+		})
+	}
+}
+
+func TestMultipleThreadGroupsAndConnectionError(t *testing.T) {
+	var hits sync.Map
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Store(r.URL.Path, true)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("x"))
+	}))
+	defer srv.Close()
+	plan := Plan{
+		Name: "groups",
+		ThreadGroups: []ThreadGroup{
+			{Name: "a", Enabled: true, Mode: ModeFixed, Concurrency: 1, Iterations: 1, Steps: []Step{{Name: "a", Request: model.Request{Method: model.MethodGet, URL: srv.URL + "/a"}}}},
+			{Name: "b", Enabled: true, Mode: ModeFixed, Concurrency: 1, Iterations: 1, Steps: []Step{{Name: "b", Request: model.Request{Method: model.MethodGet, URL: srv.URL + "/b"}}}},
+			{Name: "off", Enabled: false, Mode: ModeFixed, Concurrency: 1, Iterations: 1, Steps: []Step{{Name: "off", Request: model.Request{Method: model.MethodGet, URL: srv.URL + "/off"}}}},
+		},
+	}
+	rep, err := Run(context.Background(), plan, RunOptions{Sender: request.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, a := hits.Load("/a")
+	_, b := hits.Load("/b")
+	_, off := hits.Load("/off")
+	if rep.Metrics.TotalRequests != 2 || !a || !b || off {
+		t.Fatalf("requests=%d a=%v b=%v off=%v", rep.Metrics.TotalRequests, a, b, off)
+	}
+
+	refused := Plan{
+		Name:        "refused",
+		ThreadGroup: ThreadGroup{Mode: ModeFixed, Concurrency: 1, Iterations: 1},
+		Steps:       []Step{{Name: "down", Request: model.Request{Method: model.MethodGet, URL: "http://127.0.0.1:1/"}}},
+	}
+	rep, err = Run(context.Background(), refused, RunOptions{Sender: request.New()})
+	if err != nil || rep.Metrics.ErrorCount != 1 || len(rep.ResultTree) != 1 || rep.ResultTree[0].Error == "" {
+		t.Fatalf("connection error report = %+v err=%v", rep, err)
 	}
 }
