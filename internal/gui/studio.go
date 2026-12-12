@@ -20,6 +20,7 @@ const (
 	railItemMockServer
 	railItemFunctional
 	railItemLoadTest
+	railItemLoadStudio
 	railItemCount
 )
 
@@ -35,6 +36,8 @@ func (id railItemID) key() string {
 		return "functional"
 	case railItemLoadTest:
 		return "loadtest"
+	case railItemLoadStudio:
+		return "loadstudio"
 	default:
 		return ""
 	}
@@ -52,6 +55,8 @@ func (id railItemID) label(s *i18n.Strings) string {
 		return s.Functional.Title
 	case railItemLoadTest:
 		return s.P3.LoadTestTitle
+	case railItemLoadStudio:
+		return s.LoadTestPro.Title
 	default:
 		return ""
 	}
@@ -69,6 +74,8 @@ func (id railItemID) icon() gfx.Icon {
 		return icons.Activity
 	case railItemLoadTest:
 		return icons.Activity
+	case railItemLoadStudio:
+		return icons.Rocket
 	default:
 		return icons.Settings
 	}
@@ -78,6 +85,8 @@ func (id railItemID) experimental() bool {
 	switch id {
 	case railItemMockServer, railItemFunctional, railItemLoadTest:
 		return true
+	case railItemLoadStudio:
+		return false
 	default:
 		return false
 	}
@@ -95,6 +104,8 @@ func (id railItemID) hidden(h model.RailHidden) bool {
 		return !h.ShowFunctional
 	case railItemLoadTest:
 		return !h.ShowLoadTest
+	case railItemLoadStudio:
+		return h.HideLoadStudio
 	default:
 		return false
 	}
@@ -112,6 +123,8 @@ func (id railItemID) setHidden(h *model.RailHidden, hidden bool) {
 		h.ShowFunctional = !hidden
 	case railItemLoadTest:
 		h.ShowLoadTest = !hidden
+	case railItemLoadStudio:
+		h.HideLoadStudio = hidden
 	}
 }
 
@@ -130,6 +143,8 @@ func (id railItemID) selected(a *App) bool {
 		return a.Main == PageFunctional
 	case railItemLoadTest:
 		return a.Main == PageLoadTest
+	case railItemLoadStudio:
+		return a.Main == PageLoadStudio
 	default:
 		return false
 	}
@@ -147,6 +162,8 @@ func (id railItemID) open(a *App) {
 		a.Main = PageFunctional
 	case railItemLoadTest:
 		a.Main = PageLoadTest
+	case railItemLoadStudio:
+		a.Main = PageLoadStudio
 	}
 }
 

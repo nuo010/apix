@@ -43,6 +43,7 @@ type Strings struct {
 	MCP         MCP
 	Functional  Functional
 	P3          P3Features
+	LoadTestPro LoadTestPro
 	Snippets    Snippets
 	VarPanel    VarPanel
 }
@@ -78,6 +79,7 @@ var zh = Strings{
 	MCP:         mcpZh,
 	Functional:  functionalZh,
 	P3:          p3Zh,
+	LoadTestPro: loadTestProZh,
 	Snippets:    snippetsZh,
 	VarPanel:    varPanelZh,
 }
@@ -105,6 +107,7 @@ var en = Strings{
 	MCP:         mcpEn,
 	Functional:  functionalEn,
 	P3:          p3En,
+	LoadTestPro: loadTestProEn,
 	Snippets:    snippetsEn,
 	VarPanel:    varPanelEn,
 }

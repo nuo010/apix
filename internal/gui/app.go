@@ -126,11 +126,12 @@ const (
 	PageMockServer                 // built-in self-hosted mock server
 	PageFunctional                 // cross-collection functional tests
 	PageLoadTest                   // JMeter-style load test workbench
+	PageLoadStudio                 // scene-based load test studio
 )
 
 // Pages lists the full-width pages and the workbench. Settings is a dialog,
 // not one of these pages.
-var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadTest}
+var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadTest, PageLoadStudio}
 
 // App is the whole application's UI state.
 type App struct {
@@ -188,6 +189,7 @@ type App struct {
 	mockserver  mockserverState
 	functional  functionalState
 	loadtest    loadtestState
+	loadStudio  loadStudioState
 }
 
 // New builds the App around svc, applying the stored settings.
@@ -549,6 +551,7 @@ func (a *App) Page(c ui.C) {
 	a.declareMockServer(c)
 	a.declareFunctional(c)
 	a.declareLoadTest(c)
+	a.declareLoadStudio(c)
 	if a.collections.runner.open {
 		a.collectionRunnerPage(c)
 		return
@@ -567,6 +570,8 @@ func (a *App) Page(c ui.C) {
 				a.functionalPage(c)
 			case PageLoadTest:
 				a.loadtestPage(c)
+			case PageLoadStudio:
+				a.loadStudioPage(c)
 			default:
 				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(c.Theme().Card).Children(func() {
 					a.sidebar(c)

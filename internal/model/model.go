@@ -667,6 +667,7 @@ type RailHidden struct {
 	ShowMockServer bool `json:"showMockServer,omitempty"`
 	ShowFunctional bool `json:"showFunctional,omitempty"`
 	ShowLoadTest   bool `json:"showLoadTest,omitempty"`
+	HideLoadStudio bool `json:"hideLoadStudio,omitempty"`
 }
 
 // AnyHidden reports whether any optional rail item differs from its default visibility.
