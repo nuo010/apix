@@ -23,6 +23,10 @@ Layout of the running app (`internal/gui`):
 
 Send path: `App.Send` builds an `execution.Plan` (inherited auth, scripts, resolved transport options) and runs it off the UI thread with `ui.Effect`. gRPC unary and WebSocket leave that path before the plan runs. HTTP status codes are responses; DNS, timeout, and cancel are errors.
 
+## Release requests
+
+For requests to release or bump the product version, follow the entire [release workflow](README.md#发版流程). Update the app and website versions together, including `html/update.json`, and put all release files in `发版/<version>/`. Verify the artifacts, then commit and push the release source changes. Keep the release directory ignored by Git. Follow the documented manual upload order for R2 and the website.
+
 ## Code map
 
 - `internal/model`: plain data types and tree helpers. JSON field names are stable (`SchemaVersion` is 1). No imports outside the standard library.

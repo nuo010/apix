@@ -248,12 +248,34 @@ gofmt -l . && go vet ./... && go tool viva vet ./... && go test ./... -count=1
 
 ## 打包与发布
 
-应用标识、版本、图标、输出目录与 macOS 最低版本在 [`viva.toml`](viva.toml)；发布时同步更新 `[app] version` 与 `internal/update/update.go` 的 `Current` 常量。
+应用标识、版本、图标、输出目录与 macOS 最低版本在 [`viva.toml`](viva.toml)。
+
+### 发版流程
+
+1. 检查工作区，将 `main` 快进同步到 `origin/main`。每次发版都递增版本号，优先使用指定版本，未指定时递增补丁版本。
+2. 在同一次改动中同步应用和官网版本。
+   - 修改 [`viva.toml`](viva.toml) 的 `[app] version` 和 [`internal/update/update.go`](internal/update/update.go) 的 `Current`。
+   - 修改 [`html/update.json`](html/update.json) 的版本、日期、标题、更新说明、`downloadUrl` 和 `assets`，将上一版记录移入 `history`。下载地址使用现有的 HTTPS 下载域名和 `/apix/<版本号>/` 目录。
+   - 同步 [`html/index.html`](html/index.html) 的版本、日期、说明和下载链接，以及 [`html/changelog.html`](html/changelog.html) 的版本导航和更新记录。
+3. 从同一份源码为 `amd64`（x64）和 `arm64` 构建产品包。按下方命令打包，把发布文件集中到仓库根目录的 `发版/<版本号>/`。
+
+   | 平台 | 每种架构的文件名 |
+   | --- | --- |
+   | macOS | `apix-<版本号>-darwin-<架构>.dmg`、`apix-<版本号>-darwin-<架构>.zip` |
+   | Windows | `apix-<版本号>-windows-<架构>-setup.exe`、`apix-<版本号>-windows-<架构>.zip` |
+   | Linux | `apix-<版本号>-linux-<架构>.tar.gz` |
+
+   目录根部共放 10 个包和 10 个同名 `.sha256` 文件。macOS 更新 ZIP 的根目录应为 `apix.app`，Windows ZIP 应包含根目录下的 `apix.exe`。将 `html/` 下的 `index.html`、`changelog.html`、`style.css`、`site.js`、`icon.png`、`update.json` 和 `_headers` 复制到同一版本目录下的 `site/`，供手动部署官网。
+4. 执行上方的开发检查和 `npm --prefix html test`。核对应用版本、JSON、下载文件名和各包架构，检查归档能正常读取。在版本目录用 `shasum -a 256 <包名> > <包名>.sha256` 逐包生成校验文件，再用 `shasum -a 256 -c -- *.sha256` 复验。
+5. 将应用版本、更新源和官网改动放进同一个发布提交，推送到 `origin/main`。安装包、校验文件和静态站副本留在被 Git 忽略的 `发版/` 中。交付时提供版本目录并说明验证结果。
+6. 手动部署时，先将目录根部的 10 个包及校验文件上传到 R2 的 `apix/<版本号>/`，确认下载可用，再将 `site/` 内的文件上传到官网根目录。最后读取线上 `update.json`，确认返回新版本，应用内更新能找到对应的 ZIP 及校验文件。
+
+### 各平台打包命令
 
 | 主机 | 命令 | 产物 |
 | --- | --- | --- |
 | macOS | `sh ./scripts/build.sh [arm64\|amd64]` | `apix`、`apix.app`、DMG、更新用 app ZIP |
-| Windows | `./scripts/build.ps1 -Arch amd64`（PowerShell） | NSIS 安装包、`apix.exe`、便携 ZIP |
+| Windows | `./scripts/build.ps1 -Arch <架构>`（PowerShell） | NSIS 安装包、`apix.exe`、便携 ZIP |
 | Linux | `sh ./scripts/build-linux.sh [arm64\|amd64]` | 原生二进制 / 包 |
 
 Windows 安装包需要 NSIS（`winget install --id NSIS.NSIS --exact`，或设置 `NSIS_HOME`）；安装为当前用户、无需管理员权限。macOS 不能从 Windows 交叉打包（Viva 要求 macOS 主机）。产物默认**未签名**：macOS Gatekeeper / Windows SmartScreen 可能拦截，签名凭据见 `go tool viva help package`。
