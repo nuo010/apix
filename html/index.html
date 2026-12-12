@@ -33,7 +33,7 @@
         <a class="button button-secondary" href="#preview">探索工作台 <span aria-hidden="true">↗</span></a>
       </div>
       <p class="platforms">macOS / Windows / Linux<span>·</span>x64 &amp; ARM64<span>·</span>无需账号</p>
-      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.12</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
+      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.13</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap preview-stage">
       <figure class="preview" id="preview">
@@ -119,8 +119,8 @@
   </section>
   <section class="wrap release-section" id="release" aria-labelledby="release-title">
     <div class="release-card">
-      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.12</span></span><time data-release-date datetime="2026-12-11">2026.12.11</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
-      <div><h3 data-release-title>让工作台侧栏更顺手</h3><ul class="release-notes" data-release-notes><li>右侧栏代码片段、变量与请求信息面板统一宽度和外壳，信息面板改为标题栏加滚动内容，响应概要并入同一面板。</li><li>再次点击已开启的变量或代码按钮会关闭面板，且不再自动恢复信息面板。</li><li>标题栏分隔线移至页面首行像素，窗口按钮悬停与按下颜色随标题栏底色混合，反馈更清晰。</li></ul></div>
+      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.13</span></span><time data-release-date datetime="2026-12-12">2026.12.12</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
+      <div><h3 data-release-title>重整压测与 Mock 服务器</h3><ul class="release-notes" data-release-notes><li>压测工作台改用计划、线程组与步骤树编辑配置，运行结果分为趋势、报告和结果视图。</li><li>压测支持远端 Worker、执行模式和停止宽限期配置，新增负载曲线预览与实时进度，修复分布式请求计数和停止后的报告。</li><li>Mock 服务器扩展请求匹配规则和脚本能力，支持示例响应，并更新配置页面。</li><li>统一默认请求标识，修复设置界面显示问题。</li></ul></div>
     </div>
   </section>
   <section class="wrap section faq-section" id="guide" aria-labelledby="guide-title">
@@ -136,23 +136,23 @@
   </section>
   <section class="download section" id="download" aria-labelledby="download-title">
     <div class="wrap">
-      <div class="section-heading"><img class="download-logo" src="icon.png" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.12</span></strong> · 无需账号，安装即用。</p></div>
+      <div class="section-heading"><img class="download-logo" src="icon.png" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.13</span></strong> · 无需账号，安装即用。</p></div>
       <div class="download-grid">
         <article class="download-card" id="download-macos">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><div><h3>macOS</h3><p>原生桌面应用 · DMG</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
         </article>
         <article class="download-card" id="download-windows">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z"/></svg><div><h3>Windows</h3><p>便携版 · 解压即用 · ZIP</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
-          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
         </article>
         <article class="download-card" id="download-linux">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><div><h3>Linux</h3><p>原生二进制 · TAR.GZ</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.12/apix-1.0.12-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.13/apix-1.0.13-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
         </article>
       </div>
       <p class="download-note">安装包尚未进行代码签名，首次运行可能出现系统安全提示。请确认下载来源后再安装。</p>
