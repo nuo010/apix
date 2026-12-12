@@ -683,6 +683,23 @@ func tabsHit(t *testing.T, h *harness, label string) gfx.Hit {
 	return gfx.Hit{}
 }
 
+// tabsBarHit prefers the tab-strip control when the same name also appears in the sidebar.
+func tabsBarHit(t *testing.T, h *harness, label string) gfx.Hit {
+	t.Helper()
+	var best gfx.Hit
+	found := false
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == label && (!found || hit.Bounds.X > best.Bounds.X) {
+			best = hit
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no control %q", label)
+	}
+	return best
+}
+
 func tabsCloseHit(t *testing.T, h *harness, tab gfx.Hit) gfx.Hit {
 	t.Helper()
 	for _, hit := range h.D.Snapshot().Hits {
@@ -704,6 +721,73 @@ func tabsCloseVisible(h *harness, close gfx.Hit) bool {
 		}
 	}
 	return false
+}
+
+func TestTabsDirtyDotUsesBlueForSavedEditsAndYellowForDrafts(t *testing.T) {
+	h := newHarness(t)
+	savedReq := model.NewRequest("saved-request")
+	savedReq.Name = "Saved request"
+	col := model.Collection{ID: "collection", Name: "Workspace", Items: []model.Item{{
+		ID: savedReq.ID, Type: model.ItemRequest, Name: savedReq.Name, Request: &savedReq,
+	}}}
+	if err := h.Svc.Collections.Save(col); err != nil {
+		t.Fatal(err)
+	}
+	saved := h.App.Active()
+	saved.Request = savedReq.Clone()
+	saved.CollectionID = col.ID
+	saved.Dirty = true
+	draft := h.App.NewTab()
+	draft.Request.Name = "Draft request"
+	draft.Dirty = true
+	copied := h.App.NewTab()
+	copied.Request = savedReq.Clone()
+	copied.Request.ID = storage.NewID()
+	copied.Request.Name = "Copied request"
+	copied.CollectionID = col.ID
+	copied.Dirty = true
+	clean := h.App.NewTab()
+	clean.Request.Name = "Clean saved"
+	clean.Request.ID = savedReq.ID
+	clean.CollectionID = col.ID
+	repaintTabs(t, h)
+
+	savedHit := tabsBarHit(t, h, "Saved request")
+	draftHit := tabsBarHit(t, h, "Draft request")
+	copiedHit := tabsBarHit(t, h, "Copied request")
+	cleanHit := tabsBarHit(t, h, "Clean saved")
+	var sawSaved, sawDraft, sawCopied bool
+	for _, label := range h.D.Snapshot().Labels {
+		if label.Value != h.App.S.Tabs.DirtySymbol || label.Color.Alpha == 0 {
+			continue
+		}
+		switch {
+		case labelInHit(label, savedHit):
+			sawSaved = true
+			if label.Color != h.App.theme.Primary {
+				t.Fatalf("saved edit mark = %+v, want primary %+v", label.Color, h.App.theme.Primary)
+			}
+		case labelInHit(label, draftHit), labelInHit(label, copiedHit):
+			if labelInHit(label, draftHit) {
+				sawDraft = true
+			}
+			if labelInHit(label, copiedHit) {
+				sawCopied = true
+			}
+			if label.Color != h.App.palette.Warning {
+				t.Fatalf("draft mark = %+v, want warning %+v", label.Color, h.App.palette.Warning)
+			}
+		case labelInHit(label, cleanHit):
+			t.Fatal("clean saved request painted a change mark")
+		}
+	}
+	if !sawSaved || !sawDraft || !sawCopied {
+		t.Fatalf("missing marks: saved=%v draft=%v copied=%v", sawSaved, sawDraft, sawCopied)
+	}
+}
+
+func labelInHit(label app.Label, hit gfx.Hit) bool {
+	return label.Bounds.X >= hit.Bounds.X && label.Bounds.X < hit.Bounds.X+hit.Bounds.Width
 }
 
 func TestTabsHoverRevealsCloseAndReplacesDirtyDot(t *testing.T) {

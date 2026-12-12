@@ -163,8 +163,12 @@ func (a *App) tabBar(c ui.C) {
 								close.Children(func() {
 									ui.Stack(tc).Fill().Center().Children(func() {
 										if t.Dirty {
+											mark := theme.Primary
+											if t.Kind == requestTabKind && !a.requestTabPersisted(t) {
+												mark = a.palette.Warning
+											}
 											ui.Row(tc).Fill().Center().StateFrom(row).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0)).Children(func() {
-												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(themes.FontCaption).Color(theme.Primary).
+												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(themes.FontCaption).Color(mark).
 													StateFrom(close).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0))
 											})
 										}
@@ -544,6 +548,25 @@ func (a *App) reorderRequestTab(fromID, toID int) {
 func (a *App) newRequestTabWithClipboardImport() {
 	a.NewTab()
 	a.importClipboardCurlIntoNewTab()
+}
+
+// requestTabPersisted reports whether this tab edits a request already stored
+// in its collection. A new or duplicated request is still a draft until saved.
+func (a *App) requestTabPersisted(t *Tab) bool {
+	if t == nil || t.Kind != requestTabKind || t.CollectionID == "" || t.Request.ID == "" {
+		return false
+	}
+	col, ok := a.Svc.Collections.Get(t.CollectionID)
+	if !ok {
+		return false
+	}
+	found := false
+	model.WalkRequests(col.Items, func(r *model.Request) {
+		if r.ID == t.Request.ID {
+			found = true
+		}
+	})
+	return found
 }
 
 // OpenRequest shows req (from history or a collection) for editing.
