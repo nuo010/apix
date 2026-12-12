@@ -577,10 +577,9 @@ func (a *App) Page(c ui.C) {
 		})
 		// Window buttons fill the whole titlebar, and their hover is painted after
 		// this page, so the rule sits on the first pixel below the strip.
-		line := ui.Slot(c).Absolute().Left(0).Top(TitlebarHeight).Height(1).Background(c.Theme().Border)
-		if a.rightRailVisible() {
-			line.Right(rightRailWidth)
-		}
+		// It runs the full width, including over the right rail, so that rail
+		// does not read as a column continuing up into the window controls.
+		ui.Slot(c).Absolute().Left(0).Top(TitlebarHeight).Right(0).Height(1).Background(c.Theme().Border)
 	})
 	a.dialogs(c)
 	a.searchPalette(c)
@@ -617,15 +616,6 @@ func (a *App) sidebar(c ui.C) {
 			a.collectionsPane(c)
 		}
 	})
-}
-
-// rightRailVisible is the workbench's right frame. It shares the titlebar's
-// color and width with the left rail, and the titlebar's rule stops at it.
-func (a *App) rightRailVisible() bool {
-	if a.Main != PageWorkbench {
-		return false
-	}
-	return !(a.Section == SectionEnvironments && a.envReady())
 }
 
 // workbench is the tab bar over the request editor and the response. While

@@ -8,6 +8,21 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+func TestRightRailButtonsSitBesideTheTabStrip(t *testing.T) {
+	h := newHarness(t)
+	studioResize(t, h, 1440, 900)
+	var top float32 = -1
+	for _, hit := range h.D.Snapshot().Hits {
+		if hit.Label == h.App.S.Snippets.InfoPanel && hit.Bounds.Width == railButtonSize {
+			top = hit.Bounds.Y
+			break
+		}
+	}
+	if top < TitlebarHeight || top > TitlebarHeight+Space2+1 {
+		t.Fatalf("info button starts at %v, want it just below the titlebar (%v)", top, TitlebarHeight+Space2)
+	}
+}
+
 func TestRightRailInspectorTogglePersists(t *testing.T) {
 	h := newHarness(t)
 	studioResize(t, h, 1586, 992)

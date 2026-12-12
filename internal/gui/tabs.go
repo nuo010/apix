@@ -289,6 +289,9 @@ func (a *App) tabBar(c ui.C) {
 				})
 			}
 		})
+		// Same pixel and weight as the editor card's right border, so the
+		// edge beside the tabs does not look thinner than the edge below.
+		ui.Slot(c).Absolute().Right(0).Top(0).Bottom(0).Width(1).Background(theme.Border)
 	})
 
 	ui.Modal(c, &s.confirm, a.S.Tabs.ConfirmTitle, func() {
