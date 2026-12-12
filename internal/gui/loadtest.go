@@ -23,55 +23,56 @@ import (
 )
 
 type loadtestState struct {
-	loaded       bool
-	plans        []loadtest.Plan
-	selected     int
-	concurrency  string
-	durationMs   string
-	iterations   string
-	byIterations bool
-	execMode     string
-	grace        string
-	rampUpMs     string
-	stairSteps   string
-	stairHoldMs  string
-	spikeBase    string
-	spikePeak    string
-	spikeAtMs    string
-	spikeDurMs   string
-	workersInput string
-	syncedPlanID string
-	planPick     string
-	focus        string
-	stepFocus    int
-	stepSyncID   string
-	groupFocus   int
-	stepTab      int
-	thinkEdit    string
-	extName      string
-	extSource    string
-	extKind      loadtest.ExtractorKind
-	spikeDown    string
-	resultTab    int
-	trendOn      bool
-	efficient    bool
-	reportLive   bool
-	resultQuery  string
-	remote       bool
-	paramTable   kvTableState
-	headerTable  kvTableState
-	progress     *loadtestProgress
-	progressWake *ui.EffectState[struct{}, int]
-	progressSeq  int
-	runJob       *loadtestRunWork
-	runEffect    *ui.EffectState[loadtest.Report, *loadtestRunWork]
-	exportJob    *loadtestExportWork
-	exportEffect *ui.EffectState[struct{}, *loadtestExportWork]
-	report       *loadtest.Report
-	lastErr      string
-	formErr      string
-	runFailed    bool
-	stopRun      context.CancelFunc
+	loaded        bool
+	plans         []loadtest.Plan
+	selected      int
+	concurrency   string
+	durationMs    string
+	iterations    string
+	byIterations  bool
+	execMode      string
+	grace         string
+	rampUpMs      string
+	stairSteps    string
+	stairHoldMs   string
+	spikeBase     string
+	spikePeak     string
+	spikeAtMs     string
+	spikeDurMs    string
+	workersInput  string
+	syncedPlanID  string
+	planPick      string
+	focus         string
+	stepFocus     int
+	stepSyncID    string
+	groupFocus    int
+	stepTab       int
+	thinkEdit     string
+	extName       string
+	extSource     string
+	extKind       loadtest.ExtractorKind
+	spikeDown     string
+	resultTab     int
+	trendOn       bool
+	efficient     bool
+	reportLive    bool
+	resultQuery   string
+	remote        bool
+	confirmDelete bool
+	paramTable    kvTableState
+	headerTable   kvTableState
+	progress      *loadtestProgress
+	progressWake  *ui.EffectState[struct{}, int]
+	progressSeq   int
+	runJob        *loadtestRunWork
+	runEffect     *ui.EffectState[loadtest.Report, *loadtestRunWork]
+	exportJob     *loadtestExportWork
+	exportEffect  *ui.EffectState[struct{}, *loadtestExportWork]
+	report        *loadtest.Report
+	lastErr       string
+	formErr       string
+	runFailed     bool
+	stopRun       context.CancelFunc
 }
 
 type loadtestRunWork struct {
@@ -715,6 +716,28 @@ func (a *App) loadtestPage(c ui.C) {
 			})
 		})
 	})
+	a.loadtestDeleteDialog(c)
+}
+
+func (a *App) loadtestDeleteDialog(c ui.C) {
+	s, l := &a.loadtest, a.S.P3
+	name := ""
+	if p := s.currentPlan(); p != nil {
+		name = p.Name
+	}
+	ui.Modal(c, &s.confirmDelete, l.LoadTestDeletePlan, func() {
+		ui.Wrap(c, fmt.Sprintf(l.LoadTestDeleteConfirm, name)).FillWidth()
+	}, func() {
+		if ui.Button(c, a.S.Common.Cancel).Outline().Clicked() {
+			s.confirmDelete = false
+		}
+		if ui.Button(c, l.LoadTestDeleteConfirmAction).Destructive().Clicked() {
+			c.After(func() {
+				s.confirmDelete = false
+				a.deleteLoadTestPlan()
+			})
+		}
+	})
 }
 
 func (a *App) loadtestToolbar(c ui.C, p *loadtest.Plan) {
@@ -736,14 +759,14 @@ func (a *App) loadtestToolbar(c ui.C, p *loadtest.Plan) {
 					}
 				})
 			}
-			if ui.Button(c, l.LoadTestStop).Icon(icons.Square).Tooltip(l.LoadTestStop).Disabled(!busy).Clicked() {
+			if ui.Button(c, l.LoadTestStop).Icon(icons.Square).Outline().Tooltip(l.LoadTestStop).Disabled(!busy).Clicked() {
 				c.After(func() {
 					if s.stopRun != nil {
 						s.stopRun()
 					}
 				})
 			}
-			if ui.Button(c, l.LoadTestSavePlan).Icon(icons.Save).Ghost().Tooltip(l.LoadTestSavePlan).Clicked() {
+			if ui.Button(c, l.LoadTestSavePlan).Icon(icons.Save).Outline().Tooltip(l.LoadTestSavePlan).Clicked() {
 				c.After(func() { a.saveLoadTestPlans() })
 			}
 			ui.Select(c, &s.planPick, names, func(name string) string { return name }).Label(l.LoadTestTree).Width(Space6 * 8)
@@ -757,9 +780,10 @@ func (a *App) loadtestToolbar(c ui.C, p *loadtest.Plan) {
 				c.After(func() { s.focus = "plan" })
 			}
 			if ui.Button(c, l.LoadTestDeletePlan).Icon(icons.Trash2).IconOnly().Outline().Tooltip(l.LoadTestDeletePlan).Disabled(len(s.plans) < 2).Clicked() {
-				c.After(func() { a.deleteLoadTestPlan() })
+				c.After(func() { s.confirmDelete = true })
 			}
-			if settingsSwitch(c, &s.remote, "").Label(l.LoadTestRemote).Changed() && !s.remote {
+			ui.Text(c, l.LoadTestRemote).FontSize(theme.Metrics.FontSizeS)
+			if settingsSwitch(c, &s.remote, l.LoadTestRemote).Changed() && !s.remote {
 				s.workersInput = ""
 			}
 			if busy {
@@ -792,20 +816,22 @@ func (a *App) loadtestToolbar(c ui.C, p *loadtest.Plan) {
 
 func (a *App) loadtestTree(c ui.C, p *loadtest.Plan) {
 	s := &a.loadtest
-	ui.Scroll(c).Width(Space6 * 11).Shrink(0).FillHeight().Background(a.palette.Sidebar).Scrollbars().Children(func() {
-		ui.Column(c).FillWidth().Pad(Space2).Gap(Space1).Children(func() {
-			a.loadtestTreeRow(c.Key("plan"), "plan", 0, 0, p.Name, icons.Folder, s.focus == "plan", p)
-			for i := range p.ThreadGroups {
-				g := &p.ThreadGroups[i]
-				selected := (s.focus == "group" || s.focus == "") && s.groupFocus == i
-				a.loadtestTreeRow(c.Key(g.ID), "group", i, i, g.Name, icons.User, selected, p)
-				for j := range g.Steps {
-					step := g.Steps[j]
-					label := string(step.Request.Method) + " " + step.Name
-					stepSelected := s.focus == "step" && s.groupFocus == i && s.stepFocus == j
-					a.loadtestTreeRow(c.Key(g.ID+"/"+step.ID), "step", i, j, label, gfx.Icon{}, stepSelected, p)
+	ui.Column(c).Width(Space6 * 11).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
+		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Scrollbars().Children(func() {
+			ui.Column(c).FillWidth().Pad(Space2).Gap(Space1).Children(func() {
+				a.loadtestTreeRow(c.Key("plan"), "plan", 0, 0, p.Name, icons.Folder, s.focus == "plan", p)
+				for i := range p.ThreadGroups {
+					g := &p.ThreadGroups[i]
+					selected := (s.focus == "group" || s.focus == "") && s.groupFocus == i
+					a.loadtestTreeRow(c.Key(g.ID), "group", i, i, g.Name, icons.User, selected, p)
+					for j := range g.Steps {
+						step := g.Steps[j]
+						label := string(step.Request.Method) + " " + step.Name
+						stepSelected := s.focus == "step" && s.groupFocus == i && s.stepFocus == j
+						a.loadtestTreeRow(c.Key(g.ID+"/"+step.ID), "step", i, j, label, gfx.Icon{}, stepSelected, p)
+					}
 				}
-			}
+			})
 		})
 	})
 }
@@ -858,7 +884,7 @@ func (a *App) loadtestTreeRow(c ui.C, kind string, groupIndex, index int, label 
 				c.After(func() { s.focus = "plan" })
 			}
 			if menu.Item(l.LoadTestDeletePlan).Icon(icons.Trash2).Disabled(len(s.plans) < 2).Clicked() {
-				c.After(func() { a.deleteLoadTestPlan() })
+				c.After(func() { s.confirmDelete = true })
 			}
 		case "group":
 			if menu.Item(l.LoadTestAddStep).Icon(icons.Plus).Clicked() {
@@ -965,7 +991,7 @@ func (a *App) loadtestProperty(c ui.C, p *loadtest.Plan) {
 					a.loadtestModeFields(c, g)
 				})
 			})
-			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Gap(Space1).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
 				ui.Text(c, a.loadtestModeLabel(g.Mode)).FontSize(theme.Metrics.FontSizeS).Muted()
 				a.loadtestModePreview(c, *g)
 			})
@@ -1070,15 +1096,15 @@ func (a *App) loadtestModePreview(c ui.C, tg loadtest.ThreadGroup) {
 		}
 		phaseLabel = l.LoadTestPhases + " " + strings.Join(parts, " ")
 	}
-	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Gap(Space1).Children(func() {
-		ui.Row(c).Grow(1).MinHeight(Space6 * 6).FillWidth().Gap(Space1).Children(func() {
+	ui.Column(c).FillWidth().Gap(Space1).Children(func() {
+		ui.Row(c).FillWidth().Height(Space6 * 7).Gap(Space1).Children(func() {
 			ui.Column(c).Width(Space6 + Space2).Shrink(0).FillHeight().Children(func() {
 				ui.Text(c, strconv.Itoa(axisMax)).FontSize(theme.Metrics.FontSizeS).Muted()
 				ui.Text(c, l.LoadTestUsersNow).FontSize(theme.Metrics.FontSizeS).Muted()
 				ui.Spacer(c)
 				ui.Text(c, "0").FontSize(theme.Metrics.FontSizeS).Muted()
 			})
-			ui.Slot(c).Grow(1).MinWidth(0).FillHeight().Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Draw(func(d *ui.DrawContext) {
+			ui.Slot(c).Grow(1).MinWidth(0).Height(Space6*7).Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Draw(func(d *ui.DrawContext) {
 				r := d.Rect.Inset(gfx.Insets{Top: 10, Right: 8, Bottom: 8, Left: 8})
 				if r.Width <= 0 || r.Height <= 0 {
 					return

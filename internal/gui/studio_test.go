@@ -29,11 +29,6 @@ func TestStudioWorkbenchKeepsControlsAtMinimumWidth(t *testing.T) {
 			if !h.shows(labels.Request.Details) {
 				t.Fatal("wide workbench is missing request details")
 			}
-			h.click(labels.Request.Preview)
-			if !h.shows(labels.Request.PreviewTitle) || h.shows(labels.Request.Details) {
-				t.Fatal("read-only preview did not replace the request details")
-			}
-			h.click(labels.Request.PreviewClose)
 			studioResize(t, h, 960, 600)
 			if h.shows(labels.Request.Details) || !h.shows("12345") {
 				t.Fatal("compact layout did not drop the inspector and keep the parameters visible")

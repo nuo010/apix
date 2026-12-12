@@ -977,8 +977,8 @@ func TestRequestCompactTableToolbar(t *testing.T) {
 							t.Fatalf("default-header eye is not before the count: %+v, %+v", eye, count)
 						}
 						h.click(labels.ShowDefaultHeaders)
-						if !h.shows("apix/"+update.Current) || !h.shows("gzip") || h.shows(labels.PreviewTitle) {
-							t.Fatal("header eye did not show only the automatic defaults")
+						if !h.shows("apix/"+update.Current) || !h.shows("gzip") {
+							t.Fatal("header eye did not show the automatic defaults")
 						}
 						h.click(labels.HideDefaultHeaders)
 						if h.shows("apix/"+update.Current) || h.shows("gzip") {
@@ -1532,14 +1532,9 @@ func TestRequestDefaultHeadersToggleAndPreview(t *testing.T) {
 				if count.Width == 0 {
 					t.Fatal("effective header count missing")
 				}
-				preview := collectionLayoutHit(t, h, labels.Preview).Bounds
-				eye := collectionLayoutHit(t, h, labels.ShowDefaultHeaders).Bounds
-				if preview.Y >= eye.Y {
-					t.Fatalf("full preview is not beside the section tabs: preview=%+v eye=%+v", preview, eye)
-				}
 				h.click(labels.ShowDefaultHeaders)
-				if h.App.requestPreviewOpen() || !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/"+update.Current) || h.shows("(2)") {
-					t.Fatal("default-header eye opened preview or ignored custom overrides/body defaults")
+				if !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/"+update.Current) || h.shows("(2)") {
+					t.Fatal("default-header eye ignored custom overrides or body defaults")
 				}
 				h.click(labels.HideDefaultHeaders)
 				if h.shows("gzip") || h.shows("custom-agent") || !h.shows("application/json") {
@@ -1547,17 +1542,6 @@ func TestRequestDefaultHeadersToggleAndPreview(t *testing.T) {
 				}
 				if !reflect.DeepEqual(tab.Request, original) || tab.Dirty {
 					t.Fatal("default-header toggle changed the request or marked dirty")
-				}
-				for _, section := range requestSections {
-					h.click(h.App.requestSectionLabel(section))
-					h.click(labels.Preview)
-					if !h.App.requestPreviewOpen() || !h.shows(labels.PreviewTitle) {
-						t.Fatalf("full preview is inaccessible from section %d", section)
-					}
-					h.click(labels.PreviewClose)
-					if h.App.requestPreviewOpen() || !reflect.DeepEqual(tab.Request, original) || tab.Dirty {
-						t.Fatal("read-only preview changed the request or failed to close")
-					}
 				}
 			})
 		}

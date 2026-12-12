@@ -8,12 +8,54 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/apix/apix/internal/model"
+	"github.com/apix/apix/internal/service"
 	"github.com/apix/apix/internal/service/fake"
 	requestservice "github.com/apix/apix/internal/service/request"
 )
+
+type previewReadOnlyCollections struct{ service.CollectionService }
+
+func (s previewReadOnlyCollections) Save(model.Collection) error { panic("preview saved collection") }
+func (s previewReadOnlyCollections) SaveRequest(string, string, model.Request) (model.Request, error) {
+	panic("preview saved request")
+}
+
+type previewReadOnlyEnvironments struct{ service.EnvironmentService }
+
+func (s previewReadOnlyEnvironments) Save(model.Environment) error {
+	panic("preview saved environment")
+}
+
+type previewReadOnlySettings struct{ service.SettingsService }
+
+func (s previewReadOnlySettings) Save(model.Settings) error { panic("preview saved settings") }
+
+type previewReadOnlyHistory struct{ service.HistoryService }
+
+func (s previewReadOnlyHistory) Add(model.HistoryEntry) error { panic("preview wrote history") }
+
+func previewFailOnSend(t *testing.T, svc service.Services) {
+	t.Helper()
+	svc.Requests.(*fake.Requests).Fn = func(context.Context, model.Request) (model.Response, error) {
+		t.Error("opening a request sent a network request")
+		return model.Response{}, nil
+	}
+}
+
+func previewLabels(h *harness) string {
+	var labels []string
+	for _, label := range h.D.Snapshot().Labels {
+		labels = append(labels, label.Value)
+	}
+	for _, hit := range h.D.Snapshot().Hits {
+		labels = append(labels, hit.Label)
+	}
+	return strings.Join(labels, "\n")
+}
 
 func TestRequestLoadPreservesAuthoredURLParamsAndStoredMetadata(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
@@ -48,9 +90,6 @@ func TestRequestLoadPreservesAuthoredURLParamsAndStoredMetadata(t *testing.T) {
 			t.Fatalf("opening changed raw draft or metadata: %+v, dirty %v", h.App.Active().Request, h.App.Active().Dirty)
 		}
 	}
-	h.click(h.App.S.Request.Preview)
-	requestRepaint(h)
-	h.click(h.App.S.Request.PreviewClose)
 	stored, _ := svc.Collections.Get(col.ID)
 	after, _ := json.Marshal(stored)
 	if string(before) != string(after) || !reflect.DeepEqual(h.App.Active().Request, r) || h.App.Active().Dirty {

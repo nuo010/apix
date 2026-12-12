@@ -233,8 +233,7 @@ func (a *App) collectionsPane(c ui.C) {
 		s.activeRequest = a.Active().TargetID
 	}
 	ui.Column(c).Fill().Pad(Space3).Gap(Space3).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-			ui.Text(c, a.S.Shell.APIs).Weight(themes.WeightSemibold).Grow(1).FontSize(themes.FontDisplay)
+		a.studioSidebarHeader(c, icons.Send, a.S.Shell.APIs, func() {
 			add := ui.Button(c, text.Add).Icon(icons.Plus).IconOnly().Tooltip(text.Add)
 			if add.Clicked() {
 				s.addOpen = !s.addOpen
@@ -278,7 +277,7 @@ func (a *App) collectionsPane(c ui.C) {
 				}
 			})
 		})
-		ui.TextField(c, &s.filter, text.WorkspaceFilter, text.WorkspaceFilter).Icon(icons.Search).FillWidth().Background(theme.Muted).Border(1, theme.Border)
+		studioSearchField(c, &s.filter, text.WorkspaceFilter, text.WorkspaceFilter)
 		// Read the bound string after declaring the editor, before the Tree reads
 		// its rows. Text input arrives in a regular repaint rather than a click.
 		if s.appliedFilter != s.filter {
@@ -817,7 +816,8 @@ func (a *App) collectionEditDialog(c ui.C) {
 			ui.Text(c, fmt.Sprintf(text.DeletePrompt, s.target.name))
 			return
 		}
-		ui.TextField(c, &s.name, text.Name, "").FillWidth()
+		ui.Text(c, text.Name).FontSize(c.Theme().Metrics.FontSizeS).Muted()
+		ui.TextField(c, &s.name, text.Name, text.Name).FillWidth()
 	}, func() {
 		if ui.Button(c, text.Cancel).Outline().Clicked() {
 			s.dialogOpen = false

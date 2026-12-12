@@ -121,6 +121,11 @@ func TestP3LoadTestGUI(t *testing.T) {
 	}
 	h.click(h.App.S.P3.LoadTestDeletePlan)
 	h.pump()
+	if len(h.App.loadtest.plans) == before {
+		t.Fatal("delete plan removed a plan before confirmation")
+	}
+	h.click(h.App.S.P3.LoadTestDeleteConfirmAction)
+	h.pump()
 	if len(h.App.loadtest.plans) != before {
 		t.Fatalf("delete plan left %d plans", len(h.App.loadtest.plans))
 	}

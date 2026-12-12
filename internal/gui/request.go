@@ -59,7 +59,6 @@ type requestState struct {
 
 type requestTabState struct {
 	sectionArrival                             panelArrival[requestSection]
-	previewOpen                                bool
 	auth                                       authEditorState
 	section                                    requestSection
 	params, headers, encoded, form             kvTableState
@@ -141,10 +140,6 @@ func (a *App) requestTab(t *Tab) *requestTabState {
 func (a *App) requestPane(c ui.C, t *Tab) {
 	s := a.requestTab(t)
 	a.requestDownloads(c)
-	if a.requestPreviewOpen() {
-		a.requestPreview(c, t, s)
-		return
-	}
 	pastedCurl := false
 	if s.url != t.Request.URL {
 		if a.tryImportPastedCurl(t, s) {
@@ -917,7 +912,6 @@ func (a *App) requestSectionTabs(c ui.C, t *Tab, s *requestTabState) {
 		ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Sideways().Children(func() {
 			a.requestSectionTabList(c, t, s)
 		})
-		a.requestPreviewButton(c, s)
 	})
 	ui.Divider(c)
 }
@@ -1051,13 +1045,6 @@ func (a *App) requestDefaultHeadersButton(c ui.C, state *kvTableState) {
 	if ui.Button(c, label).Icon(icon).IconOnly().Ghost().Size(c.Theme().Metrics.ControlHeight, c.Theme().Metrics.ControlHeight).
 		Tooltip(label).Shrink(0).Clicked() {
 		state.defaultOpen = !state.defaultOpen
-	}
-}
-
-func (a *App) requestPreviewButton(c ui.C, state *requestTabState) {
-	label := a.S.Request.Preview
-	if ui.Button(c, label).Icon(icons.Eye).IconOnly().Ghost().Size(c.Theme().Metrics.ControlHeight, c.Theme().Metrics.ControlHeight).Tooltip(label).Shrink(0).Clicked() {
-		c.After(func() { state.previewOpen = true })
 	}
 }
 

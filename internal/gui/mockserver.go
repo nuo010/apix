@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/mockserver"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
@@ -181,11 +182,12 @@ func (a *App) mockServerPage(c ui.C) {
 func (a *App) mockServerSidebar(c ui.C) {
 	st, theme, labels := &a.mockserver, c.Theme(), a.S.MockServer
 	ui.Column(c).Width(Space6 * 8).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
-		ui.Row(c).FillWidth().Pad(Space3).Gap(Space2).Items(ui.Center).Children(func() {
-			ui.Text(c, labels.Title).FontSize(theme.Metrics.FontSizeL).Bold().Grow(1).MinWidth(0).Ellipsis()
-			if ui.Button(c, labels.NewServer).Icon(icons.Plus).IconOnly().Tooltip(labels.NewServer).Clicked() {
-				c.After(func() { a.createMockServer() })
-			}
+		ui.Column(c).FillWidth().Pad(Space3).Gap(Space2).Children(func() {
+			a.studioSidebarHeader(c, icons.Radio, labels.Title, func() {
+				if ui.Button(c, labels.NewServer).Icon(icons.Plus).IconOnly().Tooltip(labels.NewServer).Clicked() {
+					c.After(func() { a.createMockServer() })
+				}
+			})
 		})
 		ui.Divider(c)
 		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Scrollbars().Children(func() {
@@ -278,7 +280,7 @@ func (a *App) mockServerHeader(c ui.C) {
 	addr, running := st.mgr.Running(st.selectedID)
 	ui.Column(c).FillWidth().Shrink(0).Pad(Space3).Gap(Space2).Children(func() {
 		ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
-			ui.Text(c, st.draft.Name).FontSize(theme.Metrics.FontSizeL).Bold().Grow(1).MinWidth(0).Ellipsis()
+			ui.Text(c, st.draft.Name).Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeM).Grow(1).MinWidth(0).Ellipsis()
 			if running {
 				base := "http://" + addr
 				ui.Text(c, base).Color(theme.Success).FontSize(theme.Metrics.FontSizeS).Ellipsis()
@@ -455,6 +457,9 @@ func (a *App) mockServerRoutesTab(c ui.C) {
 				ui.Text(c, fmt.Sprintf("%s %d", labels.Conflict, conflicts)).Color(a.palette.Warning).FontSize(theme.Metrics.FontSizeS)
 			}
 			ui.Spacer(c).Grow(1)
+			if ui.Button(c, labels.Save).Icon(icons.Save).Outline().Disabled(st.selectedID == "").Clicked() {
+				c.After(func() { a.toastMockSave() })
+			}
 			if ui.Button(c, labels.EditRoute).Icon(icons.Pencil).Outline().Disabled(noRoute).Clicked() {
 				c.After(func() { st.tab = 0 })
 			}
@@ -550,7 +555,7 @@ func (a *App) mockRouteRow(c ui.C, routeIndex, exampleIndex int, route mockserve
 }
 
 func (a *App) mockRouteEditor(c ui.C) {
-	st, labels := &a.mockserver, a.S.MockServer
+	st, theme, labels := &a.mockserver, c.Theme(), a.S.MockServer
 	if st.selectedRoute < 0 || st.selectedRoute >= len(st.draft.Routes) {
 		return
 	}
@@ -577,10 +582,14 @@ func (a *App) mockRouteEditor(c ui.C) {
 			ri, ei, on := st.selectedRoute, st.selectedExample, isDefault
 			c.After(func() { a.setMockExampleDefault(ri, ei, on) })
 		}
-		ui.TextArea(c, &st.headerText, labels.HeaderLines, "Content-Type: application/json").FillWidth().Height(Space6 * 3)
-		ui.TextArea(c, &example.Body, labels.ResponseBody, `{"ok":true}`).FillWidth().Height(Space6 * 4)
+		ui.Text(c, labels.HeaderLines).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.TextArea(c, &st.headerText, labels.HeaderLines, "Content-Type: application/json").FillWidth().Height(Space6 * 2)
+		ui.Text(c, labels.ResponseBody).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.TextArea(c, &example.Body, labels.ResponseBody, `{"ok":true}`).FillWidth().Height(Space6 * 3)
+		ui.Text(c, labels.MatchBody).FontSize(theme.Metrics.FontSizeS).Muted()
 		ui.TextField(c, &route.MatchBody, labels.MatchBody, `{"kind":"book"}`).FillWidth()
-		ui.TextArea(c, &route.Script, labels.RouteScript, `pm.response.setBody(JSON.stringify({id: pm.request.pathVariable("id")}));`).FillWidth().Height(Space6 * 4)
+		ui.Text(c, labels.RouteScript).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.TextArea(c, &route.Script, labels.RouteScript, `pm.response.setBody(JSON.stringify({id: pm.request.pathVariable("id")}));`).FillWidth().Height(Space6 * 3)
 		ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
 			ri := st.selectedRoute
 			a.mockExampleChoice(c, &st.routePick, func(id string) {
@@ -714,12 +723,12 @@ func (a *App) mockExampleChoice(c ui.C, pick *string, apply func(string)) {
 	for _, example := range mockserver.CodeExamples {
 		ids = append(ids, example.ID)
 	}
-	if ui.Choice(c, pick, ids, func(id string) string {
+	if ui.Select(c, pick, ids, func(id string) string {
 		if id == "" {
 			return labels.Examples
 		}
 		return a.mockExampleTitle(id)
-	}).Width(Space6 * 8).Changed() {
+	}).Label(labels.Examples).MinWidth(Space6 * 8).Changed() {
 		id := *pick
 		c.After(func() { apply(id) })
 	}

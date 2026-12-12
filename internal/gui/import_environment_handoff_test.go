@@ -156,12 +156,10 @@ func TestImportEnvironmentHandoffConfirmAndRetry(t *testing.T) {
 			h.click("Migrated request")
 			h.click(h.App.S.Env.SelectEnvironment)
 			collectionsOption(h, "New environment")
-			h.click(h.App.S.Request.Preview)
 			stored, _ := svc.Collections.Get(collections[0].ID)
-			if !h.shows(h.App.S.Request.PreviewTitle) || stored.EnvironmentScope.ActiveID != envs[0].ID || svc.Settings.Get() != settings || sends.Load() != 0 {
-				t.Fatal("manual environment selection or pre-send preview did not behave independently")
+			if stored.EnvironmentScope.ActiveID != envs[0].ID || svc.Settings.Get() != settings || sends.Load() != 0 {
+				t.Fatal("manual environment selection did not stay independent of settings and history")
 			}
-			h.click(h.App.S.Request.PreviewClose)
 			h.click(h.App.S.Request.Send)
 			tab := h.App.Active()
 			h.waitFor("explicit loopback request", func() bool { return !tab.Sending })

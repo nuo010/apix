@@ -297,33 +297,47 @@ func historyBodySummary(b model.Body, text i18n.History) string {
 // historyPane remains an alias for callers of the original pane.
 func (a *App) historyPane(c ui.C) { a.historyPage(c) }
 
-func (a *App) historyViewTabLabel(tab historyViewTab) string {
-	switch tab {
-	case historyTabNetLog:
-		return a.S.P1.HistoryTabNetLog
-	case historyTabStats:
-		return a.S.P1.HistoryTabStats
-	default:
-		return a.S.P1.HistoryTabHistory
+func (a *App) historyViewTabs(c ui.C) {
+	theme := c.Theme()
+	tabs := []struct {
+		id    historyViewTab
+		label string
+	}{
+		{historyTabList, a.S.P1.HistoryTabHistory},
+		{historyTabNetLog, a.S.P1.HistoryTabNetLog},
+		{historyTabStats, a.S.P1.HistoryTabStats},
 	}
+	ui.Row(c).FillWidth().Shrink(0).Height(TabBarHeight).Gap(Space1).Items(ui.Center).Children(func() {
+		for i, tab := range tabs {
+			button := ui.TabBase(c.KeyInt(i), &a.p1.historyTab, tab.id, tab.label).Height(TabBarHeight).PadX(Space3).
+				Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
+				Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+			button.Children(func() {
+				color := theme.MutedForeground
+				if a.p1.historyTab == tab.id {
+					color = theme.Primary
+					ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(2).Background(theme.Primary)
+				}
+				ui.Text(c, tab.label).Color(color)
+			})
+		}
+	})
 }
 
 func (a *App) historyPage(c ui.C) {
 	s, text, theme := &a.history, a.S.History, c.Theme()
 	entries := a.Svc.History.List()
 	ui.Column(c).Fill().Pad(Space4).Gap(Space3).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space3).Children(func() {
-			ui.Icon(c, icons.History).Size(Space6, Space6).Color(theme.Primary)
-			ui.Text(c, text.Title).Bold().FontSize(theme.Metrics.FontSizeL)
-			ui.Choice(c, &a.p1.historyTab, historyViewTabs, a.historyViewTabLabel)
-			ui.Spacer(c)
-			if a.p1.historyTab == historyTabList {
-				if ui.Button(c, text.Clear).Icon(icons.Trash2).IconOnly().Ghost().Tooltip(text.Clear).
-					Disabled(len(entries) == 0).Color(theme.Danger).Clicked() {
-					s.confirmClear = true
-				}
+		a.studioSidebarHeader(c, icons.History, text.Title, func() {
+			if a.p1.historyTab != historyTabList {
+				return
+			}
+			if ui.Button(c, text.Clear).Icon(icons.Trash2).IconOnly().Outline().Tooltip(text.Clear).
+				Disabled(len(entries) == 0).Color(theme.Danger).Clicked() {
+				s.confirmClear = true
 			}
 		})
+		a.historyViewTabs(c)
 		if a.p1.historyTab == historyTabNetLog {
 			a.netlogView(c)
 			return
@@ -360,8 +374,8 @@ func (a *App) historyPage(c ui.C) {
 			s.list.RowWidth = 0
 			list.Children(func() {
 				ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
-					field := ui.TextField(c, &s.search, text.Search, text.SearchPlaceholder).Icon(icons.Search).
-						Action(icons.X, text.ClearSearch).Grow(1).Background(theme.Muted)
+					field := studioSearchField(c, &s.search, text.Search, text.SearchPlaceholder).
+						Action(icons.X, text.ClearSearch).Grow(1)
 					if field.ActionClicked() {
 						s.search = ""
 					}
@@ -541,9 +555,9 @@ func (a *App) historyDetail(c ui.C, width float32) {
 	s, text, theme := &a.history, a.S.History, c.Theme()
 	i := s.list.Selected()
 	if i < 0 || i >= len(s.rows) || s.rows[i].group {
-		ui.Column(c).Fill().Center().Gap(Space3).Children(func() {
+		ui.Column(c).Fill().Items(ui.Center).Justify(ui.Center).Gap(Space3).Children(func() {
 			ui.Icon(c, icons.History).Size(Space6*2, Space6*2).Color(theme.MutedForeground)
-			ui.Paragraph(c, text.SelectEntry, 0).Muted().FillWidth()
+			ui.Wrap(c, text.SelectEntry).Width(Space6 * 14).Muted()
 		})
 		return
 	}
@@ -643,6 +657,18 @@ func (a *App) historyStat(c ui.C, label, value string) {
 	})
 }
 
+func maskHistoryHeader(key, value string) string {
+	name := strings.ToLower(strings.TrimSpace(key))
+	switch {
+	case name == "authorization", name == "cookie", name == "set-cookie", name == "proxy-authorization":
+		return "••••••••"
+	case strings.Contains(name, "token"), strings.Contains(name, "secret"), strings.Contains(name, "api-key"), strings.Contains(name, "apikey"):
+		return "••••••••"
+	default:
+		return value
+	}
+}
+
 // historyHeaderLines paints sent or received headers with blue keys, one line
 // per header, EasyPostman style.
 func (a *App) historyHeaderLines(c ui.C, joined string) {
@@ -690,7 +716,7 @@ func (a *App) historyRequestTab(c ui.C, item historyRow) {
 		}
 		joined.WriteString(header.Key)
 		joined.WriteString(": ")
-		joined.WriteString(header.Value)
+		joined.WriteString(maskHistoryHeader(header.Key, header.Value))
 	}
 	if joined.Len() == 0 {
 		ui.Text(c, text.NoHeaders).Muted().FontSize(theme.Metrics.FontSizeS)
@@ -790,7 +816,7 @@ func (a *App) historyResponseTab(c ui.C, item historyRow) {
 			}
 			joined.WriteString(header.Key)
 			joined.WriteString(": ")
-			joined.WriteString(header.Value)
+			joined.WriteString(maskHistoryHeader(header.Key, header.Value))
 		}
 		a.historyHeaderLines(c, joined.String())
 	}

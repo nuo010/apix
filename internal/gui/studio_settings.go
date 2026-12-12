@@ -118,7 +118,7 @@ func (a *App) studioThemePreview(c ui.C, mode string) {
 					tile.Pressed(ui.Look{}.Background(theme.Accent))
 				}
 				tile.Children(func() {
-					ui.Slot(c).FillWidth().Height(Space6 * 3).Radius(theme.Metrics.RadiusControl).Clip().
+					ui.Slot(c).FillWidth().Height(Space6 * 2).Radius(theme.Metrics.RadiusControl).Clip().
 						Draw(func(context *ui.DrawContext) { drawStudioThemePreview(context, previewTheme, palette) })
 					ui.Text(c, label).FontSize(theme.Metrics.FontSizeS).Bold().Ellipsis()
 				})

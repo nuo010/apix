@@ -204,7 +204,7 @@ func TestDialHandshakeSnapshot(t *testing.T) {
 			if handshake.URL != rawURL || handshake.StatusCode != 101 || handshake.Status != "101 Switching Protocols" {
 				t.Fatalf("unexpected handshake: %+v", handshake)
 			}
-			if handshake.Duration <= 0 || handshake.Duration > elapsed {
+			if handshake.Duration <= 0 || handshake.Duration > elapsed+time.Millisecond {
 				t.Fatalf("handshake duration = %v, elapsed = %v", handshake.Duration, elapsed)
 			}
 			if got := <-requests; !reflect.DeepEqual(handshake.RequestHeaders, got) {
@@ -304,7 +304,7 @@ func TestDialHandshakeRejectedWithoutReadingBody(t *testing.T) {
 		t.Fatalf("changed rejection text: %v", err)
 	}
 	handshake := rejected.Handshake
-	if handshake.URL != rawURL || handshake.StatusCode != 403 || handshake.Status != "403 Forbidden" || handshake.Duration <= 0 || handshake.Duration > elapsed {
+	if handshake.URL != rawURL || handshake.StatusCode != 403 || handshake.Status != "403 Forbidden" || handshake.Duration <= 0 || handshake.Duration > elapsed+time.Millisecond {
 		t.Fatalf("unexpected rejection handshake: %+v (elapsed %v)", handshake, elapsed)
 	}
 	if got := <-requests; !reflect.DeepEqual(handshake.RequestHeaders, got) {

@@ -194,7 +194,6 @@ func TestCollectionRunnerSnapshotSurvivesNavigationAndPreview(t *testing.T) {
 	requestRepaint(h)
 	h.App.Main = PageWorkbench
 	h.App.active = h.App.requestTabIndex(background.ID)
-	h.App.requestTab(background).previewOpen = true
 	requestRepaint(h)
 	close(release)
 	report := collectionRunReport(h)

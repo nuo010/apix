@@ -34,17 +34,18 @@ func TestCollectionEnvironmentSelectionAndVisibilityPersist(t *testing.T) {
 	}
 	envSelect(h, global.Name)
 	h.App.OpenRequest(secondRequest, second.ID)
-	secondTab := h.App.Active()
 	requestRepaint(h)
 	envSelect(h, other.Name)
 	updated, _ := svc.Environments.Get(global.ID)
 	updated.Variables[0].Value = "new-dev.example.test"
 	authMust(t, svc.Environments.Save(updated))
-	if got := h.App.requestPreviewSnapshot(firstTab).EnvironmentName; got != global.Name {
-		t.Fatalf("background collection preview did not use its own shared selection: %s", got)
+	firstCol, _ := svc.Collections.Get(first.ID)
+	if env, ok := h.App.activeEnvironment(firstCol); !ok || env.Name != global.Name {
+		t.Fatalf("background collection did not use its own shared selection: %+v", env)
 	}
-	if got := h.App.requestPreviewSnapshot(secondTab).EnvironmentName; got != other.Name {
-		t.Fatalf("second collection preview used a different selection: %s", got)
+	secondCol, _ := svc.Collections.Get(second.ID)
+	if env, ok := h.App.activeEnvironment(secondCol); !ok || env.Name != other.Name {
+		t.Fatalf("second collection used a different selection: %+v", env)
 	}
 	if got := h.App.VarsFor(firstTab); len(got) != 1 || got[0].Value != "new-dev.example.test" {
 		t.Fatalf("background collection did not see the shared edit: %+v", got)

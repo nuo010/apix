@@ -554,9 +554,9 @@ func (a *App) settingsPage(c ui.C) {
 				status, color := s.ResponseSaved, theme.MutedForeground
 				switch {
 				case !displayValid:
-					status, color = fmt.Sprintf(s.ResponseDisplayInvalid, maxResponseDisplayKB), theme.Danger
+					status, color = s.ResponseDisplayInvalid, theme.Danger
 				case !downloadValid:
-					status, color = fmt.Sprintf(s.ResponseDownloadInvalid, maxResponseDownloadMB), theme.Danger
+					status, color = s.ResponseDownloadInvalid, theme.Danger
 				case dirty:
 					status, color = s.ResponseUnsaved, a.palette.Warning
 				}

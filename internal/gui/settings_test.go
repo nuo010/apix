@@ -773,8 +773,8 @@ func TestSettingsResponseInvalidInputDoesNotClaimSaved(t *testing.T) {
 				label, valid, errorText string
 				invalid                 []string
 			}{
-				{labels.ResponseDisplayKB, "1024", fmt.Sprintf(s.ResponseDisplayInvalid, maxResponseDisplayKB), []string{"abc", "0", "-1", "1.5", strconv.FormatUint(uint64(maxResponseDisplayKB)+1, 10)}},
-				{labels.ResponseDownloadMB, "12", fmt.Sprintf(s.ResponseDownloadInvalid, maxResponseDownloadMB), []string{"abc", "-1", "1.5", strconv.FormatUint(maxResponseDownloadMB+1, 10)}},
+				{labels.ResponseDisplayKB, "1024", s.ResponseDisplayInvalid, []string{"abc", "0", "-1", "1.5", strconv.FormatUint(uint64(maxResponseDisplayKB)+1, 10)}},
+				{labels.ResponseDownloadMB, "12", s.ResponseDownloadInvalid, []string{"abc", "-1", "1.5", strconv.FormatUint(maxResponseDownloadMB+1, 10)}},
 			} {
 				for _, input := range tc.invalid {
 					requestType(h, tc.label, input, true)

@@ -102,25 +102,26 @@ type P1Features struct {
 	NetLogCategory        string
 
 	// Response Statistics Summary
-	StatsTitle        string
-	StatsEmpty        string
-	StatsTotal        string
-	StatsSuccessRate  string
-	StatsAvgLatency   string
-	StatsP50          string
-	StatsP90          string
-	StatsP95          string
-	StatsP99          string
-	StatsMinMax       string
-	StatsTotalSize    string
-	StatsAvgSize      string
-	StatsStatusDist   string
-	StatsLatencyDist  string
-	StatsErrorCats    string
-	StatsExportJSON   string
-	StatsExportCSV    string
-	StatsExportCopied string
-	StatsNoErrors     string
+	StatsTitle          string
+	StatsEmpty          string
+	StatsTotal          string
+	StatsSuccessRate    string
+	StatsAvgLatency     string
+	StatsP50            string
+	StatsP90            string
+	StatsP95            string
+	StatsP99            string
+	StatsMinMax         string
+	StatsTotalSize      string
+	StatsAvgSize        string
+	StatsStatusDist     string
+	StatsLatencyDist    string
+	StatsLatencyBuckets string
+	StatsErrorCats      string
+	StatsExportJSON     string
+	StatsExportCSV      string
+	StatsExportCopied   string
+	StatsNoErrors       string
 }
 
 var p1Zh = P1Features{
@@ -214,25 +215,26 @@ var p1Zh = P1Features{
 	NetLogSize:            "响应大小",
 	NetLogCategory:        "错误分类",
 
-	StatsTitle:        "响应统计汇总",
-	StatsEmpty:        "暂无可用于统计的请求记录。",
-	StatsTotal:        "总请求数",
-	StatsSuccessRate:  "成功率",
-	StatsAvgLatency:   "平均耗时",
-	StatsP50:          "P50",
-	StatsP90:          "P90",
-	StatsP95:          "P95",
-	StatsP99:          "P99",
-	StatsMinMax:       "最小 / 最大耗时",
-	StatsTotalSize:    "累计响应大小",
-	StatsAvgSize:      "平均响应大小",
-	StatsStatusDist:   "状态码分布",
-	StatsLatencyDist:  "响应时间分布",
-	StatsErrorCats:    "错误自动分类",
-	StatsExportJSON:   "导出 JSON",
-	StatsExportCSV:    "导出 CSV",
-	StatsExportCopied: "统计结果已复制到剪贴板",
-	StatsNoErrors:     "无错误记录",
+	StatsTitle:          "响应统计汇总",
+	StatsEmpty:          "暂无可用于统计的请求记录。",
+	StatsTotal:          "总请求数",
+	StatsSuccessRate:    "成功率",
+	StatsAvgLatency:     "平均耗时",
+	StatsP50:            "P50",
+	StatsP90:            "P90",
+	StatsP95:            "P95",
+	StatsP99:            "P99",
+	StatsMinMax:         "最小 / 最大耗时",
+	StatsTotalSize:      "累计响应大小",
+	StatsAvgSize:        "平均响应大小",
+	StatsStatusDist:     "状态码分布",
+	StatsLatencyDist:    "响应时间百分位",
+	StatsLatencyBuckets: "耗时区间分布",
+	StatsErrorCats:      "错误自动分类",
+	StatsExportJSON:     "导出 JSON",
+	StatsExportCSV:      "导出 CSV",
+	StatsExportCopied:   "统计结果已复制到剪贴板",
+	StatsNoErrors:       "无错误记录",
 }
 
 var p1En = P1Features{
@@ -326,23 +328,24 @@ var p1En = P1Features{
 	NetLogSize:            "Size",
 	NetLogCategory:        "Error category",
 
-	StatsTitle:        "Response Statistics Summary",
-	StatsEmpty:        "No recorded requests available for statistics.",
-	StatsTotal:        "Total Requests",
-	StatsSuccessRate:  "Success Rate",
-	StatsAvgLatency:   "Avg Latency",
-	StatsP50:          "P50",
-	StatsP90:          "P90",
-	StatsP95:          "P95",
-	StatsP99:          "P99",
-	StatsMinMax:       "Min / Max Latency",
-	StatsTotalSize:    "Total Response Size",
-	StatsAvgSize:      "Avg Response Size",
-	StatsStatusDist:   "Status Distribution",
-	StatsLatencyDist:  "Latency Distribution",
-	StatsErrorCats:    "Error Categorization",
-	StatsExportJSON:   "Export JSON",
-	StatsExportCSV:    "Export CSV",
-	StatsExportCopied: "Statistics copied to clipboard",
-	StatsNoErrors:     "No errors recorded",
+	StatsTitle:          "Response Statistics Summary",
+	StatsEmpty:          "No recorded requests available for statistics.",
+	StatsTotal:          "Total Requests",
+	StatsSuccessRate:    "Success Rate",
+	StatsAvgLatency:     "Avg Latency",
+	StatsP50:            "P50",
+	StatsP90:            "P90",
+	StatsP95:            "P95",
+	StatsP99:            "P99",
+	StatsMinMax:         "Min / Max Latency",
+	StatsTotalSize:      "Total Response Size",
+	StatsAvgSize:        "Avg Response Size",
+	StatsStatusDist:     "Status Distribution",
+	StatsLatencyDist:    "Latency percentiles",
+	StatsLatencyBuckets: "Duration buckets",
+	StatsErrorCats:      "Error Categorization",
+	StatsExportJSON:     "Export JSON",
+	StatsExportCSV:      "Export CSV",
+	StatsExportCopied:   "Statistics copied to clipboard",
+	StatsNoErrors:       "No errors recorded",
 }

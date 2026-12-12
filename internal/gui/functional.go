@@ -101,25 +101,26 @@ func (a *App) functionalPage(c ui.C) {
 func (a *App) functionalSidebar(c ui.C) {
 	st, theme, labels := &a.functional, c.Theme(), a.S.Functional
 	ui.Column(c).Width(Space6 * 12).Shrink(0).FillHeight().Background(a.palette.Sidebar).Children(func() {
-		ui.Row(c).FillWidth().Pad(Space3).Gap(Space2).Items(ui.Center).Children(func() {
-			ui.Text(c, labels.Title).FontSize(theme.Metrics.FontSizeL).Bold().Grow(1).Ellipsis()
-			if ui.Button(c, labels.NewSuite).Icon(icons.Plus).Clicked() {
-				c.After(func() {
-					suite := functional.Suite{
-						ID:   storage.NewID(),
-						Name: fmt.Sprintf("Suite %d", len(st.suites)+1),
-					}
-					if st.store != nil {
-						if saved, err := st.store.Save(suite); err == nil {
-							st.suites = st.store.List()
-							a.selectFunctionalSuite(saved)
-							return
+		ui.Column(c).FillWidth().Pad(Space3).Gap(Space2).Children(func() {
+			a.studioSidebarHeader(c, icons.Activity, labels.Title, func() {
+				if ui.Button(c, labels.NewSuite).Icon(icons.Plus).IconOnly().Tooltip(labels.NewSuite).Clicked() {
+					c.After(func() {
+						suite := functional.Suite{
+							ID:   storage.NewID(),
+							Name: fmt.Sprintf("Suite %d", len(st.suites)+1),
 						}
-					}
-					st.suites = append(st.suites, suite)
-					a.selectFunctionalSuite(suite)
-				})
-			}
+						if st.store != nil {
+							if saved, err := st.store.Save(suite); err == nil {
+								st.suites = st.store.List()
+								a.selectFunctionalSuite(saved)
+								return
+							}
+						}
+						st.suites = append(st.suites, suite)
+						a.selectFunctionalSuite(suite)
+					})
+				}
+			})
 		})
 		ui.Divider(c)
 		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Scrollbars().Children(func() {

@@ -401,6 +401,9 @@ func (a *App) responsePending(c ui.C, t *Tab) {
 						message = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
 					}
 					ui.Paragraph(c, message, 0).FillWidth().Color(theme.Danger)
+					if t.ErrDetail != "" && t.ErrDetail != message {
+						ui.Paragraph(c, t.ErrDetail, 0).FillWidth().Color(theme.Danger).FontSize(theme.Metrics.FontSizeS)
+					}
 					if t.failedRedirects != nil {
 						a.responseRedirects(c.Key("failed-redirects"), t.failedRedirects)
 					}

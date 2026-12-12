@@ -283,15 +283,6 @@ func TestManualCookieSessionNeverPersists(t *testing.T) {
 	if strings.Contains(command, "manual-secret") || strings.Contains(h.D.Clipboard(), "manual-secret") {
 		t.Fatal("copied cURL leaked the session")
 	}
-	h.click(h.App.S.Request.Preview)
-	if strings.Contains(previewLabels(h), "manual-secret") {
-		t.Fatal("preview leaked the session")
-	}
-	preview := h.App.requestPreviewSnapshot(tab)
-	previewJSON, err := json.Marshal(preview)
-	if err != nil {
-		t.Fatal(err)
-	}
 	snapshotJSON, err := json.Marshal(syncing.Capture(svc))
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +291,7 @@ func TestManualCookieSessionNeverPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, data := range [][]byte{historyJSON, snapshotJSON, []byte(command), previewJSON} {
+	for _, data := range [][]byte{historyJSON, snapshotJSON, []byte(command)} {
 		if bytes.Contains(data, []byte("manual-secret")) {
 			t.Fatal("automatic cookie escaped into persistent or preview data")
 		}

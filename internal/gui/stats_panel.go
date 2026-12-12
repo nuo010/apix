@@ -63,8 +63,8 @@ func (a *App) statsView(c ui.C) {
 			ui.Row(c).FillWidth().Gap(Space3).Children(func() {
 				statsMetricCard(c.Key("kpi-total"), s.StatsTotal, strconv.Itoa(summary.Total), theme.Foreground)
 				statsMetricCard(c.Key("kpi-rate"), s.StatsSuccessRate, fmt.Sprintf("%.1f%%", summary.SuccessRate), theme.Success)
-				statsMetricCard(c.Key("kpi-avg"), s.StatsAvgLatency, fmt.Sprintf("%.1f ms", summary.AvgMs), theme.Primary)
-				statsMetricCard(c.Key("kpi-p95"), s.StatsP95, fmt.Sprintf("%.1f ms", summary.P95Ms), theme.Primary)
+				statsMetricCard(c.Key("kpi-avg"), s.StatsAvgLatency, formatStatsDuration(summary.AvgMs), theme.Primary)
+				statsMetricCard(c.Key("kpi-p95"), s.StatsP95, formatStatsDuration(summary.P95Ms), theme.Primary)
 				statsMetricCard(c.Key("kpi-size"), s.StatsTotalSize, formatStatsBytes(summary.TotalBytes), theme.Foreground)
 			})
 
@@ -81,11 +81,11 @@ func (a *App) statsView(c ui.C) {
 				})
 				ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
 					studioCard(c, s.StatsLatencyDist, icons.Timer, func() {
-						studioDetail(c, s.StatsMinMax, fmt.Sprintf("%.1f / %.1f ms", summary.MinMs, summary.MaxMs))
-						studioDetail(c, s.StatsP50, fmt.Sprintf("%.1f ms", summary.P50Ms))
-						studioDetail(c, s.StatsP90, fmt.Sprintf("%.1f ms", summary.P90Ms))
-						studioDetail(c, s.StatsP95, fmt.Sprintf("%.1f ms", summary.P95Ms))
-						studioDetail(c, s.StatsP99, fmt.Sprintf("%.1f ms", summary.P99Ms))
+						studioDetail(c, s.StatsMinMax, formatStatsDuration(summary.MinMs)+" / "+formatStatsDuration(summary.MaxMs))
+						studioDetail(c, s.StatsP50, formatStatsDuration(summary.P50Ms))
+						studioDetail(c, s.StatsP90, formatStatsDuration(summary.P90Ms))
+						studioDetail(c, s.StatsP95, formatStatsDuration(summary.P95Ms))
+						studioDetail(c, s.StatsP99, formatStatsDuration(summary.P99Ms))
 						studioDetail(c, s.StatsAvgSize, formatStatsBytes(summary.AvgBytes))
 					})
 				})
@@ -94,7 +94,7 @@ func (a *App) statsView(c ui.C) {
 			// Latency buckets & error categories
 			ui.Row(c).FillWidth().Gap(Space4).Children(func() {
 				ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
-					studioCard(c, s.StatsLatencyDist, icons.Clock, func() {
+					studioCard(c, s.StatsLatencyBuckets, icons.Clock, func() {
 						for i, b := range summary.Buckets {
 							ui.Row(c.KeyInt(i)).FillWidth().Gap(Space2).Children(func() {
 								ui.Text(c, b.Label).Muted().Width(6 * Space4)
@@ -129,6 +129,17 @@ func statsMetricCard(c ui.C, label, value string, color ui.Color) {
 		ui.Text(c, label).Muted().FontSize(theme.Metrics.FontSizeS).Ellipsis()
 		ui.Text(c, value).Bold().FontSize(theme.Metrics.FontSizeL).Color(color).Ellipsis()
 	})
+}
+
+func formatStatsDuration(ms float64) string {
+	switch {
+	case ms >= 60000:
+		return fmt.Sprintf("%.1f min", ms/60000)
+	case ms >= 1000:
+		return fmt.Sprintf("%.1f s", ms/1000)
+	default:
+		return fmt.Sprintf("%.0f ms", ms)
+	}
 }
 
 func formatStatsBytes(n int64) string {

@@ -3,14 +3,8 @@ package i18n
 // Request holds the strings of the request editor. Owned by that feature's PR.
 type Request struct {
 	Sending                                                                                                            string
-	Preview, PreviewTitle, PreviewClose, PreviewPhase, PreviewLimits                                                   string
-	PreviewMaskHelp, PreviewMasked, PreviewURLInvalid                                                                  string
-	PreviewVariables, PreviewVariableRow, PreviewNoVariables                                                           string
-	PreviewCollection, PreviewEnvironment, PreviewActiveEnvironment, PreviewNoEnvironment                              string
-	PreviewWinner, PreviewShadowed, PreviewDisabled                                                                    string
-	PreviewUnresolved, PreviewNoUnresolved, PreviewOwn, PreviewFolder                                                  string
-	PreviewAuth, PreviewAuthOverride, PreviewAuthQuery, PreviewNoHeaders, PreviewBody                                  string
 	Bearer, AuthInherit, AuthMissingContext, AuthParentNone                                                            string
+	URLRequired, ConnectFailed                                                                                         string
 	AuthFromCollection, AuthFromFolder, AuthError, AuthInvalid                                                         string
 	CURLFailed, AuthUnsupported                                                                                        string
 	AuthDescInherit, AuthDescNone, AuthDescAPIKey, AuthDescBasic, AuthDescBearer, AuthDescDigest                       string
@@ -55,19 +49,9 @@ var requestZh = Request{
 	ConnectionGroup: "连接", SecurityGroup: "安全", CaptureGroup: "记录与诊断", CookiesGroup: "Cookie 会话",
 	CookieSessionEnabled: "使用临时 Cookie 会话", CookieSessionClear: "清空手动 Cookie 会话", CookieSessionHistoryError: "请求失败（未保存错误详情）",
 	Details: "接口信息", HideDetails: "隐藏接口信息面板", QueryParameters: "查询参数",
-	Preview: "请求预览", PreviewTitle: "发送前只读预览", PreviewClose: "关闭预览",
-	PreviewPhase:    "在前置脚本之前计算；按当前请求草稿、已保存的请求组和活动环境实时刷新。",
-	PreviewLimits:   "这不是完整的线上报文：不运行脚本、不发送、不保存、不读取上传文件；不计算网络库自动生成的请求头、请求体编码或重定向。WebSocket 不使用此 HTTP 预览。",
-	PreviewMaskHelp: "所有变量值均隐藏，包括主机和路径变量；URL 仅显示字面路由结构。查询值、请求头值、凭据、片段及请求体全部隐藏；[masked] 表示已隐藏。未解析的变量及原因列于下方。",
-	PreviewMasked:   "值已隐藏", PreviewURLInvalid: "无法预览 URL 或查询参数，请检查 URL（错误详情已隐藏）。",
-	PreviewVariables: "变量来源与覆盖", PreviewVariableRow: "%s · %s 第 %d 行 · %s · 值已隐藏", PreviewNoVariables: "没有请求组或环境变量。",
-	PreviewCollection: "请求组", PreviewEnvironment: "环境", PreviewActiveEnvironment: "活动环境：%s", PreviewNoEnvironment: "未选择活动环境",
-	PreviewWinner: "生效", PreviewShadowed: "被后面的启用行覆盖", PreviewDisabled: "禁用（不参与覆盖）",
-	PreviewUnresolved: "未解析的变量", PreviewNoUnresolved: "没有未解析的变量。", PreviewOwn: "当前请求", PreviewFolder: "最近的父文件夹",
-	PreviewAuth: "认证：%s · 来源：%s · 凭据已隐藏", PreviewAuthOverride: "显式请求头优先于生成的认证（空值也优先）。",
-	PreviewAuthQuery: "查询密钥替换同名查询值；仅用于初始 URL。", PreviewNoHeaders: "没有显式或认证生成的请求头。", PreviewBody: "请求体：%s · 内容和文件路径已隐藏，未读取文件。",
 	Bearer: "Bearer", AuthInherit: "继承父级认证", AuthMissingContext: "无法继承认证：所属请求组或请求项已不存在，请重新打开请求或选择独立认证。",
 	AuthParentNone: "父级已禁用认证，不会自动添加凭据。", AuthFromCollection: "%s · 来自请求组「%s」", AuthFromFolder: "%s · 来自文件夹「%s」",
+	URLRequired: "请输入完整 URL，包括 http:// 或 https://。", ConnectFailed: "无法连接服务器。请检查地址、端口和网络后重试。",
 	AuthError: "认证错误", AuthInvalid: "认证配置无效，请检查认证类型、密钥位置及请求头名称和值。", CURLFailed: "无法生成 cURL，请检查 URL 查询参数。",
 	AuthUnsupported: "不支持的认证类型",
 	AuthDescInherit: "使用请求组或文件夹上配置的认证；父级未启用认证时不会添加凭据。",
@@ -120,19 +104,9 @@ var requestEn = Request{
 	ConnectionGroup: "Connection", SecurityGroup: "Security", CaptureGroup: "History and diagnostics", CookiesGroup: "Cookie session",
 	CookieSessionEnabled: "Use temporary cookie sessions", CookieSessionClear: "Clear manual cookie sessions", CookieSessionHistoryError: "Request failed (details not saved)",
 	Details: "Request details", HideDetails: "Hide request details panel", QueryParameters: "Query parameters",
-	Preview: "Request preview", PreviewTitle: "Read-only pre-send preview", PreviewClose: "Close preview",
-	PreviewPhase:    "Computed BEFORE pre-request scripts; refreshed from the current draft, stored request group and active environment.",
-	PreviewLimits:   "This is not a complete wire request: no scripts, sending, saving or upload file reads. Generated transport headers, body encoding and redirects are not evaluated. WebSocket does not use this HTTP preview.",
-	PreviewMaskHelp: "All variable values are hidden, including host and path variables; the URL shows literal routing structure only. Query values, header values, credentials, fragments and body content are hidden; [masked] marks hidden text. Unresolved variables and their reasons appear below.",
-	PreviewMasked:   "Values hidden", PreviewURLInvalid: "Cannot preview the URL or query parameters. Check the URL (error details hidden).",
-	PreviewVariables: "Variable sources and overrides", PreviewVariableRow: "%s · %s row %d · %s · value hidden", PreviewNoVariables: "No request group or environment variables.",
-	PreviewCollection: "Request group", PreviewEnvironment: "Environment", PreviewActiveEnvironment: "Active environment: %s", PreviewNoEnvironment: "No active environment",
-	PreviewWinner: "Winner", PreviewShadowed: "Shadowed by a later enabled row", PreviewDisabled: "Disabled (does not override)",
-	PreviewUnresolved: "Unresolved variables", PreviewNoUnresolved: "No unresolved variables.", PreviewOwn: "Current request", PreviewFolder: "Nearest parent folder",
-	PreviewAuth: "Authentication: %s · Source: %s · credentials hidden", PreviewAuthOverride: "An explicit header takes precedence over generated authentication, including an empty value.",
-	PreviewAuthQuery: "The query API key replaces matching query values and applies only to the initial URL.", PreviewNoHeaders: "No explicit or authentication-generated headers.", PreviewBody: "Body: %s · content and file paths hidden; files have not been read.",
 	Bearer: "Bearer", AuthInherit: "Inherit", AuthMissingContext: "Cannot inherit authentication: the request group or request item is missing. Reopen the request or select its own authentication.",
 	AuthParentNone: "Authentication is disabled by the parent; no credentials will be generated.", AuthFromCollection: "%s · From request group “%s”", AuthFromFolder: "%s · From folder “%s”",
+	URLRequired: "Enter a full URL, including http:// or https://.", ConnectFailed: "Cannot connect to the server. Check the address, port, and network, then retry.",
 	AuthError: "Authentication error", AuthInvalid: "Invalid authentication configuration. Check the scheme, API key placement, and header name and value.", CURLFailed: "Cannot generate cURL. Check the URL query parameters.",
 	AuthUnsupported: "Unsupported authentication",
 	AuthDescInherit: "Uses the authentication configured on the parent request group or folder; a parent without authentication adds no credentials.",

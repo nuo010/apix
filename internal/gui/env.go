@@ -140,13 +140,9 @@ func (a *App) envSelector(c ui.C) {
 	col := a.environmentCollection()
 	active, hasActive := a.activeEnvironment(col)
 	s.activeID = active.ID
-	previewing := a.requestPreviewOpen()
 	name := a.S.Env.NoEnvironment
 	if hasActive {
 		name = active.Name
-		if previewing {
-			name = a.requestPreviewEnvironmentName(active)
-		}
 	}
 	trigger := ui.ButtonBase(c, a.S.Env.SelectEnvironment).Height(Space4*2).MaxWidth(Space6*7).
 		PadX(Space3).Gap(Space1).Radius(theme.Metrics.RadiusControl).
@@ -169,9 +165,6 @@ func (a *App) envSelector(c ui.C) {
 		menu.RowHeight(TabBarHeight)
 		for _, env := range a.visibleEnvironments(col) {
 			name := env.Name
-			if previewing {
-				name = a.requestPreviewEnvironmentName(env)
-			}
 			if menu.Item(name).Chosen(env.ID == s.activeID).Clicked() {
 				c.After(func() { a.selectEnvironment(col.ID, env.ID) })
 			}
@@ -179,9 +172,6 @@ func (a *App) envSelector(c ui.C) {
 
 	})
 	missing := a.UnresolvedVars()
-	if previewing {
-		missing = a.requestPreviewSnapshot(a.Active()).Unresolved
-	}
 	if len(missing) > 0 {
 		label := fmt.Sprintf(a.S.Env.Unresolved, len(missing))
 		ui.Row(c).Size(Space2, Space2).Radius(Space1).Background(a.palette.Warning).
@@ -308,14 +298,13 @@ func (a *App) envSidebar(c ui.C) {
 	a.syncEnvironments()
 	s, theme := &a.env, c.Theme()
 	ui.Column(c).Fill().Pad(Space3).Gap(Space3).Children(func() {
-		ui.Row(c).FillWidth().Items(ui.Center).Children(func() {
-			ui.Text(c, a.S.Env.Title).Bold().Grow(1).FontSize(theme.Metrics.FontSizeL)
+		a.studioSidebarHeader(c, icons.Layers, a.S.Env.Title, func() {
 			add := ui.Button(c, a.S.Env.New).Icon(icons.Plus).IconOnly().Tooltip(a.S.Env.New)
 			if add.Clicked() {
 				c.After(a.createEnvironment)
 			}
 		})
-		ui.TextField(c, &s.filter, a.S.Env.Filter, a.S.Env.Filter).Icon(icons.Search).FillWidth().Background(theme.Muted)
+		studioSearchField(c, &s.filter, a.S.Env.Filter, a.S.Env.Filter)
 		a.envGlobalsSidebarRow(c)
 		activeID := a.Svc.Settings.Get().ActiveEnvID
 		query := strings.ToLower(strings.TrimSpace(s.filter))
@@ -484,7 +473,7 @@ func (a *App) envMain(c ui.C) {
 			d.table.noMatches, d.table.caseTip, d.table.wordTip = a.S.Env.NoVarMatches, a.S.Env.CaseSensitive, a.S.Env.WholeWord
 			ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
 				if !s.rename || a.defaultEnvironment(d.saved) {
-					ui.Text(c, d.name).Grow(1).Bold().FontSize(theme.Metrics.FontSizeL).Ellipsis()
+					ui.Text(c, d.name).Grow(1).Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeM).Ellipsis()
 					return
 				}
 				name := ui.TextField(c, &d.name, a.S.Env.Name, a.S.Env.NewEnvironment).Grow(1)

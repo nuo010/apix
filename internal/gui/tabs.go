@@ -148,7 +148,7 @@ func (a *App) tabBar(c ui.C) {
 								a.MethodBadge(tc, t.Request.Method)
 							}
 							caption := title
-							if t.Kind == collectionSettingsTabKind && !a.requestPreviewOpen() {
+							if t.Kind == collectionSettingsTabKind {
 								caption = a.collectionSettingsName(t)
 							}
 							label := ui.Text(tc, caption).Basis(0).Grow(1).TextCenter().Ellipsis().Color(foreground).FontSize(themes.FontAux)
@@ -271,11 +271,14 @@ func (a *App) tabBar(c ui.C) {
 						menu.DrawItem(func(parts ui.MenuItemParts) { a.paintTabMenuItem(parts) })
 						for i, tab := range a.Tabs() {
 							title := a.requestTabTitle(tab)
-							if tab.Kind == requestTabKind && !a.requestPreviewOpen() {
+							if tab.Kind == requestTabKind {
 								title = string(tab.Request.Method) + " · " + title
 							}
 							if menu.Item(title).Chosen(i == a.active).Clicked() {
-								c.After(func() { a.active = a.requestTabIndex(tab.ID) })
+								c.After(func() {
+									a.active = a.requestTabIndex(tab.ID)
+									a.tabBarState.revealedID = 0
+								})
 							}
 						}
 					})
@@ -430,12 +433,6 @@ func (a *App) tabBarNewButton(c ui.C, size float32) {
 }
 
 func (a *App) requestTabTitle(t *Tab) string {
-	// Tabs sit behind the preview modal. Their accessible names and overflow
-	// menu labels must not retain raw request or configuration names or URLs
-	// containing current secrets, regardless of the tab's kind.
-	if a.requestPreviewOpen() {
-		return a.S.Request.PreviewTitle
-	}
 	if t.Kind == collectionSettingsTabKind {
 		return a.collectionSettingsTitle(t)
 	}

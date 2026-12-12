@@ -290,6 +290,24 @@ func studioSidePanel(c ui.C, body func()) {
 		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(body)
 }
 
+// studioSidebarHeader is the one sidebar title row: rail icon, one title size, optional trailing action.
+func (a *App) studioSidebarHeader(c ui.C, icon gfx.Icon, title string, trailing func()) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().Height(theme.Metrics.ControlHeight).Items(ui.Center).Gap(Space2).Children(func() {
+		ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(theme.Foreground).Shrink(0)
+		ui.Text(c, title).Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeL).Grow(1).MinWidth(0).Ellipsis()
+		if trailing != nil {
+			trailing()
+		}
+	})
+}
+
+// studioSearchField is the shared sidebar search: muted fill and a hairline border.
+func studioSearchField(c ui.C, value *string, label, placeholder string) ui.Box {
+	theme := c.Theme()
+	return ui.TextField(c, value, label, placeholder).Icon(icons.Search).FillWidth().Background(theme.Muted).Border(1, theme.Border)
+}
+
 func studioCard(c ui.C, title string, icon gfx.Icon, body func()) {
 	studioCardWithAction(c, title, icon, nil, body)
 }
@@ -343,9 +361,6 @@ func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
 				}
 				studioDetail(c, labels.Params, strconv.Itoa(len(tab.Request.Params)))
 				studioDetail(c, labels.Headers, strconv.Itoa(len(tab.Request.Headers)))
-				if ui.Button(c, labels.Preview).Icon(icons.Eye).Outline().FillWidth().Clicked() {
-					c.After(func() { a.requestTab(tab).previewOpen = true })
-				}
 				response := a.response.views[tab.ID]
 				if tab.Response == nil || response == nil || response.source != tab.Response || tab.Sending || tab.Err != "" {
 					return

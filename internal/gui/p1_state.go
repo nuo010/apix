@@ -23,8 +23,6 @@ const (
 	historyTabStats
 )
 
-var historyViewTabs = []historyViewTab{historyTabList, historyTabNetLog, historyTabStats}
-
 // p1State holds all UI state and stores for P1 features so App only needs one field.
 type p1State struct {
 	initialized bool

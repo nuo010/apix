@@ -210,7 +210,7 @@ func (a *App) importClipboardCurlIntoNewTab() {
 	if normalized == s.clipLastSeen {
 		return
 	}
-	if s.open || a.requestPreviewOpen() {
+	if s.open {
 		return
 	}
 	command := normalized

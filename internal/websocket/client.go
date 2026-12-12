@@ -79,6 +79,15 @@ type DialOptions struct {
 	Jar         http.CookieJar
 }
 
+// measuredDuration reports how long a handshake took. A finished exchange that
+// lands inside one Windows clock tick would otherwise be reported as zero.
+func measuredDuration(started time.Time) time.Duration {
+	if d := time.Since(started); d > 0 {
+		return d
+	}
+	return time.Nanosecond
+}
+
 // Dial negotiates an RFC 6455 connection. Headers can supply authentication
 // and cookies, but cannot replace the required upgrade headers.
 func Dial(ctx context.Context, rawURL string, headers http.Header, timeout time.Duration, insecureTLS bool) (*Conn, error) {
@@ -197,14 +206,14 @@ func DialWithOptions(ctx context.Context, rawURL string, headers http.Header, ti
 		ResponseHeaders: resp.Header.Clone(),
 		StatusCode:      resp.StatusCode,
 		Status:          resp.Status,
-		Duration:        time.Since(started),
+		Duration:        measuredDuration(started),
 	}
 	hash := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 	if resp.StatusCode != http.StatusSwitchingProtocols || !strings.EqualFold(resp.Header.Get("Upgrade"), "websocket") || !headerHasToken(resp.Header, "Connection", "upgrade") || resp.Header.Get("Sec-WebSocket-Accept") != base64.StdEncoding.EncodeToString(hash[:]) {
 		// Closing resp.Body can drain an error body. Close only the socket instead.
 		return nil, &HandshakeError{Handshake: handshake}
 	}
-	handshake.Duration = time.Since(started)
+	handshake.Duration = measuredDuration(started)
 	if err = netConn.SetDeadline(time.Time{}); err != nil {
 		return nil, err
 	}

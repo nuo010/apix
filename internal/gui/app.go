@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/apix/apix/internal/execution"
@@ -54,8 +55,10 @@ type Tab struct {
 	Request  model.Request
 	Response *model.Response
 	// Err is the transport error of the last send, if any.
-	Err     string
-	Sending bool
+	// ErrDetail keeps the original text when Err is a shorter summary.
+	Err       string
+	ErrDetail string
+	Sending   bool
 	// CollectionID is the collection the request was opened from or saved
 	// to; empty for an unsaved request.
 	CollectionID string
@@ -344,7 +347,7 @@ func (a *App) Send(t *Tab) {
 		persistentJar: persistentJar,
 		certs:         p1.certs.List(),
 	}
-	t.Sending, t.Err, t.Response, t.Tests = true, "", nil, nil
+	t.Sending, t.Err, t.ErrDetail, t.Response, t.Tests = true, "", "", nil, nil
 	t.failedRedirects = nil
 	a.resetScripts(t)
 }
@@ -400,6 +403,24 @@ func (a *App) run(ctx context.Context, key sendKey) (sendResult, error) {
 	return sendResult{job: key.job, result: key.job.plan.Run(ctx, a.Svc.Requests)}, nil
 }
 
+func friendlyRequestError(s *i18n.Strings, err error) string {
+	raw := err.Error()
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "url is empty"), strings.Contains(lower, "invalid url"):
+		return s.Request.URLRequired
+	case strings.Contains(lower, "no such host"),
+		strings.Contains(lower, "dial "),
+		strings.Contains(lower, "connection refused"),
+		strings.Contains(lower, "connection reset"),
+		strings.Contains(lower, "i/o timeout"),
+		strings.Contains(lower, "network is unreachable"):
+		return s.Request.ConnectFailed
+	default:
+		return raw
+	}
+}
+
 // declareSends declares each sending tab's effect and applies results.
 func (a *App) declareSends(c ui.C) {
 	a.pruneResponseViews()
@@ -442,10 +463,19 @@ func (a *App) declareSends(c ui.C) {
 			entry.Response = &model.HistoryResponse{Timeline: r.FailedTimeline}
 		}
 		if r.Err != nil {
-			t.Err = r.Err.Error()
+			raw := r.Err.Error()
+			t.Err = friendlyRequestError(a.S, r.Err)
+			if t.Err != raw {
+				t.ErrDetail = raw
+			} else {
+				t.ErrDetail = ""
+			}
 			if len(r.FailedRedirects) != 0 {
 				t.failedRedirects = &model.Response{Redirects: r.FailedRedirects}
 				t.Err = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
+				// The redirect panel is the explanation. The raw client error
+				// includes the next-hop URL, which can carry credentials.
+				t.ErrDetail = ""
 			}
 			if r.Stage == execution.StageValidation {
 				a.authFailure(t, false)
@@ -523,9 +553,6 @@ func (a *App) Page(c ui.C) {
 		a.collectionRunnerPage(c)
 		return
 	}
-	// Preview hides raw background data without moving asynchronous work
-	// into a different declaration scope or changing independent UI state.
-	previewing := a.requestPreviewOpen()
 	height := c.Bounds().Height - TitlebarHeight
 	ui.Column(c).Fill().Background(a.palette.Surface).Children(func() {
 		a.titlebarStrip(c)
@@ -542,9 +569,7 @@ func (a *App) Page(c ui.C) {
 				a.loadtestPage(c)
 			default:
 				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(c.Theme().Card).Children(func() {
-					if !previewing {
-						a.sidebar(c)
-					}
+					a.sidebar(c)
 				})
 				ui.Splitter(c, &a.sideSplit).SplitterThickness(1).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
 				a.workbench(c)
@@ -557,11 +582,9 @@ func (a *App) Page(c ui.C) {
 			line.Right(rightRailWidth)
 		}
 	})
-	if !previewing {
-		a.dialogs(c)
-		a.searchPalette(c)
-		a.paintToasts(c.Key("toasts"))
-	}
+	a.dialogs(c)
+	a.searchPalette(c)
+	a.paintToasts(c.Key("toasts"))
 }
 
 // SelectSection shows section s. Settings opens its dialog and leaves the
@@ -609,7 +632,6 @@ func (a *App) rightRailVisible() bool {
 // the Environments section is selected, the env PR's editor may take the
 // whole area instead.
 func (a *App) workbench(c ui.C) {
-	previewing := a.requestPreviewOpen()
 	if a.Section == SectionEnvironments && a.envReady() {
 		ui.Column(c).Grow(1).FillHeight().Background(a.palette.Surface).Children(func() { a.envMain(c) })
 		return
@@ -633,10 +655,7 @@ func (a *App) workbench(c ui.C) {
 				return
 			}
 			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() { a.httpWorkbench(c, t, previewing) })
-				if previewing {
-					return
-				}
+				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() { a.httpWorkbench(c, t) })
 				if !a.snippetsOpen && !a.varPanelOpen && (a.showRequestInspector || a.inspectorOverlay) && a.workbenchPanelsFit(c) {
 					a.studioRequestInspector(c, t)
 				}
@@ -656,11 +675,9 @@ func (a *App) workbench(c ui.C) {
 	})
 }
 
-func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
+func (a *App) httpWorkbench(c ui.C, t *Tab) {
 	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos).Shrink(0)
-	if !previewing {
-		request.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip()
-	}
+	request.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip()
 	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
 	ui.Splitter(c, &a.mainSplit).SplitterThickness(1).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
 		DrawOver(func(d *ui.DrawContext) {
@@ -673,9 +690,6 @@ func (a *App) httpWorkbench(c ui.C, t *Tab, previewing bool) {
 				Width: width, Height: Space1}, gfx.RadiusFull, color)
 		})
 	response := ui.Column(c).FillWidth().MinWidth(0).Basis(0).Grow(1).MinHeight(0)
-	if previewing {
-		return
-	}
 	response.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
 }
 
