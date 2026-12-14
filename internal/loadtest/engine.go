@@ -35,9 +35,14 @@ type SampleResult struct {
 	URL        string    `json:"url"`
 	StatusCode int       `json:"statusCode"`
 	LatencyMs  float64   `json:"latencyMs"`
-	Bytes      int       `json:"bytes"`
-	SentBytes  int       `json:"sentBytes,omitempty"`
-	Error      string    `json:"error,omitempty"`
+	// FirstByteMs is the time from send start to the first response byte (TTFB).
+	FirstByteMs float64 `json:"firstByteMs,omitempty"`
+	// ConnectMs sums the DNS, TCP connect and TLS phases; zero when the
+	// connection was reused.
+	ConnectMs float64 `json:"connectMs,omitempty"`
+	Bytes     int     `json:"bytes"`
+	SentBytes int     `json:"sentBytes,omitempty"`
+	Error     string  `json:"error,omitempty"`
 }
 
 // SlowSampleMs is the latency at or above which an otherwise successful
@@ -58,6 +63,11 @@ type APIReport struct {
 	SentKBps      float64 `json:"sentKBps"`
 	RecvKBps      float64 `json:"recvKBps"`
 	AvgMs         float64 `json:"avgMs"`
+	MinMs         float64 `json:"minMs"`
+	P50Ms         float64 `json:"p50Ms"`
+	P90Ms         float64 `json:"p90Ms"`
+	P95Ms         float64 `json:"p95Ms"`
+	P99Ms         float64 `json:"p99Ms"`
 	MaxMs         float64 `json:"maxMs"`
 }
 
@@ -68,6 +78,7 @@ type TrendPoint struct {
 	Requests     int64   `json:"requests"`
 	TPS          float64 `json:"tps"`
 	AvgLatencyMs float64 `json:"avgLatencyMs"`
+	MaxLatencyMs float64 `json:"maxLatencyMs"`
 	ErrorCount   int64   `json:"errorCount"`
 }
 
@@ -142,12 +153,14 @@ type apiBucket struct {
 	sent, recv           int64
 	sumLat               float64
 	minLat, maxLat       float64
+	lat                  []float64
 }
 
 type trendBucket struct {
 	requests   int64
 	errors     int64
 	sumLatency float64
+	maxLatency float64
 	activeVUs  int
 }
 
@@ -203,6 +216,9 @@ func (c *Collector) Record(sample SampleResult, activeVUs int) {
 		b.errors++
 	}
 	b.sumLatency += sample.LatencyMs
+	if sample.LatencyMs > b.maxLatency {
+		b.maxLatency = sample.LatencyMs
+	}
 	if activeVUs > b.activeVUs {
 		b.activeVUs = activeVUs
 	}
@@ -244,6 +260,9 @@ func (c *Collector) noteAPI(sample SampleResult, isErr bool) {
 	if sample.LatencyMs > b.maxLat {
 		b.maxLat = sample.LatencyMs
 	}
+	if len(b.lat) < MaxLatencySamples {
+		b.lat = append(b.lat, sample.LatencyMs)
+	}
 	if isErr {
 		b.fail++
 	} else {
@@ -273,12 +292,21 @@ func (c *Collector) apiReports(seconds float64) []APIReport {
 			ReceivedBytes: b.recv,
 			SentKBps:      float64(b.sent) / 1024 / seconds,
 			RecvKBps:      float64(b.recv) / 1024 / seconds,
+			MinMs:         b.minLat,
 			MaxMs:         b.maxLat,
 		}
 		if b.total > 0 {
 			row.ErrorRate = float64(b.fail) / float64(b.total)
 			row.AvgMs = b.sumLat / float64(b.total)
 			row.TPS = float64(b.total) / seconds
+		}
+		if len(b.lat) > 0 {
+			sorted := slices.Clone(b.lat)
+			slices.Sort(sorted)
+			row.P50Ms = percentile(sorted, 50)
+			row.P90Ms = percentile(sorted, 90)
+			row.P95Ms = percentile(sorted, 95)
+			row.P99Ms = percentile(sorted, 99)
 		}
 		out = append(out, row)
 	}
@@ -364,6 +392,7 @@ func (c *Collector) Snapshot(includeRaw bool) Report {
 			Requests:     b.requests,
 			TPS:          float64(b.requests),
 			AvgLatencyMs: avg,
+			MaxLatencyMs: b.maxLatency,
 			ErrorCount:   b.errors,
 		})
 	}
@@ -569,7 +598,7 @@ func runVU(ctx context.Context, vuID int, startTime time.Time, deadline time.Tim
 			}
 			stepStart := time.Now()
 			resp, err := sender.Send(ctx, req, vuVars)
-			elapsedMs := float64(time.Since(stepStart).Microseconds()) / 1000.0
+			elapsedMs := float64(time.Since(stepStart)) / float64(time.Millisecond)
 			sample := SampleResult{
 				Timestamp: time.Now().UTC(),
 				VUID:      vuID,
@@ -588,8 +617,9 @@ func runVU(ctx context.Context, vuID int, startTime time.Time, deadline time.Tim
 				sample.StatusCode = resp.StatusCode
 				sample.Bytes = len(resp.Body)
 				if resp.Duration > 0 {
-					sample.LatencyMs = float64(resp.Duration.Microseconds()) / 1000.0
+					sample.LatencyMs = float64(resp.Duration) / float64(time.Millisecond)
 				}
+				sample.ConnectMs, sample.FirstByteMs = samplePhaseMs(resp.Timeline)
 				for _, ext := range step.Extractors {
 					if val, ok := ExtractValue(ext, resp); ok {
 						vuVars = upsertVar(vuVars, ext.Name, val)
@@ -603,6 +633,25 @@ func runVU(ctx context.Context, vuID int, startTime time.Time, deadline time.Tim
 		}
 		iter++
 	}
+}
+
+// samplePhaseMs derives the connect cost and the time to first byte from the
+// response timeline. Reused connections skip the DNS/connect/TLS phases, so a
+// zero connect time is meaningful. The download phase start marks the first
+// response byte; its absence (an empty body still downloads headers, so this is
+// rare) leaves FirstByteMs at zero and the table shows a dash.
+func samplePhaseMs(timeline []model.Phase) (connectMs, firstByteMs float64) {
+	for _, p := range timeline {
+		switch p.Kind {
+		case model.PhaseDNS, model.PhaseConnect, model.PhaseTLS:
+			connectMs += float64(p.Duration) / float64(time.Millisecond)
+		case model.PhaseDownload:
+			if firstByteMs == 0 {
+				firstByteMs = float64(p.Start) / float64(time.Millisecond)
+			}
+		}
+	}
+	return connectMs, firstByteMs
 }
 
 func requestSentBytes(req model.Request) int {
@@ -746,7 +795,7 @@ func ExportJSON(w io.Writer, rep Report) error {
 // ExportCSV writes summary metrics and result tree rows as CSV.
 func ExportCSV(w io.Writer, rep Report) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write([]string{"timestamp", "vu_id", "step", "method", "url", "status_code", "latency_ms", "bytes", "error"}); err != nil {
+	if err := cw.Write([]string{"timestamp", "vu_id", "step", "method", "url", "status_code", "latency_ms", "first_byte_ms", "connect_ms", "bytes", "error"}); err != nil {
 		return err
 	}
 	for _, s := range rep.ResultTree {
@@ -758,6 +807,8 @@ func ExportCSV(w io.Writer, rep Report) error {
 			s.URL,
 			strconv.Itoa(s.StatusCode),
 			fmt.Sprintf("%.2f", s.LatencyMs),
+			fmt.Sprintf("%.2f", s.FirstByteMs),
+			fmt.Sprintf("%.2f", s.ConnectMs),
 			strconv.Itoa(s.Bytes),
 			s.Error,
 		}); err != nil {

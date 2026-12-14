@@ -456,6 +456,50 @@ func TestEfficientModeKeepsFailuresAndAPIRates(t *testing.T) {
 	if bad.Fail != 1 || bad.Method != "POST" || bad.ReceivedBytes != 2 || bad.SentKBps <= 0 || bad.RecvKBps <= 0 {
 		t.Fatalf("bad api = %+v sent=%q", bad, sent)
 	}
+	// per-api latency distribution and phase timings ride along with the counts.
+	for _, api := range rep.APIs {
+		if api.MinMs < 0 || api.MaxMs < api.MinMs || api.P50Ms < api.MinMs || api.P95Ms < api.P50Ms || api.P99Ms > api.MaxMs {
+			t.Fatalf("odd distribution for %s: %+v", api.Name, api)
+		}
+	}
+	// the first byte never lands after the full latency; sub-microsecond local
+	// requests may legitimately pin both to zero, so only the ordering is
+	// asserted here (extraction itself is covered by TestSamplePhaseMs).
+	for _, smp := range rep.ResultTree {
+		if smp.FirstByteMs < 0 || smp.FirstByteMs > smp.LatencyMs {
+			t.Fatalf("first byte out of range: %+v", smp)
+		}
+		if smp.ConnectMs < 0 || smp.ConnectMs > smp.LatencyMs {
+			t.Fatalf("connect time out of range: %+v", smp)
+		}
+	}
+}
+
+func TestSamplePhaseMs(t *testing.T) {
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+	timeline := []model.Phase{
+		{Kind: model.PhaseDNS, Start: 0, Duration: 2 * time.Millisecond},
+		{Kind: model.PhaseConnect, Start: 2 * time.Millisecond, Duration: 3 * time.Millisecond},
+		{Kind: model.PhaseTLS, Start: 5 * time.Millisecond, Duration: 4 * time.Millisecond},
+		{Kind: model.PhaseSend, Start: 9 * time.Millisecond, Duration: time.Millisecond},
+		{Kind: model.PhaseWait, Start: 10 * time.Millisecond, Duration: 30 * time.Millisecond},
+		{Kind: model.PhaseDownload, Start: 40 * time.Millisecond, Duration: 5 * time.Millisecond},
+	}
+	connect, firstByte := samplePhaseMs(timeline)
+	if connect != ms(9*time.Millisecond) {
+		t.Fatalf("connect = %v, want %v", connect, ms(9*time.Millisecond))
+	}
+	if firstByte != ms(40*time.Millisecond) {
+		t.Fatalf("first byte = %v, want %v", firstByte, ms(40*time.Millisecond))
+	}
+	// a reused connection has no dns/connect/tls phases.
+	connect, firstByte = samplePhaseMs([]model.Phase{{Kind: model.PhaseDownload, Start: 12 * time.Millisecond, Duration: time.Millisecond}})
+	if connect != 0 || firstByte != ms(12*time.Millisecond) {
+		t.Fatalf("reused connection: connect=%v firstByte=%v", connect, firstByte)
+	}
+	if connect, firstByte = samplePhaseMs(nil); connect != 0 || firstByte != 0 {
+		t.Fatalf("empty timeline: connect=%v firstByte=%v", connect, firstByte)
+	}
 }
 
 func TestSpikePeakBelowMinimumRejected(t *testing.T) {

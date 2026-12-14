@@ -6,13 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"fmt"
 
 	"github.com/apix/apix/internal/i18n"
 	"github.com/apix/apix/internal/loadtest"
@@ -47,6 +46,16 @@ func (au *studioAudit) paint() {
 	if err := au.h.D.Paint(); err != nil {
 		au.t.Fatal(err)
 	}
+}
+
+// scrollSetup wheels the single-column setup pane, the same way a user reaches
+// the expanded request detail and the curve preview below the fold.
+func (au *studioAudit) scrollSetup(deltaY float32) {
+	au.t.Helper()
+	if err := au.h.D.Scroll(gfx.ScrollEvent{X: RailWidth + studioSidebarWidth + Space6*8, Y: 500, DeltaY: deltaY, Precise: true}); err != nil {
+		au.t.Fatal(err)
+	}
+	au.paint()
 }
 
 func (au *studioAudit) mustShow(text, what string) {
@@ -234,14 +243,13 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	if len(scenes) != 1 || scenes[0].Users != 10 || scenes[0].DurSec != 60 || scenes[0].Mode != loadtest.ModeFixed {
 		t.Fatalf("default scene = %+v", scenes)
 	}
-	for _, want := range []string{au.l.Title, au.l.Start, au.l.Stop, au.l.Save, au.l.Config, au.l.ReportTab, au.l.Export,
-		au.l.StatusIdle, au.l.ThreadMode} {
+	for _, want := range []string{au.l.Title, au.l.Start, au.l.Stop, au.l.Config, au.l.ReportTab, au.l.Export,
+		au.l.ThreadMode} {
 		au.mustShow(want, "first paint")
 	}
-	for _, unwanted := range []string{au.l.APIEmpty, au.l.SceneNoAPI} {
-		if au.h.shows(unwanted) {
-			t.Fatalf("empty-api message %q should not be painted", unwanted)
-		}
+	au.mustShow(au.l.APIEmpty, "empty request card")
+	if au.h.shows(au.l.SceneNoAPI) {
+		t.Fatal("scene-list empty tag should stay off the row")
 	}
 	if au.h.shows(au.l.NeedAPI) {
 		t.Fatal("empty-api readiness warning should stay out of the toolbar")
@@ -291,11 +299,15 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	}
 	au.paint()
 	au.layout("entry", false)
-	// wide: the curve sits to the right of the numbers it explains
+	// the curve preview always closes the single-column setup, below the load
+	// section, and the editor column keeps the full width at any window size.
 	load := au.labelBounds(au.l.ThreadMode)
 	curve := au.labelBounds(au.l.CurveTitle)
-	if curve.X <= load.X {
-		t.Fatalf("wide layout stacked the curve: load %+v curve %+v", load, curve)
+	if curve.Y <= load.Y {
+		t.Fatalf("curve is not below the load section: load %+v curve %+v", load, curve)
+	}
+	if curve.X <= RailWidth+studioSidebarWidth {
+		t.Fatalf("curve stayed in a right-hand pane: %+v", curve)
 	}
 	if err := au.h.D.Resize(900, 700); err != nil {
 		t.Fatal(err)
@@ -304,7 +316,7 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	load = au.labelBounds(au.l.ThreadMode)
 	curve = au.labelBounds(au.l.CurveTitle)
 	if curve.Y <= load.Y {
-		t.Fatalf("narrow layout kept the curve beside the load section: load %+v curve %+v", load, curve)
+		t.Fatalf("narrow layout lost the stacked curve: load %+v curve %+v", load, curve)
 	}
 	if err := au.h.D.Resize(1280, 800); err != nil {
 		t.Fatal(err)
@@ -312,30 +324,49 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	au.paint()
 }
 
-func TestLoadStudioSidebarSpansToolbarHeight(t *testing.T) {
+// the two setup cards keep the same edges when the scene gains an API or
+// changes load mode. Content ellipsizes inside the card instead of moving it.
+func TestLoadStudioColumnsStayPut(t *testing.T) {
 	au := newStudioAudit(t)
-	sidebarTitle := au.labelBounds(au.l.Title)
-	status := au.labelBounds(au.l.StatusIdle)
-	if sidebarTitle.Y >= TitlebarHeight+Space6 {
-		t.Fatalf("sidebar starts below the toolbar: title %+v status %+v", sidebarTitle, status)
+	apiX := au.labelBounds(au.l.APISection).X
+	loadX := au.labelBounds(au.l.ThreadMode).X
+	if loadX <= apiX {
+		t.Fatalf("load card is not to the right of the API card: api %v load %v", apiX, loadX)
 	}
-	if status.X < RailWidth+studioSidebarWidth {
-		t.Fatalf("toolbar still extends above the sidebar: title %+v status %+v", sidebarTitle, status)
+	sc := au.scene()
+	sc.Mode = loadtest.ModeRampUp
+	sc.APIs = []studioAPI{{Name: "http", Method: model.MethodPut, URL: "https://testapi.example.com/v1?name=" + strings.Repeat("apix", 12)}}
+	au.paint()
+	gotAPI := au.labelBounds(au.l.APISection).X
+	gotLoad := au.labelBounds(au.l.ThreadMode).X
+	if abs32(gotAPI-apiX) > 1 || abs32(gotLoad-loadX) > 1 {
+		t.Fatalf("cards moved: api %v -> %v, load %v -> %v", apiX, gotAPI, loadX, gotLoad)
 	}
 }
 
-func TestLoadStudioToolbarActionsAndStatus(t *testing.T) {
+func TestLoadStudioSidebarSpansToolbarHeight(t *testing.T) {
+	au := newStudioAudit(t)
+	sidebarTitle := au.labelBounds(au.l.Title)
+	export := au.labelBounds(au.l.Export)
+	if sidebarTitle.Y >= TitlebarHeight+Space6 {
+		t.Fatalf("sidebar starts below the toolbar: title %+v export %+v", sidebarTitle, export)
+	}
+	if export.X < RailWidth+studioSidebarWidth {
+		t.Fatalf("toolbar still extends above the sidebar: title %+v export %+v", sidebarTitle, export)
+	}
+}
+
+func TestLoadStudioToolbarActionsAndTabs(t *testing.T) {
 	au := newStudioAudit(t)
 	start := au.labelBounds(au.l.Start)
 	stop := au.labelBounds(au.l.Stop)
 	config := au.exactLabelBounds(au.l.Config)
-	save := au.labelBounds(au.l.Save)
-	status := au.labelBounds(au.l.StatusIdle)
+	export := au.labelBounds(au.l.Export)
 	if start.X >= stop.X || stop.X >= config.X {
 		t.Fatalf("run actions are not on the left: start %+v stop %+v config %+v", start, stop, config)
 	}
-	if status.X <= save.X {
-		t.Fatalf("status is not on the right: save %+v status %+v", save, status)
+	if export.X <= config.X {
+		t.Fatalf("export is not right of the view tabs: config %+v export %+v", config, export)
 	}
 }
 
@@ -347,17 +378,20 @@ func TestLoadStudioLayoutClean(t *testing.T) {
 		modal bool
 	}{
 		{"empty", func(au *studioAudit) {}, false},
-		{"api-expanded", func(au *studioAudit) {
-			au.scene().APIs = []studioAPI{{Name: "one", Method: model.MethodPost, URL: "http://127.0.0.1/a",
-				Params: []model.KV{{Key: "p", Value: "1"}}, Headers: []model.KV{{Key: "h", Value: "2"}},
-				Body: model.Body{Mode: model.BodyJSON, Text: `{"a":1}`}, Auth: model.Auth{Type: model.AuthBearer}}}
-			au.s.openAPI = 0
+		{"apis", func(au *studioAudit) {
+			au.scene().APIs = []studioAPI{
+				{Name: "one", Method: model.MethodPost, URL: "http://127.0.0.1/a"},
+				{Name: "two", Method: model.MethodGet, URL: "http://127.0.0.1/b"},
+			}
 		}, false},
 		{"ramp", func(au *studioAudit) { au.scene().Mode = loadtest.ModeRampUp }, false},
 		{"spike", func(au *studioAudit) { au.scene().Mode = loadtest.ModeSpike }, false},
 		{"picker", func(au *studioAudit) { au.s.pickOpen = true }, true},
 		{"export-menu", func(au *studioAudit) { au.s.exportMenu = true }, false},
 		{"delete-confirm", func(au *studioAudit) { au.s.confirm, au.s.confirmOpen = 0, true }, true},
+		{"rename-dialog", func(au *studioAudit) {
+			au.s.rename, au.s.renameName, au.s.renameOpen = 0, au.s.doc.Scenes[0].Name, true
+		}, true},
 		{"invalid", func(au *studioAudit) {
 			sc := au.scene()
 			sc.Users, sc.DurSec, sc.GraceSec = 0, 0, 0
@@ -370,7 +404,6 @@ func TestLoadStudioLayoutClean(t *testing.T) {
 			au.s.doc.Scenes[1].Name = "带接口的场景"
 			au.s.doc.Scenes[1].APIs = []studioAPI{{Name: "查询", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
 			au.s.selected = 1
-			au.s.openAPI = 0
 		}, false},
 		{"finished", func(au *studioAudit) {
 			au.scene().APIs = []studioAPI{{Name: "one", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
@@ -426,8 +459,19 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 	if len(au.s.doc.Scenes) != 2 || au.s.selected != 1 {
 		t.Fatalf("after add: scenes=%d selected=%d", len(au.s.doc.Scenes), au.s.selected)
 	}
+	second := au.s.doc.Scenes[1].Name
+	// the name is read-only in the setup pane; renaming lives on the row menu.
+	au.clickAtRow(au.l.SceneActions, second)
+	au.h.click(au.l.RenameScene)
+	au.paint()
+	au.mustShow(au.l.SceneName, "rename dialog field label")
 	au.replaceField(au.l.SceneName, "-edit")
-	if !strings.HasSuffix(au.scene().Name, "-edit") {
+	au.h.click(au.l.RenameScene)
+	au.paint()
+	if au.s.renameOpen {
+		t.Fatal("rename dialog stayed open after confirm")
+	}
+	if au.scene().Name != "-edit" {
 		t.Fatalf("rename ignored: %q", au.scene().Name)
 	}
 	first := au.s.doc.Scenes[0].Name
@@ -436,7 +480,7 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 	if au.s.selected != 0 {
 		t.Fatalf("selected = %d after card click", au.s.selected)
 	}
-	second := au.s.doc.Scenes[1].Name
+	second = "-edit"
 	au.h.click(second)
 	au.paint()
 	au.clickAtRow(au.l.SceneActions, second)
@@ -461,11 +505,11 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 	}
 	au.scene().APIs = []studioAPI{{Name: "keep", Method: model.MethodGet, URL: "http://127.0.0.1/x"}}
 	au.scene().Users = 7
-	au.h.click(au.l.Save)
+	// edits persist through autosave on the next frame, with no save button.
 	au.paint()
 	doc, err := loadStudioConfig()
 	if err != nil || len(doc.Scenes) != 1 || len(doc.Scenes[0].APIs) != 1 || doc.Scenes[0].Users != 7 {
-		t.Fatalf("round-trip failed: %+v err=%v", doc, err)
+		t.Fatalf("autosave round-trip failed: %+v err=%v", doc, err)
 	}
 	au2 := &studioAudit{t: t, h: newHarness(t), a: nil, s: nil, l: au.l}
 	au2.a = au2.h.App
@@ -474,10 +518,6 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 	au2.h.pump()
 	if au2.s.doc.Scenes[0].Users != 7 || au2.scene().Name != au.scene().Name {
 		t.Fatalf("reload lost the plan: %+v", au2.s.doc.Scenes)
-	}
-	// a fresh load keeps the API rows collapsed
-	if au2.s.openAPI != -1 {
-		t.Fatalf("openAPI = %d on load, want collapsed", au2.s.openAPI)
 	}
 	au2.layout("reloaded plan", false)
 	// the last scene cannot be deleted, and the menu says so
@@ -569,12 +609,10 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	if sc.Users != 100 {
 		t.Fatalf("garbage changed Users to %d", sc.Users)
 	}
-	// scene rows stay name-only while the preview keeps units and API counts
+	// the scene row stays one line; the parameter summary lives on its tooltip.
 	sc.APIs = []studioAPI{{Name: "ok", Method: model.MethodGet, URL: "http://127.0.0.1/ok"}}
 	au.paint()
-	if au.h.shows(fmt.Sprintf(au.l.SummaryFixed, 100, 300, 1)) {
-		t.Fatal("scene row still paints its parameter summary")
-	}
+	au.mustShow(sc.Name, "scene row name")
 	au.mustShow(au.l.UnitUsers, "user unit")
 	au.mustShow(au.l.UnitSeconds, "second unit")
 	if au.countLabel(au.l.SceneNoAPI) != 0 {
@@ -586,7 +624,6 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 		t.Fatalf("Users = %d after typing 0", sc.Users)
 	}
 	au.mustShow(au.l.MinUsers, "inline field error")
-	au.mustShow(fmt.Sprintf(au.l.InvalidCount, 1), "toolbar readiness")
 	au.mustShow(sc.Name, "the invalid scene is named")
 	au.h.click(au.l.Start)
 	au.paint()
@@ -596,6 +633,9 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	au.a.startLoadStudio() // the headless path refuses the same way the dead button does
 	if au.s.lastErr == "" || au.s.runJob != nil {
 		t.Fatalf("blocked start: err=%q job=%v", au.s.lastErr, au.s.runJob)
+	}
+	if !strings.Contains(au.s.lastErr, au.l.MinUsers) {
+		t.Fatalf("start error does not name the problem: %q", au.s.lastErr)
 	}
 	au.paint()
 	au.replaceField(au.l.Users, "100")
@@ -739,57 +779,114 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 	}
 }
 
-// api row expand / collapse, editing, reorder, delete
-func TestLoadStudioAPIRowEditing(t *testing.T) {
+// api rows are display-only: jump to the workbench editor, reorder, delete
+func TestLoadStudioAPIRowActions(t *testing.T) {
 	au := newStudioAudit(t)
 	sc := au.scene()
 	sc.APIs = []studioAPI{
-		{Name: "first", Method: model.MethodGet, URL: "http://127.0.0.1/one"},
+		{Name: "first", Method: model.MethodGet, URL: "http://127.0.0.1/one", Params: []model.KV{{Key: "p", Value: "1"}}},
 		{Name: "second", Method: model.MethodPost, URL: "http://127.0.0.1/two"},
 	}
-	au.s.openAPI = -1
 	au.paint()
-	if au.h.shows(au.l.ReqURL) {
-		t.Fatal("detail painted while collapsed")
+	au.mustShow("first", "row name")
+	au.mustShow("http://127.0.0.1/one", "row url")
+	if !au.hasControl(au.l.OpenInEditor) {
+		t.Fatal("jump control missing on the api row")
 	}
-	au.h.click("GET first")
-	au.paint()
-	au.mustShow(au.l.ReqURL, "expanded detail")
-	au.mustShow(au.l.APIExpandedHint, "expanded hint")
-	au.mustShow(au.l.ReqParams, "detail params")
-	au.mustShow(au.l.ReqHeaders, "detail headers")
-	au.mustShow(au.l.ReqBody, "detail body")
-	au.mustShow(au.l.ReqAuth, "detail auth")
-	au.replaceField(au.l.ReqWait, "250")
-	if sc.APIs[0].WaitMs != 250 {
+
+	// the wait between requests is the one thing edited on the row
+	au.replaceField(au.l.Wait, "40")
+	if sc.APIs[0].WaitMs != 40 {
 		t.Fatalf("WaitMs = %d", sc.APIs[0].WaitMs)
 	}
-	au.h.click("GET first")
+
+	// an unlinked row is saved into the workspace collection, then opened there
+	au.clickAtRow(au.l.OpenInEditor, "first")
 	au.paint()
-	if au.s.openAPI != -1 {
-		t.Fatalf("openAPI = %d after the second click", au.s.openAPI)
+	if au.a.Main != PageWorkbench {
+		t.Fatalf("jump left the studio: Main = %v", au.a.Main)
 	}
-	au.s.openAPI = 1
+	tab := au.a.Active()
+	if tab == nil || tab.Request.URL != "http://127.0.0.1/one" || tab.CollectionID == "" || sc.APIs[0].RequestID == "" {
+		t.Fatalf("jump did not link the row: tab=%+v api=%+v", tab, sc.APIs[0])
+	}
+	if len(tab.Request.Params) != 1 || tab.Request.Params[0].Key != "p" {
+		t.Fatalf("saved request lost params: %+v", tab.Request.Params)
+	}
+	edited := tab.Request.Clone()
+	edited.URL = "http://127.0.0.1/renamed"
+	if _, err := au.a.Svc.Collections.SaveRequest(tab.CollectionID, "", edited); err != nil {
+		t.Fatal(err)
+	}
+	au.a.Main = PageLoadStudio
 	au.paint()
-	au.clickAtRow(au.l.MoveUp, "POST second")
-	if sc.APIs[0].Name != "second" || au.s.openAPI != 0 {
-		t.Fatalf("reorder = %+v open=%d", sc.APIs, au.s.openAPI)
+	if got := au.a.resolveStudioAPI(sc.APIs[0]).URL; got != "http://127.0.0.1/renamed" {
+		t.Fatalf("row did not follow the saved edit: %s", got)
 	}
-	au.clickAtRow(au.l.RemoveAPI, "POST second")
+
+	au.clickAtRow(au.l.MoveUp, "second")
+	au.paint()
+	if sc.APIs[0].Name != "second" {
+		t.Fatalf("reorder = %+v", sc.APIs)
+	}
+	au.clickAtRow(au.l.RemoveAPI, "second")
+	au.paint()
 	if len(sc.APIs) != 1 || sc.APIs[0].Name != "first" {
 		t.Fatalf("delete left %+v", sc.APIs)
 	}
-	au.s.openAPI = 0
+	au.layoutScrolled("api-rows")
+}
+
+// a linked row opens the saved collection request, and a run sends its latest
+// saved content, so all editing happens in the workbench editor.
+func TestLoadStudioLinkedAPIFollowsCollection(t *testing.T) {
+	svc := fake.New()
+	col, err := svc.Collections.Create("APIs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := model.NewRequest("req-linked")
+	req.Name, req.Method, req.URL = "linked", model.MethodGet, "http://127.0.0.1/v1"
+	if _, err := svc.Collections.SaveRequest(col.ID, "", req); err != nil {
+		t.Fatal(err)
+	}
+	au := newStudioAudit(t, svc)
+	sc := au.scene()
+	sc.APIs = []studioAPI{studioAPIFromRequest(req)}
+	sc.APIs[0].CollectionID, sc.APIs[0].RequestID = col.ID, req.ID
 	au.paint()
-	au.replaceField(au.l.ReqName, "renamed")
-	if sc.APIs[0].Name != "renamed" {
-		t.Fatalf("Name = %q", sc.APIs[0].Name)
+
+	au.clickAtRow(au.l.OpenInEditor, "linked")
+	au.paint()
+	if au.a.Main != PageWorkbench {
+		t.Fatalf("jump left the studio: Main = %v", au.a.Main)
 	}
-	au.mustShow("renamed", "row title follows the rename")
-	if !au.hasControl("GET renamed") {
-		t.Fatal("row hit label did not follow the rename")
+	if tab := au.a.Active(); tab == nil || tab.Request.ID != req.ID || tab.CollectionID != col.ID {
+		t.Fatalf("linked tab = %+v", tab)
 	}
-	au.layoutScrolled("api-expanded")
+	au.a.Main = PageLoadStudio
+	au.paint()
+
+	// an edit saved in the collection shows in the row and in the next run.
+	updated := req.Clone()
+	updated.Name, updated.URL = "linked-renamed", "http://127.0.0.1/v2"
+	if _, err := svc.Collections.SaveRequest(col.ID, "", updated); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	steps := au.a.studioSteps(*sc)
+	if len(steps) != 1 || steps[0].Request.URL != "http://127.0.0.1/v2" || steps[0].Name != "linked-renamed" {
+		t.Fatalf("run steps did not follow the collection: %+v", steps)
+	}
+
+	// a deleted request falls back to the stored snapshot.
+	if err := svc.Collections.DeleteItem(col.ID, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	steps = au.a.studioSteps(*sc)
+	if len(steps) != 1 || steps[0].Request.URL != "http://127.0.0.1/v1" {
+		t.Fatalf("snapshot fallback = %+v", steps)
+	}
 }
 
 // long names and urls are cut inside their own box instead of pushing neighbours,
@@ -800,7 +897,6 @@ func TestLoadStudioLongText(t *testing.T) {
 	sc.Name = "场景名称特别长的时候侧栏要截断而不是把摘要挤出去一直长下去"
 	longURL := "http://127.0.0.1:8080" + strings.Repeat("/api/v1/resource", 12)
 	sc.APIs = []studioAPI{{Name: "接口名称也很长的一个", Method: model.MethodGet, URL: longURL}}
-	au.s.openAPI = 0
 	au.paint()
 
 	nameCell, urlCell := gfx.Rect{}, gfx.Rect{}
@@ -808,7 +904,7 @@ func TestLoadStudioLongText(t *testing.T) {
 		switch {
 		case strings.HasPrefix(l.Value, "场景名称特别长") && l.Bounds.X < RailWidth+studioSidebarWidth:
 			nameCell = l.Bounds
-		case strings.HasPrefix(l.Value, "http://127.0.0.1:8080/api") && l.Bounds.Y < au.labelBounds(au.l.ThreadMode).Y:
+		case strings.HasPrefix(l.Value, "http://127.0.0.1:808") && l.Bounds.X > RailWidth+studioSidebarWidth:
 			urlCell = l.Bounds
 		}
 	}
@@ -818,12 +914,15 @@ func TestLoadStudioLongText(t *testing.T) {
 	if nameCell.X < RailWidth || nameCell.X+nameCell.Width > RailWidth+studioSidebarWidth {
 		t.Fatalf("scene name reaches out of the sidebar: %+v", nameCell)
 	}
-	if editorRight := float32(1280) - studioPreviewWidth; urlCell.X+urlCell.Width > editorRight {
-		t.Fatalf("url reaches out of the editor column: %+v past %v", urlCell, editorRight)
+	if loadX := au.labelBounds(au.l.ThreadMode).X; urlCell.X+urlCell.Width > loadX-Space2 {
+		t.Fatalf("url crosses into the load card: %+v load %v", urlCell, loadX)
 	}
-	// the editor keeps the whole value, so the cut is only visual
-	au.mustShow(sc.Name, "scene name field holds the full text")
-	au.mustShow(longURL, "url field holds the full text")
+	// the title wraps the whole name, and the stored row keeps the full url:
+	// the cut in the list is only visual.
+	au.mustShow(sc.Name, "scene name title holds the full text")
+	if sc.APIs[0].URL != longURL {
+		t.Fatalf("stored url = %q", sc.APIs[0].URL)
+	}
 	for _, problem := range headless.CheckLayout(au.h.D.Snapshot()) {
 		if problem.Kind == headless.LayoutClipped || problem.Kind == headless.LayoutOffscreen {
 			continue // the truncation and the scroll pane are what this test asks for
@@ -831,16 +930,21 @@ func TestLoadStudioLongText(t *testing.T) {
 		t.Errorf("long text broke the layout: %+v", problem)
 	}
 
-	// an added empty scene is announced as skipped, while the configured one still
-	// counts toward the run
+	// a freshly added empty scene is selected and has nothing to run; the
+	// configured scene runs once it is selected again.
 	au.a.addStudioScene()
 	au.paint()
-	au.mustShow(fmt.Sprintf(au.l.SkipCount, 1), "empty scene announced as skipped")
-	au.mustShow(fmt.Sprintf(au.l.RunCount, 1), "configured scene still participates")
+	au.h.click(au.l.Start)
+	au.paint()
+	if au.s.runJob != nil {
+		t.Fatal("an empty scene started a run")
+	}
+	au.a.studioSelectScene(0)
+	au.paint()
 	au.h.click(au.l.Start)
 	au.paint()
 	if au.s.runJob == nil {
-		t.Fatalf("a mixed plan refused to start: %q", au.s.lastErr)
+		t.Fatalf("the configured scene refused to start: %q", au.s.lastErr)
 	}
 	au.a.stopLoadStudio()
 	au.waitRun(25 * time.Second)
@@ -877,7 +981,8 @@ func TestLoadStudioRunLifecycle(t *testing.T) {
 	if !au.showsAny(au.l.StatusDone, au.l.StatusStopped) {
 		t.Error("final status missing")
 	}
-	for _, kpi := range []string{au.l.TotalRequests, au.l.Success, au.l.OnlineNow, au.l.PeakUsers, au.l.TPS, au.l.AvgMs, au.l.P95Ms, au.l.Failed, au.l.ErrorRate} {
+	for _, kpi := range []string{au.l.TotalRequests, au.l.Success, au.l.OnlineNow, au.l.PeakUsers, au.l.TPS, au.l.AvgMs, au.l.P95Ms, au.l.Failed, au.l.ErrorRate,
+		au.l.MinMs, au.l.MaxMs, au.l.P50Ms, au.l.P90Ms, au.l.P99Ms, au.l.SentKBps, au.l.RecvKBps} {
 		au.mustShow(kpi, "kpi cards")
 	}
 	for _, section := range []string{au.l.RunStatus, au.l.StartAt, au.l.OnlineUsers, au.l.Traffic, au.l.ModeLine} {
@@ -893,21 +998,26 @@ func TestLoadStudioRunLifecycle(t *testing.T) {
 	}
 	au.s.resultTab = 3
 	au.paint()
-	for _, summary := range []string{au.l.SummaryTotal, au.l.SummaryDuration, au.l.SummaryPeak, au.l.SummaryLatency, au.l.SummaryThroughput, au.l.SummaryLog} {
+	for _, summary := range []string{au.l.SummaryTotal, au.l.SummaryDuration, au.l.SummaryPeak, au.l.SummaryLatency, au.l.SummaryThroughput, au.l.SummaryLog,
+		au.l.SummaryErrors, au.l.SummaryPercentiles, au.l.SummaryNetwork} {
 		au.mustShow(summary, "summary card")
 	}
 	au.s.resultTab = 1
 	au.paint()
-	for _, col := range []string{au.l.ColAPI, au.l.ColCount, au.l.ColFail, au.l.ColAvg, au.l.ColMax} {
+	for _, col := range []string{au.l.ColAPI, au.l.ColCount, au.l.ColSuccess, au.l.ColFail, au.l.ColRate, au.l.ColQPS,
+		au.l.ColSentKB, au.l.ColRecvKB, au.l.ColAvg, au.l.ColMin, au.l.ColMax, au.l.ColP90, au.l.ColP95, au.l.ColP99, au.l.RowTotal} {
 		au.mustShow(col, "report table")
 	}
 	au.s.resultTab = 2
 	au.paint()
-	for _, col := range []string{au.l.ColTime, au.l.ColVU, au.l.ColCode, au.l.ColNote} {
+	for _, col := range []string{au.l.ColTime, au.l.ColVU, au.l.ReqMethod, au.l.ColCode, au.l.ColFirstByte, au.l.ColConnect, au.l.ColNote} {
 		au.mustShow(col, "results table")
 	}
 	au.s.resultTab = 0
 	au.paint()
+	for _, trend := range []string{au.l.Metrics, au.l.MetricVUs, au.l.MetricQPS, au.l.MetricAvgMs, au.l.MetricMaxMs, au.l.MetricErrorRate} {
+		au.mustShow(trend, "metric trend charts")
+	}
 
 	for _, tc := range []struct{ item, format string }{{au.l.ExportJSON, "json"}, {au.l.ExportCSV, "csv"}} {
 		au.s.exportMenu = false
@@ -1064,6 +1174,206 @@ func studioHome(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func studioReportFixture() *loadtest.Report {
+	return &loadtest.Report{
+		Metrics: loadtest.Metrics{TotalRequests: 353, SuccessCount: 351, ErrorCount: 2, ErrorRate: 0.0057, TPS: 19.5, AvgMs: 620, MinMs: 96, MaxMs: 2400,
+			P50Ms: 430, P90Ms: 1500, P95Ms: 1800, P99Ms: 2200, PeakVUs: 5, DurationMs: 18000, RecvKBps: 37.8, SentKBps: 63.2, TotalBytes: 680000},
+		APIs: []loadtest.APIReport{
+			{Name: "参数测试", Method: "PUT", Total: 203, Success: 203, TPS: 11.2, SentKBps: 50.8, RecvKBps: 7.7, AvgMs: 439, MinMs: 217, MaxMs: 1702, P90Ms: 727, P95Ms: 847, P99Ms: 1700},
+			{Name: "查询", Method: "GET", Total: 150, Success: 148, Fail: 2, ErrorRate: 0.0133, TPS: 8.3, SentKBps: 12.4, RecvKBps: 30.1, AvgMs: 812, MinMs: 96, MaxMs: 2400, P90Ms: 1500, P95Ms: 1800, P99Ms: 2200},
+		},
+		Trend: []loadtest.TrendPoint{
+			{Second: 0, ActiveVUs: 5, Requests: 10, TPS: 10, AvgLatencyMs: 400, MaxLatencyMs: 900},
+			{Second: 1, ActiveVUs: 5, Requests: 12, TPS: 12, AvgLatencyMs: 620, MaxLatencyMs: 2400, ErrorCount: 2},
+			{Second: 2, ActiveVUs: 5, Requests: 11, TPS: 11, AvgLatencyMs: 450, MaxLatencyMs: 800},
+		},
+		StartedAt: time.Now(),
+	}
+}
+
+// every numeric column lines up across header, data and total rows.
+func TestLoadStudioReportTableAlignment(t *testing.T) {
+	au := newStudioAudit(t)
+	au.s.report = studioReportFixture()
+	au.s.view = "result"
+	au.s.resultTab = 1
+	au.paint()
+
+	rowsByY := map[int][]float32{}
+	for _, l := range au.h.D.Snapshot().Labels {
+		y := int(l.Bounds.Y)
+		rowsByY[y] = append(rowsByY[y], l.Bounds.X)
+	}
+	var columnX [][]float32
+	for _, xs := range rowsByY {
+		if len(xs) == 14 { // 接口 + 13 numeric columns
+			slices.Sort(xs)
+			columnX = append(columnX, xs)
+		}
+	}
+	if len(columnX) != 4 { // header + two data rows + total row
+		t.Fatalf("expected 4 table rows, got %d candidates", len(columnX))
+	}
+	for col := 0; col < 14; col++ {
+		for row := 1; row < len(columnX); row++ {
+			if columnX[row][col] != columnX[0][col] {
+				t.Fatalf("column %d drifted: %+v", col, columnX)
+			}
+		}
+	}
+}
+
+// the results table keeps its nine columns aligned across rows, including the
+// error row whose note cell carries long text.
+func TestLoadStudioResultsTableAlignment(t *testing.T) {
+	au := newStudioAudit(t)
+	au.s.report = studioReportFixture()
+	au.s.report.ResultTree = []loadtest.SampleResult{
+		{Timestamp: time.Now().Add(-3 * time.Second), VUID: 1, StepName: "参数测试", Method: "PUT", StatusCode: 200, LatencyMs: 432.5, FirstByteMs: 401.2, ConnectMs: 25.1, Bytes: 1280},
+		{Timestamp: time.Now().Add(-2 * time.Second), VUID: 3, StepName: "查询列表", Method: "GET", StatusCode: 200, LatencyMs: 812.0, FirstByteMs: 790.4, Bytes: 3560},
+		{Timestamp: time.Now().Add(-time.Second), VUID: 2, StepName: "参数测试", Method: "PUT", StatusCode: 500, LatencyMs: 1702.0, FirstByteMs: 1690.0, Bytes: 96, Error: "server error"},
+	}
+	au.s.view = "result"
+	au.s.resultTab = 2
+	au.paint()
+
+	rowsByY := map[int][]float32{}
+	for _, l := range au.h.D.Snapshot().Labels {
+		y := (int(l.Bounds.Y) + 4) / 8 // a cell may sit 1px off its row baseline
+		rowsByY[y] = append(rowsByY[y], l.Bounds.X)
+	}
+	var columnX [][]float32
+	for _, xs := range rowsByY {
+		if len(xs) == 9 { // 时间 用户 方法 接口 状态 平均 首字节 连接 说明
+			slices.Sort(xs)
+			columnX = append(columnX, xs)
+		}
+	}
+	if len(columnX) != 4 { // header + three sample rows
+		t.Fatalf("expected 4 table rows, got %d candidates", len(columnX))
+	}
+	for col := 0; col < 9; col++ {
+		for row := 1; row < len(columnX); row++ {
+			if columnX[row][col] != columnX[0][col] {
+				t.Fatalf("column %d drifted: %+v", col, columnX)
+			}
+		}
+	}
+}
+
+// the copy button puts the table on the clipboard as tab-separated text.
+func TestLoadStudioReportCopyData(t *testing.T) {
+	au := newStudioAudit(t)
+	au.s.report = studioReportFixture()
+	au.s.view = "result"
+	au.s.resultTab = 1
+	au.paint()
+	au.h.click(au.l.CopyData)
+	au.paint()
+	clip := au.h.D.Clipboard()
+	for _, want := range []string{au.l.ColQPS, "PUT 参数测试", "100.00%", "GET 查询", au.l.RowTotal, "19.50"} {
+		if !strings.Contains(clip, want) {
+			t.Fatalf("clipboard missing %q:\n%s", want, clip)
+		}
+	}
+	if strings.Count(strings.Split(clip, "\n")[1], "\t") != 13 {
+		t.Fatalf("data row is not 14 tab-separated cells:\n%s", strings.Split(clip, "\n")[1])
+	}
+	au.mustShow(au.l.Copied, "copy toast")
+}
+
+// five metric checkboxes drive five charts; unchecking hides its chart.
+func TestLoadStudioTrendMetricCharts(t *testing.T) {
+	au := newStudioAudit(t)
+	au.s.report = studioReportFixture()
+	au.s.view = "result"
+	au.s.resultTab = 0
+	// five charts plus the run facts make a long page; give the window room
+	// so every chart title is painted.
+	if err := au.h.D.Resize(1280, 1000); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	for _, m := range []string{au.l.MetricVUs, au.l.MetricQPS, au.l.MetricAvgMs, au.l.MetricMaxMs, au.l.MetricErrorRate} {
+		if n := au.countLabel(m); n < 2 {
+			t.Fatalf("metric %q shows %d labels, want checkbox + chart title", m, n)
+		}
+	}
+	au.h.click(au.l.MetricQPS)
+	au.paint()
+	if n := au.countLabel(au.l.MetricQPS); n != 1 {
+		t.Fatalf("unchecked metric still paints its chart: %d labels", n)
+	}
+	au.h.click(au.l.MetricQPS)
+	au.paint()
+	if n := au.countLabel(au.l.MetricQPS); n < 2 {
+		t.Fatalf("re-checked metric chart missing: %d labels", n)
+	}
+	au.layoutScrolled("metric-charts")
+}
+
+// a zero error rate keeps a zero axis, and the x axis is the run's clock time.
+func TestLoadStudioTrendAxis(t *testing.T) {
+	au := newStudioAudit(t)
+	rep := studioReportFixture()
+	rep.StartedAt = time.Date(2026, 12, 14, 10, 2, 19, 0, time.Local)
+	for i := range rep.Trend {
+		rep.Trend[i].ErrorCount = 0
+	}
+	au.s.report = rep
+	au.s.view = "result"
+	au.s.resultTab = 0
+	if err := au.h.D.Resize(1280, 1100); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	au.mustShow("10:02:19", "trend starts at the run clock")
+	au.mustShow("10:02:21", "trend ends at the last sample clock")
+	if au.h.shows("1.0") {
+		t.Fatal("a zero error rate still scales its axis to 1")
+	}
+}
+
+// the results table filters by text and by failure, and copies what is visible.
+func TestLoadStudioResultsFilterAndCopy(t *testing.T) {
+	au := newStudioAudit(t)
+	rep := studioReportFixture()
+	rep.ResultTree = []loadtest.SampleResult{
+		{Timestamp: time.Now(), VUID: 1, StepName: "参数测试", Method: "PUT", StatusCode: 200, LatencyMs: 10, Bytes: 20},
+		{Timestamp: time.Now(), VUID: 2, StepName: "查询列表", Method: "GET", StatusCode: 500, LatencyMs: 30, Error: "server error"},
+	}
+	au.s.report = rep
+	au.s.view = "result"
+	au.s.resultTab = 2
+	au.paint()
+	au.mustShow("参数测试", "both rows")
+	au.mustShow("查询列表", "both rows")
+
+	au.h.click(au.l.ResultFailedOnly)
+	au.paint()
+	if au.h.shows("参数测试") {
+		t.Fatal("failed-only still shows a success row")
+	}
+	au.mustShow("server error", "failed row stays")
+
+	au.h.click(au.l.ResultFailedOnly)
+	au.paint()
+	au.replaceField(au.l.ResultSearch, "查询")
+	au.paint()
+	if au.h.shows("参数测试") {
+		t.Fatal("search still shows the other api")
+	}
+	au.mustShow("查询列表", "search hit")
+
+	au.h.click(au.l.CopyData)
+	au.paint()
+	clip := au.h.D.Clipboard()
+	if !strings.Contains(clip, "查询列表") || strings.Contains(clip, "参数测试") {
+		t.Fatalf("clipboard is not the filtered rows:\n%s", clip)
+	}
+	au.mustShow(au.l.Copied, "copy toast")
 }
 
 // the sample table is capped and stays cheap to repaint

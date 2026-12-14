@@ -112,7 +112,9 @@ func TestLoadStudioScenePlanKeepsRequests(t *testing.T) {
 	}
 }
 
-func TestLoadStudioSkipsScenesWithoutRequests(t *testing.T) {
+// start follows the selected scene only: siblings never join the run, an
+// unconfigured selection refuses to start, and URL-less rows are dropped.
+func TestLoadStudioRunsOnlySelectedScene(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	h := newHarness(t)
 	a, l := h.App, h.App.S.LoadTestPro
@@ -123,28 +125,41 @@ func TestLoadStudioSkipsScenesWithoutRequests(t *testing.T) {
 			{Name: "u", Method: model.MethodGet, URL: " "},
 			{Name: "ok", Method: model.MethodGet, URL: "http://127.0.0.1:1/x"},
 		}},
-		{ID: "empty2", Name: "empty2", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1},
+		{ID: "other", Name: "other", Mode: loadtest.ModeFixed, Users: 9, DurSec: 9, APIs: []studioAPI{
+			{Name: "elsewhere", Method: model.MethodGet, URL: "http://127.0.0.1:1/y"},
+		}},
 	}}
 	s.loaded = true
+	s.selected = 1
 	a.startLoadStudio()
 	if s.runJob == nil {
-		t.Fatalf("run blocked by empty scenes: err=%q", s.lastErr)
+		t.Fatalf("selected scene refused to start: err=%q", s.lastErr)
 	}
 	groups := s.runJob.plan.ThreadGroups
-	if len(groups) != 1 || len(groups[0].Steps) != 1 {
-		t.Fatalf("merged plan kept empty scenes: %+v", groups)
+	if len(groups) != 1 || groups[0].Name != "kept" || len(groups[0].Steps) != 1 {
+		t.Fatalf("plan is not exactly the selected scene: %+v", groups)
+	}
+	if groups[0].Concurrency != 2 {
+		t.Fatalf("a sibling scene leaked into the plan: %+v", groups[0])
 	}
 	if err := s.runJob.plan.Validate(); err != nil {
-		t.Fatalf("merged plan invalid: %v", err)
+		t.Fatalf("plan invalid: %v", err)
 	}
 	a.stopLoadStudio()
+	s.runJob = nil
 
-	s.doc = studioDocument{Version: model.SchemaVersion, Scenes: []studioScene{
-		{ID: "only", Name: "only", Mode: loadtest.ModeFixed, Users: 2, DurSec: 1},
-	}}
-	s.selected, s.runJob = 0, nil
+	// an empty selection cannot start, and the sibling with APIs stays untouched.
+	s.selected = 0
 	a.startLoadStudio()
 	if s.runJob != nil || s.lastErr != l.NeedAPI {
 		t.Fatalf("want NeedAPI, job=%v err=%q", s.runJob, s.lastErr)
+	}
+
+	// invalid parameters block the start and say why.
+	s.doc.Scenes[2].Users = 0
+	s.selected = 2
+	a.startLoadStudio()
+	if s.runJob != nil || s.lastErr == "" || s.lastErr == l.NeedAPI {
+		t.Fatalf("invalid scene: job=%v err=%q", s.runJob, s.lastErr)
 	}
 }
