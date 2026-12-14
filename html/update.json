@@ -1,15 +1,27 @@
 {
-  "version": "1.0.14",
-  "date": "2026-12-12",
-  "title": "优化请求标签与工作台",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.14/",
+  "version": "1.0.15",
+  "date": "2026-12-14",
+  "title": "重排场景化压测工作台",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.15/",
   "releaseNotes": [
-    "新建或复制的请求尚未保存时，标签用警示色提示；已保存请求的修改继续用主色标记。",
-    "移除发送前请求预览，发送时保留工作台布局；统一侧栏标题和搜索框，精简历史、压测、功能测试与 Mock 页头。",
-    "请求失败时显示更易读的说明并保留连接错误原文；重定向失败时隐藏下一跳地址，历史记录中的敏感请求头会脱敏。",
-    "删除压测计划前需要确认，统计耗时按量级显示，并修复 Windows 上 WebSocket 握手耗时可能显示为零的问题。"
+    "新增场景化压测工作台与独立侧栏入口，按场景管理接口与负载，支持固定、递增、阶梯、尖刺四种线程模式与逐秒曲线预览。",
+    "压测界面重排：顶部动作条统一运行状态、导出菜单与唯一主按钮，场景列表压缩成两行摘要并标出未配置接口，删除场景改为二次确认。",
+    "启动前提示参与与跳过的场景及参数非法的原因，展开接口时明确正在编辑哪一行，曲线预览直接取引擎逐秒调度的结果。",
+    "运行报告补充开始时间、在线用户与网络流量，结果表新增最大耗时与状态码着色，仅渲染最近采样并提示截断。",
+    "标题栏分隔线贯穿整个窗口并与标签栏对齐，功能测试和压测入口更换图标，避免侧栏图标重复。"
   ],
   "history": [
+    {
+      "version": "1.0.14",
+      "date": "2026-12-12",
+      "title": "优化请求标签与工作台",
+      "releaseNotes": [
+        "新建或复制的请求尚未保存时，标签用警示色提示；已保存请求的修改继续用主色标记。",
+        "移除发送前请求预览，发送时保留工作台布局；统一侧栏标题和搜索框，精简历史、压测、功能测试与 Mock 页头。",
+        "请求失败时显示更易读的说明并保留连接错误原文；重定向失败时隐藏下一跳地址，历史记录中的敏感请求头会脱敏。",
+        "删除压测计划前需要确认，统计耗时按量级显示，并修复 Windows 上 WebSocket 握手耗时可能显示为零的问题。"
+      ]
+    },
     {
       "version": "1.0.13",
       "date": "2026-12-12",
@@ -103,13 +115,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.14-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.14-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.14-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.14-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.14-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.14-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.14-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.14-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.15-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.15-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.15-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.15-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.15-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.15-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.15-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.15-linux-arm64.tar.gz"
   }
 }
