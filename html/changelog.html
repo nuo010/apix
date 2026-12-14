@@ -27,12 +27,16 @@
   <a class="back-link" href="./">← 返回首页</a>
   <div class="changelog-heading"><p class="eyebrow">CHANGELOG / 持续打磨</p><h1>每一步，都算数。</h1><p>新功能、小改进，还有那些不该打断你的问题。<br>在这里，看看 apix 最近发生了什么。</p></div>
   <div class="changelog-layout">
-    <nav class="version-nav" aria-label="版本导航"><h2>版本记录</h2><div data-version-nav><a href="#v1.0.15">v1.0.15<small>最新</small></a><a href="#v1.0.14">v1.0.14</a><a href="#v1.0.13">v1.0.13</a><a href="#v1.0.12">v1.0.12</a><a href="#v1.0.11">v1.0.11</a><a href="#v1.0.10">v1.0.10</a><a href="#v1.0.9">v1.0.9</a><a href="#v1.0.8">v1.0.8</a></div></nav>
+    <nav class="version-nav" aria-label="版本导航"><h2>版本记录</h2><div data-version-nav><a href="#v1.0.16">v1.0.16<small>最新</small></a><a href="#v1.0.15">v1.0.15</a><a href="#v1.0.14">v1.0.14</a><a href="#v1.0.13">v1.0.13</a><a href="#v1.0.12">v1.0.12</a><a href="#v1.0.11">v1.0.11</a><a href="#v1.0.10">v1.0.10</a><a href="#v1.0.9">v1.0.9</a></div></nav>
     <div>
       <div data-changelog>
+        <article class="changelog-entry" id="v1.0.16" aria-labelledby="title-v1.0.16">
+          <div class="entry-meta"><h2 id="title-v1.0.16">v1.0.16</h2><span class="latest-label">最新版本</span><time datetime="2026-12-14">2026.12.14</time></div>
+          <div class="entry-body"><h3>新增系统托盘，重整压测工作台</h3><ul class="release-notes"><li>新增系统托盘：托盘菜单提供显示窗口、隐藏窗口与退出，设置里可隐藏托盘图标。</li><li>新增「关闭窗口时」偏好：默认留在托盘，也可选择直接退出；托盘不可用或已隐藏时关闭窗口即退出。</li><li>压测工作台动作条重排：启动、停止在前，配置与保存随后，运行状态移到右侧；侧栏与工具栏同高并统一边框与配色。</li><li>场景列表改为仅显示名称，参数行合并并收紧间距，移除场景、接口与预览处重复的空接口警示。</li><li>接口选择对话框改为集合树：支持文件夹展开折叠与一次多选，不再从历史记录和手动输入取接口。</li></ul></div>
+        </article>
         <article class="changelog-entry" id="v1.0.15" aria-labelledby="title-v1.0.15">
-          <div class="entry-meta"><h2 id="title-v1.0.15">v1.0.15</h2><span class="latest-label">最新版本</span><time datetime="2026-12-14">2026.12.14</time></div>
-          <div class="entry-body"><h3>压测工作台与系统托盘</h3><ul class="release-notes"><li>新增场景化压测工作台与独立侧栏入口，按场景管理接口与负载，支持固定、递增、阶梯、尖刺四种线程模式与逐秒曲线预览。</li><li>压测工作台重排：启动与停止排在动作条最前，运行状态移到右侧，侧栏与工具栏同高，接口选择改为支持文件夹展开折叠与多选的集合树。</li><li>曲线预览直接取引擎逐秒调度的结果；启动前提示参与与跳过的场景及参数非法的原因，展开接口时明确正在编辑哪一行。</li><li>新增系统托盘：托盘菜单可显示窗口、隐藏窗口与退出，设置里可隐藏托盘图标，并选择关闭窗口时留在托盘或直接退出。</li><li>运行报告补充开始时间、在线用户与网络流量，结果表新增最大耗时与状态码着色；标题栏分隔线贯穿整个窗口，功能测试与压测入口更换图标。</li></ul></div>
+          <div class="entry-meta"><h2 id="title-v1.0.15">v1.0.15</h2><time datetime="2026-12-14">2026.12.14</time></div>
+          <div class="entry-body"><h3>重排场景化压测工作台</h3><ul class="release-notes"><li>新增场景化压测工作台与独立侧栏入口，按场景管理接口与负载，支持固定、递增、阶梯、尖刺四种线程模式与逐秒曲线预览。</li><li>压测界面重排：顶部动作条统一运行状态、导出菜单与唯一主按钮，场景列表压缩成两行摘要并标出未配置接口，删除场景改为二次确认。</li><li>启动前提示参与与跳过的场景及参数非法的原因，展开接口时明确正在编辑哪一行，曲线预览直接取引擎逐秒调度的结果。</li><li>运行报告补充开始时间、在线用户与网络流量，结果表新增最大耗时与状态码着色，仅渲染最近采样并提示截断。</li><li>标题栏分隔线贯穿整个窗口并与标签栏对齐，功能测试和压测入口更换图标，避免侧栏图标重复。</li></ul></div>
         </article>
         <article class="changelog-entry" id="v1.0.14" aria-labelledby="title-v1.0.14">
           <div class="entry-meta"><h2 id="title-v1.0.14">v1.0.14</h2><time datetime="2026-12-12">2026.12.12</time></div>
