@@ -714,6 +714,11 @@ type Settings struct {
 	// the existing window and exits.
 	AllowMultipleInstances   bool `json:"allowMultipleInstances,omitempty"`
 	DisableCloseConfirmation bool `json:"disableCloseConfirmation,omitempty"`
+	// HideSystemTrayIcon hides the desktop status icon. Its zero value shows it.
+	HideSystemTrayIcon bool `json:"hideSystemTrayIcon,omitempty"`
+	// QuitOnWindowClose makes the window close button exit instead of hiding
+	// the window in the tray. Its zero value keeps apix in the tray.
+	QuitOnWindowClose bool `json:"quitOnWindowClose,omitempty"`
 
 	CollectionWorkspaceInitialized bool   `json:"collectionWorkspaceInitialized,omitempty"`
 	WorkspaceCollectionID          string `json:"workspaceCollectionId,omitempty"`

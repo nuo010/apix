@@ -133,6 +133,16 @@ const (
 // not one of these pages.
 var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadTest, PageLoadStudio}
 
+// appWindow is the part of a native window the shell needs for close-to-tray.
+type appWindow interface {
+	Hide()
+	Show()
+}
+
+// appTraySwitch adds or removes the system tray icon and reports whether it is
+// present. The launch layer owns the native status item behind this callback.
+type appTraySwitch func(show bool) bool
+
 // App is the whole application's UI state.
 type App struct {
 	Svc service.Services
@@ -152,6 +162,9 @@ type App struct {
 	hiddenRail           model.RailHidden
 	themeSynced          bool
 	syncedDark           bool
+	window               appWindow
+	traySwitch           appTraySwitch
+	trayActive           bool
 	// Platform is the OS the window runs on ("darwin", "windows", "linux");
 	// tests set it to check each platform's titlebar.
 	Platform string
@@ -212,6 +225,7 @@ func (a *App) ApplySettings(s model.Settings) {
 	a.hiddenRail = s.HiddenRail
 	a.ensureVisibleMain()
 	a.syncTheme()
+	a.syncSystemTray()
 }
 
 // Dark reports whether the App currently paints with the dark theme.
@@ -239,13 +253,48 @@ func (a *App) syncTheme() {
 	}
 }
 
+// ConfigureSystemTray binds the native window and status-item callback after
+// the window opens, then applies the stored tray preference.
+func (a *App) ConfigureSystemTray(window appWindow, set appTraySwitch) {
+	a.window, a.traySwitch = window, set
+	a.syncSystemTray()
+}
+
+func (a *App) syncSystemTray() {
+	if a.traySwitch == nil {
+		a.trayActive = false
+		return
+	}
+	a.trayActive = a.traySwitch(!a.Svc.Settings.Get().HideSystemTrayIcon)
+}
+
+// handleCloseRequest keeps the window in the tray only when both a tray icon
+// and the stay-in-tray preference are active; every other case closes normally.
+func (a *App) handleCloseRequest(allow func()) {
+	s := a.Svc.Settings.Get()
+	if a.window == nil || !a.trayActive || s.HideSystemTrayIcon || s.QuitOnWindowClose {
+		allow()
+		return
+	}
+	a.window.Hide()
+}
+
+func (a *App) handleWindowClosed() {
+	if a.traySwitch == nil {
+		return
+	}
+	a.trayActive = a.traySwitch(false)
+}
+
 // Config returns the window configuration for the App's page: a custom
 // titlebar the app paints itself (titlebar.go), on every platform.
 func (a *App) Config() app.Config {
 	page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme, ScrollbarSize: scrollbarSize})
 	return ui.Configure(page, a.windowConfig(app.Config{
-		OnFileDrop: a.handleImportFileDrop,
-		Title:      a.S.Common.AppName, Width: 1440, Height: 900, MinWidth: 960, MinHeight: 600,
+		OnFileDrop:     a.handleImportFileDrop,
+		OnCloseRequest: a.handleCloseRequest,
+		OnClosed:       a.handleWindowClosed,
+		Title:          a.S.Common.AppName, Width: 1440, Height: 900, MinWidth: 960, MinHeight: 600,
 	}))
 }
 

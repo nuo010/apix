@@ -51,6 +51,15 @@ func settingsDialogBodyHeight(metrics gfx.Metrics, dialogHeight float32) float32
 	return max(body, metrics.ControlHeight*4)
 }
 
+type closeWindowChoice uint8
+
+const (
+	closeWindowTray closeWindowChoice = iota
+	closeWindowQuit
+)
+
+var closeWindowChoices = []closeWindowChoice{closeWindowTray, closeWindowQuit}
+
 // settingsState holds the dialog's controls and folder-reveal effect.
 type settingsState struct {
 	open                                     bool
@@ -61,6 +70,8 @@ type settingsState struct {
 	showRequestInspector                     bool
 	allowMultipleInstances                   bool
 	confirmCloseUnsaved                      bool
+	showSystemTrayIcon                       bool
+	closeWindow                              closeWindowChoice
 	followRedirects, verifyTLS               bool
 	timeout                                  int
 	responseDisplay, responseDownload        requestNumberSetting
@@ -416,6 +427,11 @@ func (a *App) settingsPage(c ui.C) {
 	state.showRequestInspector = state.current.ShowRequestInspector
 	state.allowMultipleInstances = state.current.AllowMultipleInstances
 	state.confirmCloseUnsaved = !state.current.DisableCloseConfirmation
+	state.showSystemTrayIcon = !state.current.HideSystemTrayIcon
+	state.closeWindow = closeWindowTray
+	if state.current.QuitOnWindowClose {
+		state.closeWindow = closeWindowQuit
+	}
 	for id := range railItemCount {
 		state.railVisible[id] = !id.hidden(state.current.HiddenRail)
 	}
@@ -487,6 +503,20 @@ func (a *App) settingsPage(c ui.C) {
 			settingsRow(c, s.ConfirmCloseUnsaved, s.ConfirmCloseUnsavedDescription, func() {
 				if settingsSwitch(c, &state.confirmCloseUnsaved, "").Label(s.ConfirmCloseUnsaved).Changed() {
 					state.current.DisableCloseConfirmation = !state.confirmCloseUnsaved
+					a.saveSettingsAfter(c, state.current)
+				}
+			})
+			ui.Divider(c)
+			settingsRow(c, s.ShowSystemTrayIcon, s.ShowSystemTrayIconDescription, func() {
+				if settingsSwitch(c, &state.showSystemTrayIcon, "").Label(s.ShowSystemTrayIcon).Changed() {
+					state.current.HideSystemTrayIcon = !state.showSystemTrayIcon
+					a.saveSettingsAfter(c, state.current)
+				}
+			})
+			ui.Divider(c)
+			settingsRow(c, s.CloseWindow, "", func() {
+				if ui.Choice(c, &state.closeWindow, closeWindowChoices, a.settingsCloseWindowLabel).Changed() {
+					state.current.QuitOnWindowClose = state.closeWindow == closeWindowQuit
 					a.saveSettingsAfter(c, state.current)
 				}
 			})
@@ -771,6 +801,13 @@ func (a *App) saveSettingsAfter(c ui.C, s model.Settings) {
 		}
 		a.ApplySettings(s)
 	})
+}
+
+func (a *App) settingsCloseWindowLabel(choice closeWindowChoice) string {
+	if choice == closeWindowQuit {
+		return a.S.Settings.CloseWindowQuit
+	}
+	return a.S.Settings.CloseWindowTray
 }
 
 func (a *App) settingsThemeLabel(theme string) string {

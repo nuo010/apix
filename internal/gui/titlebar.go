@@ -37,6 +37,13 @@ func appWindowIcon() app.WindowIcon {
 	return windowIconVal
 }
 
+// SystemTrayIcon returns the application icon in the format Viva's status area
+// uses. The window icon is already decoded once and shared by both.
+func SystemTrayIcon() app.StatusIcon {
+	icon := appWindowIcon()
+	return app.StatusIcon{Size: icon.Size, RGBA: icon.RGBA}
+}
+
 // windowConfig sets the window chrome on base: a custom titlebar apix paints
 // itself. Owned by the titlebar PR.
 func (a *App) windowConfig(base app.Config) app.Config {

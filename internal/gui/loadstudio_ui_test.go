@@ -116,6 +116,17 @@ func (au *studioAudit) labelBounds(text string) gfx.Rect {
 	return gfx.Rect{}
 }
 
+func (au *studioAudit) exactLabelBounds(text string) gfx.Rect {
+	au.t.Helper()
+	for _, l := range au.h.D.Snapshot().Labels {
+		if l.Value == text {
+			return l.Bounds
+		}
+	}
+	au.t.Fatalf("exact text %q not painted", text)
+	return gfx.Rect{}
+}
+
 func (au *studioAudit) countLabel(text string) int {
 	au.t.Helper()
 	n := 0
@@ -224,8 +235,16 @@ func TestLoadStudioFirstRun(t *testing.T) {
 		t.Fatalf("default scene = %+v", scenes)
 	}
 	for _, want := range []string{au.l.Title, au.l.Start, au.l.Stop, au.l.Save, au.l.Config, au.l.ReportTab, au.l.Export,
-		au.l.StatusIdle, au.l.ThreadMode, au.l.APIEmpty, au.l.SceneNoAPI, au.l.NeedAPI} {
+		au.l.StatusIdle, au.l.ThreadMode} {
 		au.mustShow(want, "first paint")
+	}
+	for _, unwanted := range []string{au.l.APIEmpty, au.l.SceneNoAPI} {
+		if au.h.shows(unwanted) {
+			t.Fatalf("empty-api message %q should not be painted", unwanted)
+		}
+	}
+	if au.h.shows(au.l.NeedAPI) {
+		t.Fatal("empty-api readiness warning should stay out of the toolbar")
 	}
 	if !au.hasControl(au.l.NewScene) {
 		t.Fatal("add-scene control missing")
@@ -291,6 +310,33 @@ func TestLoadStudioFirstRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	au.paint()
+}
+
+func TestLoadStudioSidebarSpansToolbarHeight(t *testing.T) {
+	au := newStudioAudit(t)
+	sidebarTitle := au.labelBounds(au.l.Title)
+	status := au.labelBounds(au.l.StatusIdle)
+	if sidebarTitle.Y >= TitlebarHeight+Space6 {
+		t.Fatalf("sidebar starts below the toolbar: title %+v status %+v", sidebarTitle, status)
+	}
+	if status.X < RailWidth+studioSidebarWidth {
+		t.Fatalf("toolbar still extends above the sidebar: title %+v status %+v", sidebarTitle, status)
+	}
+}
+
+func TestLoadStudioToolbarActionsAndStatus(t *testing.T) {
+	au := newStudioAudit(t)
+	start := au.labelBounds(au.l.Start)
+	stop := au.labelBounds(au.l.Stop)
+	config := au.exactLabelBounds(au.l.Config)
+	save := au.labelBounds(au.l.Save)
+	status := au.labelBounds(au.l.StatusIdle)
+	if start.X >= stop.X || stop.X >= config.X {
+		t.Fatalf("run actions are not on the left: start %+v stop %+v config %+v", start, stop, config)
+	}
+	if status.X <= save.X {
+		t.Fatalf("status is not on the right: save %+v status %+v", save, status)
+	}
 }
 
 // layout in every state, both themes, both languages
@@ -493,6 +539,11 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	sc := au.scene()
 	au.h.click(au.l.ModeFixed)
 	au.paint()
+	users := au.exactLabelBounds(au.l.Users)
+	grace := au.exactLabelBounds(au.l.Grace)
+	if users.Y != grace.Y {
+		t.Fatalf("fixed-mode fields are not compact: users %+v grace %+v", users, grace)
+	}
 	au.replaceField(au.l.Users, "25")
 	if sc.Users != 25 {
 		t.Fatalf("Users = %d after typing", sc.Users)
@@ -518,10 +569,12 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	if sc.Users != 100 {
 		t.Fatalf("garbage changed Users to %d", sc.Users)
 	}
-	// the sidebar line mirrors the numbers with units, and says how many APIs run
+	// scene rows stay name-only while the preview keeps units and API counts
 	sc.APIs = []studioAPI{{Name: "ok", Method: model.MethodGet, URL: "http://127.0.0.1/ok"}}
 	au.paint()
-	au.mustShow(fmt.Sprintf(au.l.SummaryFixed, 100, 300, 1), "scene row summary")
+	if au.h.shows(fmt.Sprintf(au.l.SummaryFixed, 100, 300, 1)) {
+		t.Fatal("scene row still paints its parameter summary")
+	}
 	au.mustShow(au.l.UnitUsers, "user unit")
 	au.mustShow(au.l.UnitSeconds, "second unit")
 	if au.countLabel(au.l.SceneNoAPI) != 0 {
@@ -548,17 +601,21 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	au.replaceField(au.l.Users, "100")
 }
 
-// picker tabs, counters, manual entry, cancel
+// picker tabs, collection tree, multi-select, cancel
 func TestLoadStudioAPIPicker(t *testing.T) {
 	svc := fake.New()
 	col := model.Collection{Version: model.SchemaVersion, ID: "col-books", Name: "Books"}
 	if err := svc.Collections.Save(col); err != nil {
 		t.Fatal(err)
 	}
+	folder, err := svc.Collections.AddFolder(col.ID, "", "Catalog")
+	if err != nil {
+		t.Fatal(err)
+	}
 	seeded := model.NewRequest("req-list")
 	seeded.Name, seeded.Method, seeded.URL = "list books", model.MethodGet, "http://127.0.0.1/books"
 	seeded.Params = []model.KV{{Key: "page", Value: "2"}}
-	if _, err := svc.Collections.SaveRequest(col.ID, "", seeded); err != nil {
+	if _, err := svc.Collections.SaveRequest(col.ID, folder.ID, seeded); err != nil {
 		t.Fatal(err)
 	}
 	bare := model.NewRequest("req-bare")
@@ -574,8 +631,31 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 	au.h.click(au.l.AddAPI)
 	au.paint()
 	au.mustShow(au.l.PickTitle, "modal title")
-	au.mustShow("Books", "collection group")
-	au.mustShow("list books", "collection row")
+	au.mustShow("Books", "collection root")
+	au.mustShow("Catalog", "collection folder")
+	au.mustShow("list books", "nested request")
+	for _, removed := range []string{au.l.PickHistory, au.l.PickManual} {
+		if au.hasControl(removed) {
+			t.Fatalf("removed picker source %q is still available", removed)
+		}
+	}
+	if au.h.shows("GET /ping") {
+		t.Fatal("history request leaked into the collection tree")
+	}
+	for name, wantDepth := range map[string]int{"Books": 0, "Catalog": 1, "list books": 2, "no url": 1} {
+		found := false
+		for _, n := range au.s.pickNodes {
+			if n.name == name {
+				found = true
+				if n.depth != wantDepth {
+					t.Errorf("%s depth = %d, want %d", name, n.depth, wantDepth)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("tree node %q missing", name)
+		}
+	}
 	au.layout("picker/collection", true)
 	if !au.s.pickOpen {
 		t.Fatal("modal did not open")
@@ -584,9 +664,42 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 	au.h.click("list books")
 	au.paint()
 	au.mustShow(au.l.PickSelected+": 1", "counter after one row")
+
+	folderRow := -1
+	for i, n := range au.s.pickNodes {
+		if n.key == "collection/"+col.ID+"/"+folder.ID {
+			folderRow = i
+		}
+	}
+	if folderRow < 0 {
+		t.Fatal("folder row missing")
+	}
+	disclosure := au.s.pickTree.DisclosureID(folderRow)
+	var disclosureBounds gfx.Rect
+	for _, hit := range au.h.D.Snapshot().Hits {
+		if hit.ID == disclosure {
+			disclosureBounds = hit.Bounds
+		}
+	}
+	if disclosureBounds.Width == 0 {
+		t.Fatal("folder disclosure missing")
+	}
+	clickDisclosure := func() {
+		if err := au.h.D.Click(disclosureBounds.X+disclosureBounds.Width/2, disclosureBounds.Y+disclosureBounds.Height/2); err != nil {
+			au.t.Fatal(err)
+		}
+		au.paint()
+	}
+	clickDisclosure()
+	if au.h.shows("list books") {
+		t.Fatal("collapsed folder still paints its request")
+	}
+	au.mustShow(au.l.PickSelected+": 1", "collapsed request stays selected")
 	au.h.click("no url")
 	au.paint()
 	au.mustShow(au.l.PickSelected+": 2", "counter after two rows")
+	clickDisclosure()
+	au.mustShow("list books", "expanded request")
 	au.h.click(au.l.PickAdd + " 2")
 	au.paint()
 	if au.s.pickOpen {
@@ -598,9 +711,6 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 
 	au.h.click(au.l.AddAPI)
 	au.paint()
-	au.h.click(au.l.PickHistory)
-	au.paint()
-	au.mustShow("GET /ping", "history tab")
 	au.h.click(au.l.PickCancel)
 	au.paint()
 	if au.s.pickOpen {
@@ -608,21 +718,6 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 	}
 	if len(au.scene().APIs) != 2 {
 		t.Fatalf("cancel changed the scene: %+v", au.scene().APIs)
-	}
-
-	au.h.click(au.l.AddAPI)
-	au.paint()
-	au.h.click(au.l.PickManual)
-	au.paint()
-	au.mustShow(au.l.PickSelected+": 0", "manual counter without url")
-	au.h.typeInto(au.l.ReqURL, "http://127.0.0.1/manual")
-	au.paint()
-	au.mustShow(au.l.PickSelected+": 1", "manual counter with url")
-	au.h.click(au.l.PickAdd + " 1")
-	au.paint()
-	api := au.scene().APIs[len(au.scene().APIs)-1]
-	if api.URL != "http://127.0.0.1/manual" {
-		t.Fatalf("manual api = %+v", api)
 	}
 
 	au.h.click(au.l.AddAPI)
@@ -642,7 +737,6 @@ func TestLoadStudioAPIPicker(t *testing.T) {
 	if au.s.runJob != nil {
 		t.Fatal("run started with only a URL-less api")
 	}
-	au.mustShow(au.l.NeedAPI, "start with an unsendable api")
 }
 
 // api row expand / collapse, editing, reorder, delete
@@ -737,11 +831,10 @@ func TestLoadStudioLongText(t *testing.T) {
 		t.Errorf("long text broke the layout: %+v", problem)
 	}
 
-	// an added empty scene is marked in the list and announced as skipped, while the
-	// configured one still counts toward the run
+	// an added empty scene is announced as skipped, while the configured one still
+	// counts toward the run
 	au.a.addStudioScene()
 	au.paint()
-	au.mustShow(au.l.SceneNoAPI, "empty scene marker")
 	au.mustShow(fmt.Sprintf(au.l.SkipCount, 1), "empty scene announced as skipped")
 	au.mustShow(fmt.Sprintf(au.l.RunCount, 1), "configured scene still participates")
 	au.h.click(au.l.Start)
@@ -757,7 +850,6 @@ func TestLoadStudioLongText(t *testing.T) {
 func TestLoadStudioRunLifecycle(t *testing.T) {
 	au := newStudioAudit(t)
 	au.start()
-	au.mustShow(au.l.NeedAPI, "start without api")
 	if au.s.runJob != nil {
 		t.Fatal("run started without an api")
 	}

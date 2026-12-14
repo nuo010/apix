@@ -13,6 +13,9 @@ type Settings struct {
 	ShowRequestInspector, ShowRequestInspectorDescription                   string
 	AllowMultipleInstances, AllowMultipleInstancesDescription               string
 	ConfirmCloseUnsaved, ConfirmCloseUnsavedDescription                     string
+	ShowSystemTrayIcon, ShowSystemTrayIconDescription                       string
+	CloseWindow, CloseWindowTray, CloseWindowQuit                           string
+	TrayTooltip, TrayShowWindow, TrayHideWindow, TrayQuit                   string
 	NavigationRail, NavigationRailDescription                               string
 	ShowRailItem, ResetRail, CustomizeRail, Experimental                    string
 	RequestSaveHint, RequestDefaults                                        string
@@ -64,6 +67,9 @@ var settingsZh = Settings{
 	ShowRequestInspector: "显示接口信息面板", ShowRequestInspectorDescription: "在宽屏工作台右侧显示接口信息与响应摘要面板。",
 	AllowMultipleInstances: "允许多开", AllowMultipleInstancesDescription: "允许同时运行多个 apix 窗口实例；关闭时再次启动将唤起已打开的窗口。",
 	ConfirmCloseUnsaved: "关闭未保存标签时提示", ConfirmCloseUnsavedDescription: "关闭有未保存内容的标签前确认；关闭此开关后直接丢弃未保存内容，不自动保存。",
+	ShowSystemTrayIcon: "显示系统托盘图标", ShowSystemTrayIconDescription: "关闭后，托盘图标将被隐藏；此时关闭窗口将直接退出应用。",
+	CloseWindow: "关闭窗口时", CloseWindowTray: "留在托盘", CloseWindowQuit: "直接退出",
+	TrayTooltip: "apix", TrayShowWindow: "显示窗口", TrayHideWindow: "隐藏窗口", TrayQuit: "退出",
 	NavigationRail: "左侧导航栏", NavigationRailDescription: "自定义左侧导航栏显示的功能图标。接口与设置始终显示，也可在导航栏右键快捷配置。",
 	ShowRailItem: "显示%s", ResetRail: "恢复默认", CustomizeRail: "在设置中管理…", Experimental: "实验性",
 	RequestSaveHint: "开关和选项修改后自动保存；代理配置需单独点击保存。", RequestDefaults: "请求默认行为",
@@ -123,6 +129,9 @@ var settingsEn = Settings{
 	ShowRequestInspector: "Show request details panel", ShowRequestInspectorDescription: "Show the request details and response summary panel on the right side of a wide workbench.",
 	AllowMultipleInstances: "Allow multiple instances", AllowMultipleInstancesDescription: "Allow running multiple apix windows at the same time; when off, launching again focuses the existing window.",
 	ConfirmCloseUnsaved: "Confirm before closing unsaved tabs", ConfirmCloseUnsavedDescription: "Confirm before closing tabs with unsaved content. When off, discard unsaved content directly without saving.",
+	ShowSystemTrayIcon: "Show system tray icon", ShowSystemTrayIconDescription: "When off, the tray icon is hidden and closing the window quits the application.",
+	CloseWindow: "When closing the window", CloseWindowTray: "Stay in tray", CloseWindowQuit: "Quit",
+	TrayTooltip: "apix", TrayShowWindow: "Show window", TrayHideWindow: "Hide window", TrayQuit: "Quit",
 	NavigationRail: "Navigation rail", NavigationRailDescription: "Choose which feature icons appear in the left navigation rail. APIs and Settings are always shown; you can also right-click the rail.",
 	ShowRailItem: "Show %s", ResetRail: "Reset to defaults", CustomizeRail: "Customize in Settings…", Experimental: "Experimental",
 	RequestSaveHint: "Switches and options save automatically. Proxy changes require Save.", RequestDefaults: "Request defaults",

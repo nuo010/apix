@@ -26,6 +26,55 @@ func allowMultipleInstances(dir string) bool {
 	return settings.AllowMultipleInstances
 }
 
+// configureSystemTray owns the native status item; the GUI only asks for it to
+// be shown or hidden and uses that answer to decide what window close means.
+func configureSystemTray(application *app.Application, window *app.Window, a *gui.App) {
+	var item app.StatusItemControl
+	var setTray func(bool) bool
+	config := app.StatusItemConfig{
+		Tooltip: a.S.Settings.TrayTooltip,
+		Icon:    gui.SystemTrayIcon(),
+		OnClick: func(app.StatusClick) {
+			if window.Hidden() {
+				window.Show()
+			} else {
+				window.Hide()
+			}
+		},
+		Menu: func() []app.MenuItem {
+			tray := &a.S.Settings
+			return []app.MenuItem{
+				{Title: tray.TrayShowWindow, OnSelect: window.Show, Disabled: !window.Hidden()},
+				{Title: tray.TrayHideWindow, OnSelect: window.Hide, Disabled: window.Hidden()},
+				{Separator: true},
+				{Title: tray.TrayQuit, OnSelect: func() {
+					setTray(false)
+					application.Quit()
+				}},
+			}
+		},
+	}
+	setTray = func(show bool) bool {
+		if show && item == nil {
+			created, err := application.AddStatusItem(config)
+			if err != nil {
+				log.Printf("system tray unavailable: %v", err)
+				return false
+			}
+			item = created
+		}
+		if item != nil {
+			item.SetTooltip(a.S.Settings.TrayTooltip)
+			if !show {
+				item.Remove()
+				item = nil
+			}
+		}
+		return item != nil
+	}
+	a.ConfigureSystemTray(window, setTray)
+}
+
 func main() {
 	// Pin the main goroutine to the process main thread before any scheduling:
 	// Viva's macOS layer dispatches to the main queue and deadlocks when the
@@ -82,6 +131,7 @@ func main() {
 		if err != nil {
 			return err
 		}
+		configureSystemTray(application, win, a)
 		lock.OnActivate(func() {
 			application.Post(func() {
 				if !win.Closed() {

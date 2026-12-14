@@ -333,6 +333,103 @@ func TestSettingsAllowMultipleInstancesDefaultAndSaves(t *testing.T) {
 	settingsAssertChecked(t, h, h.App.S.Settings.AllowMultipleInstances, false)
 }
 
+type trayTestWindow struct{ hidden bool }
+
+func (w *trayTestWindow) Hide() { w.hidden = true }
+func (w *trayTestWindow) Show() { w.hidden = false }
+
+func TestSettingsSystemTrayAndCloseWindow(t *testing.T) {
+	t.Setenv(storage.EnvHome, t.TempDir())
+	h := newHarness(t)
+	var calls []bool
+	h.App.ConfigureSystemTray(&trayTestWindow{}, func(show bool) bool {
+		calls = append(calls, show)
+		return show
+	})
+	s := h.App.S.Settings
+	h.click(s.Title)
+	h.click(s.General)
+	settingsAssertChecked(t, h, s.ShowSystemTrayIcon, true)
+	settingsReveal(t, h, s.CloseWindowTray)
+	settingsAssertSelected(t, h, s.CloseWindowTray)
+	if !settingsShowsWrapped(h, s.ShowSystemTrayIconDescription) {
+		t.Fatal("system tray description is not displayed")
+	}
+
+	settingsClick(t, h, s.ShowSystemTrayIcon)
+	if !h.Svc.Settings.Get().HideSystemTrayIcon {
+		t.Fatal("hiding the tray icon did not save")
+	}
+	settingsAssertChecked(t, h, s.ShowSystemTrayIcon, false)
+	if calls[len(calls)-1] {
+		t.Fatal("hiding the tray icon did not remove the status item")
+	}
+
+	settingsClick(t, h, s.ShowSystemTrayIcon)
+	if h.Svc.Settings.Get().HideSystemTrayIcon {
+		t.Fatal("showing the tray icon did not save")
+	}
+	if !calls[len(calls)-1] {
+		t.Fatal("showing the tray icon did not add the status item")
+	}
+
+	settingsClick(t, h, s.CloseWindowQuit)
+	if !h.Svc.Settings.Get().QuitOnWindowClose {
+		t.Fatal("direct quit was not saved")
+	}
+	settingsAssertSelected(t, h, s.CloseWindowQuit)
+	settingsClick(t, h, s.CloseWindowTray)
+	if h.Svc.Settings.Get().QuitOnWindowClose {
+		t.Fatal("stay in tray was not saved")
+	}
+	settingsAssertSelected(t, h, s.CloseWindowTray)
+}
+
+func TestWindowCloseRequestFollowsTraySettings(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		hideTray      bool
+		quit          bool
+		trayAvailable bool
+		wantAllow     bool
+	}{
+		{name: "default stays in tray", trayAvailable: true},
+		{name: "direct quit preference", quit: true, trayAvailable: true, wantAllow: true},
+		{name: "hidden tray always quits", hideTray: true, trayAvailable: true, wantAllow: true},
+		{name: "tray unavailable quits", wantAllow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(storage.EnvHome, t.TempDir())
+			svc := fake.New()
+			settings := svc.Settings.Get()
+			settings.HideSystemTrayIcon, settings.QuitOnWindowClose = tc.hideTray, tc.quit
+			if err := svc.Settings.Save(settings); err != nil {
+				t.Fatal(err)
+			}
+			h := newHarness(t, svc)
+			window := &trayTestWindow{}
+			var trayShown *bool
+			h.App.ConfigureSystemTray(window, func(show bool) bool {
+				trayShown = &show
+				return show && tc.trayAvailable
+			})
+			if trayShown == nil || *trayShown != !tc.hideTray {
+				t.Fatalf("tray visibility request = %v, want %v", trayShown, !tc.hideTray)
+			}
+			allowed := false
+			config := h.App.Config()
+			if config.OnCloseRequest == nil {
+				t.Fatal("window configuration has no close handler")
+			}
+			config.OnCloseRequest(func() { allowed = true })
+			if allowed != tc.wantAllow || window.hidden == tc.wantAllow {
+				t.Fatalf("close allowed=%t hidden=%t, want allowed=%t hidden=%t",
+					allowed, window.hidden, tc.wantAllow, !tc.wantAllow)
+			}
+		})
+	}
+}
+
 func TestSettingsConfirmCloseUnsavedDefaultAndSavesImmediately(t *testing.T) {
 	for _, lang := range []string{"zh", "en"} {
 		for _, theme := range []string{"light", "dark"} {
