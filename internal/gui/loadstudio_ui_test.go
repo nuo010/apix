@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"fmt"
+
 	"github.com/apix/apix/internal/i18n"
 	"github.com/apix/apix/internal/loadtest"
 	"github.com/apix/apix/internal/model"
@@ -99,6 +101,19 @@ func (au *studioAudit) layoutScrolled(what string) {
 	if len(kept) > 0 {
 		au.t.Fatalf("%s: %d layout problems: %+v", what, len(kept), kept[:min(3, len(kept))])
 	}
+}
+
+// labelBounds is where the first painted text containing text landed, which is how
+// the wide/narrow split of the setup pane gets checked.
+func (au *studioAudit) labelBounds(text string) gfx.Rect {
+	au.t.Helper()
+	for _, l := range au.h.D.Snapshot().Labels {
+		if strings.Contains(l.Value, text) {
+			return l.Bounds
+		}
+	}
+	au.t.Fatalf("text %q not painted", text)
+	return gfx.Rect{}
 }
 
 func (au *studioAudit) countLabel(text string) int {
@@ -208,11 +223,32 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	if len(scenes) != 1 || scenes[0].Users != 10 || scenes[0].DurSec != 60 || scenes[0].Mode != loadtest.ModeFixed {
 		t.Fatalf("default scene = %+v", scenes)
 	}
-	for _, want := range []string{au.l.Title, au.l.Start, au.l.Stop, au.l.Save, au.l.Config, au.l.ExportJSON, au.l.ExportCSV, au.l.StatusIdle, au.l.ThreadMode, au.l.APIEmpty} {
+	for _, want := range []string{au.l.Title, au.l.Start, au.l.Stop, au.l.Save, au.l.Config, au.l.ReportTab, au.l.Export,
+		au.l.StatusIdle, au.l.ThreadMode, au.l.APIEmpty, au.l.SceneNoAPI, au.l.NeedAPI} {
 		au.mustShow(want, "first paint")
 	}
 	if !au.hasControl(au.l.NewScene) {
 		t.Fatal("add-scene control missing")
+	}
+	// one primary action while idle; the rest stays behind menus until it is useful
+	for _, resident := range []string{au.l.ExportJSON, au.l.ExportCSV, au.l.DeleteScene} {
+		if au.hasControl(resident) {
+			t.Fatalf("%q should not sit on the toolbar or the scene row", resident)
+		}
+	}
+	if !au.hasControl(au.l.SceneActions) {
+		t.Fatal("scene actions control missing")
+	}
+	au.h.click(au.l.Export)
+	au.paint()
+	au.mustShow(au.l.ExportJSON, "export menu")
+	au.mustShow(au.l.NoReportHint, "reason the export is unavailable")
+	au.s.exportMenu = false
+	au.paint()
+	au.h.click(au.l.Start)
+	au.paint()
+	if au.s.runJob != nil {
+		t.Fatal("a scene without an api started a run")
 	}
 	if _, err := os.Stat(filepath.Join(studioHome(t), loadStudioConfigFile)); err == nil {
 		t.Fatal("opening the page wrote a config file")
@@ -236,6 +272,25 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	}
 	au.paint()
 	au.layout("entry", false)
+	// wide: the curve sits to the right of the numbers it explains
+	load := au.labelBounds(au.l.ThreadMode)
+	curve := au.labelBounds(au.l.CurveTitle)
+	if curve.X <= load.X {
+		t.Fatalf("wide layout stacked the curve: load %+v curve %+v", load, curve)
+	}
+	if err := au.h.D.Resize(900, 700); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	load = au.labelBounds(au.l.ThreadMode)
+	curve = au.labelBounds(au.l.CurveTitle)
+	if curve.Y <= load.Y {
+		t.Fatalf("narrow layout kept the curve beside the load section: load %+v curve %+v", load, curve)
+	}
+	if err := au.h.D.Resize(1280, 800); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
 }
 
 // layout in every state, both themes, both languages
@@ -255,6 +310,22 @@ func TestLoadStudioLayoutClean(t *testing.T) {
 		{"ramp", func(au *studioAudit) { au.scene().Mode = loadtest.ModeRampUp }, false},
 		{"spike", func(au *studioAudit) { au.scene().Mode = loadtest.ModeSpike }, false},
 		{"picker", func(au *studioAudit) { au.s.pickOpen = true }, true},
+		{"export-menu", func(au *studioAudit) { au.s.exportMenu = true }, false},
+		{"delete-confirm", func(au *studioAudit) { au.s.confirm, au.s.confirmOpen = 0, true }, true},
+		{"invalid", func(au *studioAudit) {
+			sc := au.scene()
+			sc.Users, sc.DurSec, sc.GraceSec = 0, 0, 0
+			sc.Mode = loadtest.ModeSpike
+			sc.APIs = []studioAPI{{Name: "one", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
+		}, false},
+		{"mixed-scenes", func(au *studioAudit) {
+			au.a.addStudioScene()
+			au.s.doc.Scenes[0].Name = "空场景"
+			au.s.doc.Scenes[1].Name = "带接口的场景"
+			au.s.doc.Scenes[1].APIs = []studioAPI{{Name: "查询", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
+			au.s.selected = 1
+			au.s.openAPI = 0
+		}, false},
 		{"finished", func(au *studioAudit) {
 			au.scene().APIs = []studioAPI{{Name: "one", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
 			au.scene().Users, au.scene().DurSec, au.scene().GraceSec = 2, 1, 0
@@ -322,7 +393,22 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 	second := au.s.doc.Scenes[1].Name
 	au.h.click(second)
 	au.paint()
+	au.clickAtRow(au.l.SceneActions, second)
 	au.h.click(au.l.DeleteScene)
+	au.paint()
+	if len(au.s.doc.Scenes) != 2 {
+		t.Fatalf("delete ran without confirmation: %d scenes", len(au.s.doc.Scenes))
+	}
+	au.mustShow(au.l.ConfirmDelete, "confirmation copy")
+	au.h.click(au.a.S.Common.Cancel)
+	au.paint()
+	if len(au.s.doc.Scenes) != 2 || au.s.confirmOpen {
+		t.Fatalf("cancel left scenes=%d open=%v", len(au.s.doc.Scenes), au.s.confirmOpen)
+	}
+	au.clickAtRow(au.l.SceneActions, second)
+	au.h.click(au.l.DeleteScene)
+	au.paint()
+	au.h.click(au.a.S.Common.Delete)
 	au.paint()
 	if len(au.s.doc.Scenes) != 1 {
 		t.Fatalf("delete left %d scenes", len(au.s.doc.Scenes))
@@ -348,9 +434,12 @@ func TestLoadStudioSceneLifecycle(t *testing.T) {
 		t.Fatalf("openAPI = %d on load, want collapsed", au2.s.openAPI)
 	}
 	au2.layout("reloaded plan", false)
-	// the last scene cannot be deleted, and the button says so
+	// the last scene cannot be deleted, and the menu says so
+	au2.h.click(au2.l.SceneActions)
+	au2.paint()
 	au2.h.click(au2.l.DeleteScene)
 	au2.paint()
+	au2.mustShow(au2.l.KeepOneScene, "delete-last reason")
 	if len(au2.s.doc.Scenes) != 1 {
 		t.Fatalf("delete-last removed the only scene: %d left", len(au2.s.doc.Scenes))
 	}
@@ -429,8 +518,34 @@ func TestLoadStudioNumbersAndPresets(t *testing.T) {
 	if sc.Users != 100 {
 		t.Fatalf("garbage changed Users to %d", sc.Users)
 	}
-	// sidebar card mirrors the numbers
-	au.mustShow("100 "+au.l.Users+" · 300s", "scene card summary")
+	// the sidebar line mirrors the numbers with units, and says how many APIs run
+	sc.APIs = []studioAPI{{Name: "ok", Method: model.MethodGet, URL: "http://127.0.0.1/ok"}}
+	au.paint()
+	au.mustShow(fmt.Sprintf(au.l.SummaryFixed, 100, 300, 1), "scene row summary")
+	au.mustShow(au.l.UnitUsers, "user unit")
+	au.mustShow(au.l.UnitSeconds, "second unit")
+	if au.countLabel(au.l.SceneNoAPI) != 0 {
+		t.Fatal("a scene with an api is still marked as having none")
+	}
+	// invalid input blocks the run and says so before the click
+	au.replaceField(au.l.Users, "0")
+	if sc.Users != 0 {
+		t.Fatalf("Users = %d after typing 0", sc.Users)
+	}
+	au.mustShow(au.l.MinUsers, "inline field error")
+	au.mustShow(fmt.Sprintf(au.l.InvalidCount, 1), "toolbar readiness")
+	au.mustShow(sc.Name, "the invalid scene is named")
+	au.h.click(au.l.Start)
+	au.paint()
+	if au.s.runJob != nil {
+		t.Fatal("start ignored the invalid scene")
+	}
+	au.a.startLoadStudio() // the headless path refuses the same way the dead button does
+	if au.s.lastErr == "" || au.s.runJob != nil {
+		t.Fatalf("blocked start: err=%q job=%v", au.s.lastErr, au.s.runJob)
+	}
+	au.paint()
+	au.replaceField(au.l.Users, "100")
 }
 
 // picker tabs, counters, manual entry, cancel
@@ -562,11 +677,11 @@ func TestLoadStudioAPIRowEditing(t *testing.T) {
 	}
 	au.s.openAPI = 1
 	au.paint()
-	au.clickAtRow("↑", "POST second")
+	au.clickAtRow(au.l.MoveUp, "POST second")
 	if sc.APIs[0].Name != "second" || au.s.openAPI != 0 {
 		t.Fatalf("reorder = %+v open=%d", sc.APIs, au.s.openAPI)
 	}
-	au.clickAtRow("✕", "POST second")
+	au.clickAtRow(au.l.RemoveAPI, "POST second")
 	if len(sc.APIs) != 1 || sc.APIs[0].Name != "first" {
 		t.Fatalf("delete left %+v", sc.APIs)
 	}
@@ -581,6 +696,61 @@ func TestLoadStudioAPIRowEditing(t *testing.T) {
 		t.Fatal("row hit label did not follow the rename")
 	}
 	au.layoutScrolled("api-expanded")
+}
+
+// long names and urls are cut inside their own box instead of pushing neighbours,
+// and the un-cut value stays reachable.
+func TestLoadStudioLongText(t *testing.T) {
+	au := newStudioAudit(t)
+	sc := au.scene()
+	sc.Name = "场景名称特别长的时候侧栏要截断而不是把摘要挤出去一直长下去"
+	longURL := "http://127.0.0.1:8080" + strings.Repeat("/api/v1/resource", 12)
+	sc.APIs = []studioAPI{{Name: "接口名称也很长的一个", Method: model.MethodGet, URL: longURL}}
+	au.s.openAPI = 0
+	au.paint()
+
+	nameCell, urlCell := gfx.Rect{}, gfx.Rect{}
+	for _, l := range au.h.D.Snapshot().Labels {
+		switch {
+		case strings.HasPrefix(l.Value, "场景名称特别长") && l.Bounds.X < RailWidth+studioSidebarWidth:
+			nameCell = l.Bounds
+		case strings.HasPrefix(l.Value, "http://127.0.0.1:8080/api") && l.Bounds.Y < au.labelBounds(au.l.ThreadMode).Y:
+			urlCell = l.Bounds
+		}
+	}
+	if nameCell.Width == 0 || urlCell.Width == 0 {
+		t.Fatalf("long text cells missing: name %+v url %+v", nameCell, urlCell)
+	}
+	if nameCell.X < RailWidth || nameCell.X+nameCell.Width > RailWidth+studioSidebarWidth {
+		t.Fatalf("scene name reaches out of the sidebar: %+v", nameCell)
+	}
+	if editorRight := float32(1280) - studioPreviewWidth; urlCell.X+urlCell.Width > editorRight {
+		t.Fatalf("url reaches out of the editor column: %+v past %v", urlCell, editorRight)
+	}
+	// the editor keeps the whole value, so the cut is only visual
+	au.mustShow(sc.Name, "scene name field holds the full text")
+	au.mustShow(longURL, "url field holds the full text")
+	for _, problem := range headless.CheckLayout(au.h.D.Snapshot()) {
+		if problem.Kind == headless.LayoutClipped || problem.Kind == headless.LayoutOffscreen {
+			continue // the truncation and the scroll pane are what this test asks for
+		}
+		t.Errorf("long text broke the layout: %+v", problem)
+	}
+
+	// an added empty scene is marked in the list and announced as skipped, while the
+	// configured one still counts toward the run
+	au.a.addStudioScene()
+	au.paint()
+	au.mustShow(au.l.SceneNoAPI, "empty scene marker")
+	au.mustShow(fmt.Sprintf(au.l.SkipCount, 1), "empty scene announced as skipped")
+	au.mustShow(fmt.Sprintf(au.l.RunCount, 1), "configured scene still participates")
+	au.h.click(au.l.Start)
+	au.paint()
+	if au.s.runJob == nil {
+		t.Fatalf("a mixed plan refused to start: %q", au.s.lastErr)
+	}
+	au.a.stopLoadStudio()
+	au.waitRun(25 * time.Second)
 }
 
 // run lifecycle, KPIs, exports, view switching
@@ -647,13 +817,17 @@ func TestLoadStudioRunLifecycle(t *testing.T) {
 	au.s.resultTab = 0
 	au.paint()
 
-	for _, tc := range []struct{ button, format string }{{au.l.ExportJSON, "json"}, {au.l.ExportCSV, "csv"}} {
-		au.h.click(tc.button)
+	for _, tc := range []struct{ item, format string }{{au.l.ExportJSON, "json"}, {au.l.ExportCSV, "csv"}} {
+		au.s.exportMenu = false
+		au.paint()
+		au.h.click(au.l.Export)
+		au.paint()
+		au.h.click(tc.item)
 		au.paint()
 		path := filepath.Join(studioHome(t), "loadstudio-report."+tc.format)
 		data, err := os.ReadFile(path)
 		if err != nil || len(data) == 0 {
-			t.Fatalf("%s: %v (%d bytes)", tc.button, err, len(data))
+			t.Fatalf("%s: %v (%d bytes)", tc.item, err, len(data))
 		}
 		if tc.format == "json" && !json.Valid(data) {
 			t.Fatalf("json export is not valid JSON: %.120s", data)
@@ -661,7 +835,7 @@ func TestLoadStudioRunLifecycle(t *testing.T) {
 		if tc.format == "csv" && !strings.Contains(string(data), "ok") {
 			t.Fatalf("csv export missing the api row: %.200s", data)
 		}
-		au.mustShow(au.l.Exported, tc.button+" toast")
+		au.mustShow(au.l.Exported, tc.item+" toast")
 	}
 
 	au.h.click(au.l.Config)

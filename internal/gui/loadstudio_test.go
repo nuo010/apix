@@ -2,6 +2,7 @@ package gui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/apix/apix/internal/loadtest"
 	"github.com/apix/apix/internal/model"
@@ -46,11 +47,11 @@ func (a *App) loadstudioConfigExists() bool {
 	return err == nil && len(doc.Scenes) > 0
 }
 
+// The preview asks the scheduler itself, so the curve cannot drift from a real run.
 func TestLoadStudioScenePlanModes(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
-	h := newHarness(t)
-	_ = h
-
+	sc := studioScene{Mode: loadtest.ModeFixed, Users: 10, DurSec: 60, RampStart: 1, RampSec: 20,
+		StairStart: 1, StairStep: 2, StairHold: 5, SpikeBase: 2, SpikeAt: 30, SpikeLast: 5}
 	cases := []struct {
 		mode           loadtest.LoadMode
 		at0, at5, at20 int
@@ -58,15 +59,33 @@ func TestLoadStudioScenePlanModes(t *testing.T) {
 		{loadtest.ModeFixed, 10, 10, 10},
 		{loadtest.ModeRampUp, 1, 3, 10},
 		{loadtest.ModeStairs, 1, 3, 9},
-		{loadtest.ModeSpike, 2, 2, 2},
+		// spike ramps for SpikeAt seconds, holds SpikeLast, then falls back to base.
+		{loadtest.ModeSpike, 2, 3, 7},
 	}
 	for _, tc := range cases {
-		sc := studioScene{Mode: tc.mode, Users: 10, RampStart: 1, RampSec: 20, StairStart: 1, StairStep: 2, StairHold: 5, SpikeBase: 2, SpikeAt: 30, SpikeLast: 5}
-		if got := studioTargetVUs(sc, 0); got != tc.at0 {
-			t.Errorf("%s at 0 = %d, want %d", tc.mode, got, tc.at0)
+		sc.Mode = tc.mode
+		for sec, want := range map[int]int{0: tc.at0, 5: tc.at5, 20: tc.at20} {
+			if got := studioTargetVUs(sc, sec); got != want {
+				t.Errorf("%s at %d = %d, want %d", tc.mode, sec, got, want)
+			}
 		}
-		if got := studioTargetVUs(sc, 5); got != tc.at5 {
-			t.Errorf("%s at 5 = %d, want %d", tc.mode, got, tc.at5)
+		if sc.Mode == loadtest.ModeSpike {
+			if got := studioTargetVUs(sc, 32); got != 10 {
+				t.Errorf("spike peak hold = %d, want 10", got)
+			}
+			if got := studioTargetVUs(sc, 40); got != 2 {
+				t.Errorf("spike after the peak = %d, want 2", got)
+			}
+		}
+	}
+	for _, mode := range []loadtest.LoadMode{loadtest.ModeFixed, loadtest.ModeRampUp, loadtest.ModeStairs, loadtest.ModeSpike} {
+		sc.Mode = mode
+		tg := studioThreadGroup(sc)
+		for _, sec := range []int{0, 7, 29, 31, 59, 60} {
+			want := loadtest.ComputeTargetVUs(tg, time.Duration(sec)*time.Second)
+			if got := studioTargetVUs(sc, sec); got != want {
+				t.Errorf("%s at %d: preview %d, engine %d", mode, sec, got, want)
+			}
 		}
 	}
 }
