@@ -158,10 +158,11 @@ func TestSendParamsHeadersAndScheme(t *testing.T) {
 
 func TestSendParamsMultisetMerge(t *testing.T) {
 	tests := []struct {
-		name  string
-		query string
-		rows  []model.KV
-		want  url.Values
+		name    string
+		query   string
+		rows    []model.KV
+		want    url.Values
+		dynamic bool
 	}{
 		{
 			name: "synced URL and params", query: "limit=10",
@@ -208,11 +209,23 @@ func TestSendParamsMultisetMerge(t *testing.T) {
 			rows: []model.KV{{Key: "{{key}}", Value: "{{value}}"}, {Key: "space", Value: "a b"}},
 			want: url.Values{"expanded": {"10"}, "space": {"a b"}},
 		},
+		{
+			name: "dynamic variable mirrored in URL and params", query: "time={{$uuid}}",
+			rows: []model.KV{{Key: "time", Value: "{{$uuid}}"}}, dynamic: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if got := r.URL.Query(); !reflect.DeepEqual(got, tt.want) {
+				got := r.URL.Query()
+				if tt.dynamic {
+					values := got["time"]
+					if len(values) != 1 || values[0] == "" || values[0] == "{{$uuid}}" {
+						t.Errorf("dynamic query = %v, want one generated UUID", got)
+					}
+					return
+				}
+				if !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("query = %v, want %v", got, tt.want)
 				}
 			}))

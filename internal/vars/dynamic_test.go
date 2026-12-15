@@ -66,6 +66,17 @@ func TestDynamicVariables(t *testing.T) {
 	}
 }
 
+func TestExpanderReusesDynamicValues(t *testing.T) {
+	e := NewExpander(nil)
+	uuid := e.Expand("{{$uuid}}")
+	if got := e.Expand("{{prefix}}/{{$uuid}}?id={{$uuid}}"); !strings.HasSuffix(got, uuid+"?id="+uuid) {
+		t.Fatalf("repeated dynamic values differ: %q, want %q", got, uuid)
+	}
+	if other := NewExpander(nil).Expand("{{$uuid}}"); other == uuid {
+		t.Fatal("separate expanders reused a dynamic value")
+	}
+}
+
 func TestNestedVariableExpansion(t *testing.T) {
 	scope := []model.KV{
 		{Key: "scheme", Value: "https"},

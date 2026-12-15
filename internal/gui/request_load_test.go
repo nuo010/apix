@@ -105,6 +105,7 @@ func TestRequestLoadPreservesExpandedHTTPQuerySemantics(t *testing.T) {
 		name, query       string
 		params, variables []model.KV
 		want              url.Values
+		dynamic           bool
 	}{
 		{name: "URL-only pairs and authored repetitions", query: "?tag=a&tag=a&api-key=old&api-key=older", params: []model.KV{{Key: "tag", Value: "a"}, {Key: "tag", Value: "a"}, {Key: "tag", Value: "b"}, {Key: "tag", Value: "a", Disabled: true}}, want: url.Values{"tag": {"a", "a", "b"}, "api-key": {"old", "older"}}},
 		{name: "pairs equal only after expansion", query: "?x={{v}}", params: []model.KV{{Key: "x", Value: "a", Description: "Keep raw equality distinct"}}, variables: []model.KV{{Key: "v", Value: "a"}}, want: url.Values{"x": {"a"}}},
@@ -112,6 +113,7 @@ func TestRequestLoadPreservesExpandedHTTPQuerySemantics(t *testing.T) {
 		{name: "Params value delimiters", params: []model.KV{{Key: "x", Value: "{{value}}"}}, variables: []model.KV{{Key: "value", Value: "a&y=b"}}, want: url.Values{"x": {"a&y=b"}}},
 		{name: "URL-only value delimiters", query: "?x={{value}}", variables: []model.KV{{Key: "value", Value: "a&y=b"}}, want: url.Values{"x": {"a"}, "y": {"b"}}},
 		{name: "URL escaped placeholder remains literal", query: "?x=%7B%7Bv%7D%7D", variables: []model.KV{{Key: "v", Value: "a"}}, want: url.Values{"x": {"{{v}}"}}},
+		{name: "dynamic variable mirrored in URL and params", query: "?time={{$uuid}}", params: []model.KV{{Key: "time", Value: "{{$uuid}}"}}, dynamic: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			received := make(chan url.Values, 2)
@@ -122,12 +124,23 @@ func TestRequestLoadPreservesExpandedHTTPQuerySemantics(t *testing.T) {
 			r := model.NewRequest("wire-request")
 			r.Method, r.URL, r.Params = model.MethodPost, "{{host}}/wire"+tc.query, tc.params
 			values := append([]model.KV{{Key: "host", Value: server.URL}}, tc.variables...)
+			checkQuery := func(stage string, got url.Values) {
+				t.Helper()
+				if tc.dynamic {
+					uuids := got["time"]
+					if len(uuids) != 1 || uuids[0] == "" || uuids[0] == "{{$uuid}}" {
+						t.Fatalf("%s dynamic query = %v, want one generated UUID", stage, got)
+					}
+					return
+				}
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Fatalf("%s query = %v, want %v", stage, got, tc.want)
+				}
+			}
 			if _, err := requestservice.New().Send(context.Background(), r, values); err != nil {
 				t.Fatal(err)
 			}
-			if got := <-received; !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("original request semantics = %v, want %v", got, tc.want)
-			}
+			checkQuery("original request", <-received)
 			svc := fake.New()
 			svc.Requests = requestservice.New()
 			col := model.Collection{ID: "collection", Variables: values, Items: []model.Item{{ID: r.ID, Type: model.ItemRequest, Request: &r}}}
@@ -140,9 +153,7 @@ func TestRequestLoadPreservesExpandedHTTPQuerySemantics(t *testing.T) {
 			requestRepaint(h)
 			h.click(h.App.S.Request.Send)
 			h.waitFor("GUI HTTP response", func() bool { return !h.App.Active().Sending && h.App.Active().Response != nil })
-			if got := <-received; !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("GUI changed initial query semantics: %v, want %v", got, tc.want)
-			}
+			checkQuery("GUI", <-received)
 			if !reflect.DeepEqual(h.App.Active().Request, r) || h.App.Active().Dirty {
 				t.Fatal("opening or sending rewrote/expanded the authored draft")
 			}

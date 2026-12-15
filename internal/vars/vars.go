@@ -37,21 +37,44 @@ type Diagnostic struct {
 	Kind IssueKind
 }
 
+// Expander resolves placeholders with one consistent set of dynamic values.
+// Reuse an Expander for every field of the same request so repeated references
+// to a built-in variable produce the same value.
+type Expander struct {
+	vars    []model.KV
+	dynamic map[string]string
+}
+
+// NewExpander returns an Expander for vars.
+func NewExpander(vars []model.KV) *Expander {
+	return &Expander{vars: vars}
+}
+
 // Expand replaces every {{name}} in s (whitespace inside the braces is
 // ignored) with its value. Built-in dynamic variables are evaluated when not
 // shadowed by an explicit variable. Undefined, cyclic and depth-limited
 // placeholders are left as written.
 func Expand(s string, vars []model.KV) string {
-	return walk(s, vars, 0, nil, nil)
+	return NewExpander(vars).Expand(s)
+}
+
+// Expand applies one consistent dynamic-value context to s.
+func (e *Expander) Expand(s string) string {
+	return e.walk(s, 0, nil, nil)
 }
 
 // Diagnose returns distinct (name, kind) pairs in first encounter order,
 // following the same substitutions as Expand without evaluating dynamic values.
 // TooDeep means the depth limit prevented even inspecting that reference.
 func Diagnose(s string, vars []model.KV) []Diagnostic {
+	return NewExpander(vars).Diagnose(s)
+}
+
+// Diagnose collects distinct diagnostics from s without evaluating dynamic values.
+func (e *Expander) Diagnose(s string) []Diagnostic {
 	var out []Diagnostic
 	seen := make(map[Diagnostic]bool)
-	walk(s, vars, 0, nil, func(d Diagnostic) {
+	e.walk(s, 0, nil, func(d Diagnostic) {
 		if !seen[d] {
 			seen[d] = true
 			out = append(out, d)
@@ -74,7 +97,7 @@ func Unresolved(s string, vars []model.KV) []string {
 
 // A nil report builds the expanded string; otherwise the same walk only
 // classifies unresolved placeholders and never builds expanded values.
-func walk(s string, vars []model.KV, depth int, visiting map[string]bool, report func(Diagnostic)) string {
+func (e *Expander) walk(s string, depth int, visiting map[string]bool, report func(Diagnostic)) string {
 	if !strings.Contains(s, "{{") || (report == nil && depth >= MaxExpandDepth) {
 		return s
 	}
@@ -99,18 +122,18 @@ func walk(s string, vars []model.KV, depth int, visiting map[string]bool, report
 		case visiting[name]:
 			kind = Cyclic
 		default:
-			if v, ok := Lookup(vars, name); ok {
+			if v, ok := Lookup(e.vars, name); ok {
 				if strings.Contains(v, "{{") {
 					if visiting == nil {
 						visiting = make(map[string]bool, 4)
 					}
 					visiting[name] = true
-					v = walk(v, vars, depth+1, visiting, report)
+					v = e.walk(v, depth+1, visiting, report)
 					delete(visiting, name)
 				}
 				replacement = v
 			} else if report == nil {
-				if v, ok := LookupDynamic(name); ok {
+				if v, ok := e.dynamicValue(name); ok {
 					replacement = v
 				}
 			} else if !IsDynamic(name) {
@@ -132,11 +155,31 @@ func walk(s string, vars []model.KV, depth int, visiting map[string]bool, report
 	return ""
 }
 
+func (e *Expander) dynamicValue(name string) (string, bool) {
+	if v, ok := e.dynamic[name]; ok {
+		return v, true
+	}
+	v, ok := LookupDynamic(name)
+	if !ok {
+		return "", false
+	}
+	if e.dynamic == nil {
+		e.dynamic = make(map[string]string, 4)
+	}
+	e.dynamic[name] = v
+	return v, true
+}
+
 // ExpandKVs returns a copy of kvs with keys and values expanded.
 func ExpandKVs(kvs []model.KV, vars []model.KV) []model.KV {
+	return NewExpander(vars).ExpandKVs(kvs)
+}
+
+// ExpandKVs applies one dynamic-value context to every key and value.
+func (e *Expander) ExpandKVs(kvs []model.KV) []model.KV {
 	out := make([]model.KV, len(kvs))
 	for i, kv := range kvs {
-		kv.Key, kv.Value = Expand(kv.Key, vars), Expand(kv.Value, vars)
+		kv.Key, kv.Value = e.Expand(kv.Key), e.Expand(kv.Value)
 		out[i] = kv
 	}
 	return out
@@ -145,23 +188,28 @@ func ExpandKVs(kvs []model.KV, vars []model.KV) []model.KV {
 // Apply returns a copy of req with every user-editable string expanded:
 // URL, params, headers, body text/form/urlencoded/file path and auth fields.
 func Apply(req model.Request, vars []model.KV) model.Request {
+	return NewExpander(vars).Apply(req)
+}
+
+// Apply expands req with one consistent set of dynamic values.
+func (e *Expander) Apply(req model.Request) model.Request {
 	r := req.Clone()
-	r.URL = Expand(r.URL, vars)
-	r.Params = ExpandKVs(r.Params, vars)
-	r.Headers = ExpandKVs(r.Headers, vars)
-	r.Body.Text = Expand(r.Body.Text, vars)
-	r.Body.ContentType = Expand(r.Body.ContentType, vars)
-	r.Body.FilePath = Expand(r.Body.FilePath, vars)
-	r.Body.URLEncoded = ExpandKVs(r.Body.URLEncoded, vars)
+	r.URL = e.Expand(r.URL)
+	r.Params = e.ExpandKVs(r.Params)
+	r.Headers = e.ExpandKVs(r.Headers)
+	r.Body.Text = e.Expand(r.Body.Text)
+	r.Body.ContentType = e.Expand(r.Body.ContentType)
+	r.Body.FilePath = e.Expand(r.Body.FilePath)
+	r.Body.URLEncoded = e.ExpandKVs(r.Body.URLEncoded)
 	for i := range r.Body.Form {
-		r.Body.Form[i].Key = Expand(r.Body.Form[i].Key, vars)
-		r.Body.Form[i].Value = Expand(r.Body.Form[i].Value, vars)
+		r.Body.Form[i].Key = e.Expand(r.Body.Form[i].Key)
+		r.Body.Form[i].Value = e.Expand(r.Body.Form[i].Value)
 	}
 	a := &r.Auth
-	a.Token = Expand(a.Token, vars)
-	a.Username = Expand(a.Username, vars)
-	a.Password = Expand(a.Password, vars)
-	a.Key = Expand(a.Key, vars)
-	a.Value = Expand(a.Value, vars)
+	a.Token = e.Expand(a.Token)
+	a.Username = e.Expand(a.Username)
+	a.Password = e.Expand(a.Password)
+	a.Key = e.Expand(a.Key)
+	a.Value = e.Expand(a.Value)
 	return r
 }
