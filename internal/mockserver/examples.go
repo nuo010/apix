@@ -1,8 +1,8 @@
 package mockserver
 
 // CodeExample is an ES5 script the mock editors can insert.
-// The sources are the EasyPostman catalog rewritten for otto: no const, let,
-// arrows, template strings, or object spread.
+// The sources stay within otto's ES5 subset: no const, let, arrows, template
+// strings, or object spread.
 type CodeExample struct {
 	ID     string
 	Source string

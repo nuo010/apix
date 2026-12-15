@@ -31,7 +31,7 @@ type Config struct {
 	// Region the requests are signed for; empty means us-east-1. R2 uses "auto".
 	Region string
 	Bucket string
-	// Key is the object, such as motty/backup.mottybak.
+	// Key is the object, such as apix/backup.apixbak.
 	Key       string
 	AccessKey string
 	Secret    string

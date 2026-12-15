@@ -14,8 +14,8 @@ import (
 
 var snippetLangs = []string{"cURL", "Go", "Python", "JavaScript"}
 
-// studioRightRail is the thin icon rail on the workbench's right edge, the
-// way EasyPostman carries its panel toggles there.
+// studioRightRail is the thin icon rail on the workbench's right edge carrying
+// the panel toggles.
 func (a *App) studioRightRail(c ui.C) {
 	// Sit beside the tab strip. The titlebar rule already separates these
 	// buttons from the window controls.

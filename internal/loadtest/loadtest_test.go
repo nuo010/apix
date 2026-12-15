@@ -45,7 +45,7 @@ func TestComputeTargetVUsModes(t *testing.T) {
 		t.Fatalf("stairs(2500ms) = %d, want 9", got)
 	}
 
-	// Same breakpoints as EasyPostman SpikePhaseDurations.resolve(2, 1, 2, 6).
+	// Known breakpoints for a 2-1-2 second spike within a 6 second test.
 	spike := ThreadGroup{
 		Mode: ModeSpike, SpikeBase: 1, SpikePeak: 5,
 		SpikeAtMs: 2000, SpikeDurationMs: 1000, SpikeRampDownMs: 2000, DurationMs: 6000,

@@ -141,8 +141,8 @@ func (a *App) codeFoldButton(c ui.C, state *jsonCodeState, moveCaret func()) {
 	}
 }
 
-// editorEnhanceFindPanel floats over the editor's top-right corner, the way
-// EasyPostman's find bar does. nav enables match jumping (code editors only).
+// editorEnhanceFindPanel floats over the editor's top-right corner. nav enables
+// match jumping (code editors only).
 func (a *App) editorEnhanceFindPanel(c ui.C, state *EditorEnhanceState, source *string, onChange func(), nav bool) {
 	theme, l := c.Theme(), a.S.P3
 	if !state.FindOpen {

@@ -670,7 +670,7 @@ func maskHistoryHeader(key, value string) string {
 }
 
 // historyHeaderLines paints sent or received headers with blue keys, one line
-// per header, EasyPostman style.
+// per header.
 func (a *App) historyHeaderLines(c ui.C, joined string) {
 	theme := c.Theme()
 	ui.Column(c).FillWidth().Gap(Space1).Children(func() {

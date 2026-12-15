@@ -23,7 +23,7 @@ import (
 
 func TestApprovedRemoteHTTPUsesSignedRequests(t *testing.T) {
 	server, _ := newFakeS3(t)
-	config := Config{Endpoint: "http://backup.lan", Bucket: testBucket, Key: "backup.mottybak", AccessKey: testAccess, Secret: testSecret, PathStyle: true}
+	config := Config{Endpoint: "http://backup.lan", Bucket: testBucket, Key: "backup.apixbak", AccessKey: testAccess, Secret: testSecret, PathStyle: true}
 	if _, err := New(config, nil); !errors.Is(err, cloudsync.ErrInsecure) {
 		t.Fatalf("unapproved remote HTTP: %v", err)
 	}
@@ -46,12 +46,12 @@ func TestApprovedRemoteHTTPUsesSignedRequests(t *testing.T) {
 }
 
 const (
-	testAccess = "AKIAMOTTYTEST"
-	testSecret = "motty/secret+key/for-the-test"
+	testAccess = "AKIAAPIXTEST"
+	testSecret = "apix/secret+key/for-the-test"
 	testBucket = "backups"
 )
 
-// fakeS3 behaves like the part of S3 Motty uses: one bucket, path-style
+// fakeS3 implements the S3 features apix needs: one bucket, path-style
 // addresses, Signature Version 4 checked on every request, and ETags that
 // change with the content. Its verifier is written separately from the signer
 // (it rebuilds the canonical request from what arrived on the wire), so the two
@@ -219,7 +219,7 @@ func testClient(t *testing.T, server *httptest.Server, key string) *Client {
 func TestAnObjectRoundTripsUnderASignatureTheServerRecomputes(t *testing.T) {
 	server, fake := newFakeS3(t)
 	// A key with spaces, a non-ASCII letter and characters SigV4 encodes.
-	client := testClient(t, server, "my backups/ü 1+2 (a)!.mottybak")
+	client := testClient(t, server, "my backups/ü 1+2 (a)!.apixbak")
 	ctx := context.Background()
 	if err := client.Test(ctx); err != nil {
 		t.Fatalf("test before the first upload: %v", err)

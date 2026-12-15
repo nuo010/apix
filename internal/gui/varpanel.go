@@ -31,8 +31,8 @@ type varRow struct {
 	tip   string
 }
 
-// varPanel is the EasyPostman-style variable inspector toggled from the right
-// rail: grouped sources with letter badges, live values and click-to-copy.
+// varPanel is the variable inspector toggled from the right rail: grouped
+// sources with letter badges, live values and click-to-copy.
 func (a *App) varPanelView(c ui.C, t *Tab) {
 	theme, l := c.Theme(), &a.S.VarPanel
 	a.varPanelBuild(t)

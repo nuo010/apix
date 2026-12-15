@@ -1,6 +1,6 @@
 # apix
 
-本地运行、无需账号的 API 调试客户端。使用 Go 与 [Viva](https://github.com/vivaui/viva) 图形框架编写：纯 Go 自绘 UI，**没有 WebView、没有 Electron**，单个原生二进制即可运行。界面为中英双语（默认中文），支持浅色 / 深色 / 跟随系统主题，工作台布局参考 EasyPostman 的紧凑风格：左侧导航 rail、集合侧栏、多标签请求编辑器、响应区与右侧功能 rail。
+本地运行、无需账号的 API 调试客户端。使用 Go 与 [Viva](https://github.com/vivaui/viva) 图形框架编写：纯 Go 自绘 UI，**没有 WebView、没有 Electron**，单个原生二进制即可运行。界面为中英双语（默认中文），支持浅色 / 深色 / 跟随系统主题，采用紧凑工作台布局：左侧导航 rail、集合侧栏、多标签请求编辑器、响应区与右侧功能 rail。
 
 ## 功能一览
 

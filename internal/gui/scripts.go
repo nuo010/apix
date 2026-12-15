@@ -87,7 +87,7 @@ func (a *App) scriptFailurePane(c ui.C, t *Tab) {
 
 // scriptsSection declares the editors for t's pre-request and test
 // scripts; the request editor shows it as one of its sections. A vertical tab
-// rail (like EasyPostman) switches between the two scripts.
+// rail switches between the two scripts.
 func (a *App) scriptsSection(c ui.C, t *Tab) {
 	s := a.scriptTab(t)
 	theme := c.Theme()

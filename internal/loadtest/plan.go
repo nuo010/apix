@@ -367,7 +367,7 @@ type spikePhases struct {
 	down   int
 }
 
-// resolveSpikePhases matches EasyPostman's SpikePhaseDurations.resolve.
+// resolveSpikePhases scales spike phase lengths to the whole request duration.
 // Phase lengths are whole seconds. When they sum past the total they are compressed.
 func resolveSpikePhases(rampUp, hold, rampDown, total int) spikePhases {
 	safeTotal := total
