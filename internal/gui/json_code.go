@@ -162,6 +162,31 @@ func (s *jsonCodeState) decorate(snapshot *components.CodeEditorSnapshot, input 
 	}
 }
 
+// regionAt reports whether span is a foldable object or array, and if it is closed.
+func (s *jsonCodeState) regionAt(span text.Span) (index int, collapsed, ok bool) {
+	if span.End <= span.Start {
+		return 0, false, false
+	}
+	for i := range s.regions {
+		region := &s.regions[i]
+		if region.Start == span.Start && region.End == span.End {
+			return i, region.collapsed, true
+		}
+	}
+	return 0, false, false
+}
+
+// setCollapsed opens or closes the foldable container covering span.
+func (s *jsonCodeState) setCollapsed(span text.Span, collapsed bool) (offset int, ok bool) {
+	index, current, found := s.regionAt(span)
+	if !found || current == collapsed {
+		return 0, false
+	}
+	region := &s.regions[index]
+	region.collapsed = collapsed
+	return region.Start, true
+}
+
 func (s *jsonCodeState) toggle(target gfx.ID, input *ui.Handlers) (offset int, ok bool) {
 	if input == nil {
 		return 0, false
@@ -248,6 +273,16 @@ func (s *jsonCodeState) pick(offset int) (jsonPick, bool) {
 	// A click in the blank area after a value still belongs to that value,
 	// not to the surrounding object.
 	offset = s.snapAfterValue(offset)
+	// the brace under the pointer is the current object or array, not the
+	// property whose value happens to contain it.
+	if offset < len(s.source) && (s.source[offset] == '{' || s.source[offset] == '[') {
+		for i := range s.containers {
+			container := s.containers[i]
+			if container.Start == offset && container.End != 0 {
+				return s.pickOpened(container), true
+			}
+		}
+	}
 	bestLen := len(s.source) + 1
 	var best jsonPick
 	found := false
@@ -340,6 +375,27 @@ func (s *jsonCodeState) pick(offset int) (jsonPick, bool) {
 		}
 	}
 	return pick, pick.hasKey || pick.hasValue || pick.hasObject || pick.hasArray
+}
+
+// pickOpened is the container whose opening brace is under the pointer.
+// An object stays the current object. An array also reports the object around it.
+func (s *jsonCodeState) pickOpened(container jsonCodeContainer) jsonPick {
+	span := text.Span{Start: container.Start, End: container.End}
+	raw := jsonAlignCopy(s.source[container.Start:container.End])
+	pick := jsonPick{}
+	if container.Kind == "[]" {
+		pick.array, pick.arraySpan, pick.hasArray = raw, span, true
+		if parentSpan, parent, ok := s.enclosingSpan(container.Start, "{}"); ok {
+			pick.object, pick.objectSpan, pick.hasObject = jsonAlignCopy(parent), parentSpan, true
+		}
+	} else {
+		pick.object, pick.objectSpan, pick.hasObject = raw, span, true
+	}
+	if key, ok := s.keyOfValue(container.Start); ok {
+		pick.key, pick.hasKey = key, true
+		pick.value, pick.valueSpan, pick.hasValue = raw, span, true
+	}
+	return pick
 }
 
 func (s *jsonCodeState) valueEnd(start int) (int, string) {

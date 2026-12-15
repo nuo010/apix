@@ -421,6 +421,44 @@ func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(h.D.Clipboard()), "[") || !strings.Contains(h.D.Clipboard(), "c4ee") {
 		t.Fatalf("array clipboard = %q", h.D.Clipboard())
 	}
+	rightClick(`"constructionId"`)
+	choose(labels.CopyJSONAll)
+	if !strings.Contains(h.D.Clipboard(), `"data"`) || !strings.Contains(h.D.Clipboard(), `"constructionId"`) || !strings.Contains(h.D.Clipboard(), `"records"`) {
+		t.Fatalf("full clipboard = %q", h.D.Clipboard())
+	}
+	rightClick(`"constructionId"`)
+	choose(labels.FoldJSONObject)
+	if h.shows(`"constructionId"`) {
+		t.Fatal("collapsing the current object left its fields visible")
+	}
+	var marker gfx.Rect
+	for _, hit := range h.D.Snapshot().Hits {
+		if strings.Contains(hit.Label, "Expand") && strings.Contains(hit.Label, "line 4") {
+			marker = hit.Bounds
+			break
+		}
+	}
+	if marker.Width == 0 {
+		t.Fatal("folded object marker is not visible")
+	}
+	var brace gfx.Rect
+	for _, label := range h.D.Snapshot().Labels {
+		if strings.TrimSpace(label.Value) == "{" && abs32(label.Bounds.Y-marker.Y) < 4 {
+			brace = label.Bounds
+		}
+	}
+	if brace.Width == 0 {
+		t.Fatal("folded object header is not visible")
+	}
+	// the line label includes the indent; the brace itself is at the right edge.
+	if err := h.D.ClickButton(brace.X+brace.Width-4, brace.Y+brace.Height/2, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	h.pump()
+	choose(labels.UnfoldJSONObject)
+	if !h.shows(`"constructionId"`) {
+		t.Fatal("expanding the current object did not restore its fields")
+	}
 }
 
 func responseCodeSelection(h *harness) string {

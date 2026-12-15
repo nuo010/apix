@@ -33,6 +33,8 @@ type Response struct {
 	ExamplePinned, ExampleRemoved         string
 	CopyJSONKey, CopyJSONValue            string
 	CopyJSONObject, CopyJSONArray         string
+	CopyJSONAll                           string
+	FoldJSONObject, UnfoldJSONObject      string
 	SortKeys                              string
 	SortKeysLimit                         string
 	Raw                                   string
@@ -154,10 +156,13 @@ var responseZh = Response{
 	ExampleClear:   "取消示例",
 	ExamplePinned:  "已写入示例，将和接口一起保存",
 	ExampleRemoved: "已取消示例响应",
-	CopyJSONKey:    "复制 key",
-	CopyJSONValue:  "复制 value",
-	CopyJSONObject: "复制对象",
-	CopyJSONArray:  "复制数组",
+	CopyJSONKey:      "复制 key",
+	CopyJSONValue:    "复制 value",
+	CopyJSONObject:   "复制当前对象",
+	CopyJSONArray:    "复制数组",
+	CopyJSONAll:      "复制全部",
+	FoldJSONObject:   "折叠当前对象",
+	UnfoldJSONObject: "展开当前对象",
 	CompactJSON:    "压缩 JSON", FormatJSON: "格式化 JSON", CompactView: "压缩",
 	SortKeys: "JSON Key 排序", SortKeysLimit: "响应正文超过 500 KiB，无法排序 JSON Key；仅影响美化视图。",
 	DisplayLimit: "正文已达到显示上限；复制按钮可复制完整的已接收正文。",
@@ -220,10 +225,13 @@ var responseEn = Response{
 	ExampleClear:   "Remove example",
 	ExamplePinned:  "Saved this response as the example",
 	ExampleRemoved: "Removed the example response",
-	CopyJSONKey:    "Copy key",
-	CopyJSONValue:  "Copy value",
-	CopyJSONObject: "Copy object",
-	CopyJSONArray:  "Copy array",
+	CopyJSONKey:      "Copy key",
+	CopyJSONValue:    "Copy value",
+	CopyJSONObject:   "Copy current object",
+	CopyJSONArray:    "Copy array",
+	CopyJSONAll:      "Copy all",
+	FoldJSONObject:   "Collapse current object",
+	UnfoldJSONObject: "Expand current object",
 	CompactJSON:    "Compact JSON", FormatJSON: "Format JSON", CompactView: "Compact",
 	SortKeys: "Sort JSON keys", SortKeysLimit: "Response bodies over 500 KiB cannot be sorted; sorting only affects Pretty view.",
 	DisplayLimit: "Body display limit reached; Copy copies the full received body.",

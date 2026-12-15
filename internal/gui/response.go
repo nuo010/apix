@@ -912,6 +912,9 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 		v.code.jsonCopyValue = labels.CopyJSONValue
 		v.code.jsonCopyObject = labels.CopyJSONObject
 		v.code.jsonCopyArray = labels.CopyJSONArray
+		v.code.jsonCopyAll = labels.CopyJSONAll
+		v.code.jsonFoldObject = labels.FoldJSONObject
+		v.code.jsonUnfoldObject = labels.UnfoldJSONObject
 		v.code.foldLabel, v.code.unfoldLabel = a.S.P3.EditorFoldLine, a.S.P3.EditorUnfoldLine
 		if v.code.json {
 			v.code.structure.update(body)
@@ -1220,6 +1223,9 @@ func (a *App) responseExampleView(c ui.C, t *Tab, v *responseView) {
 	v.exampleCode.jsonCopyValue = labels.CopyJSONValue
 	v.exampleCode.jsonCopyObject = labels.CopyJSONObject
 	v.exampleCode.jsonCopyArray = labels.CopyJSONArray
+	v.exampleCode.jsonCopyAll = labels.CopyJSONAll
+	v.exampleCode.jsonFoldObject = labels.FoldJSONObject
+	v.exampleCode.jsonUnfoldObject = labels.UnfoldJSONObject
 	v.exampleCode.set(body, tokens)
 	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 		v.exampleCode.declare(c, a.S.Response.Example, a.palette, true, nil)

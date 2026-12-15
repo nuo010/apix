@@ -35,6 +35,9 @@ type responseCodeView struct {
 	jsonCopyValue          string
 	jsonCopyObject         string
 	jsonCopyArray          string
+	jsonCopyAll            string
+	jsonFoldObject         string
+	jsonUnfoldObject       string
 	copyText               func(string)
 }
 
@@ -95,6 +98,20 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 			if hit.hasArray && menu.Item(v.jsonCopyArray).Clicked() && v.copyText != nil {
 				v.copyText(hit.array)
 				v.selectSource(hit.arraySpan)
+			}
+			if hit.hasObject {
+				if _, collapsed, ok := v.structure.regionAt(hit.objectSpan); ok {
+					if !collapsed && v.jsonFoldObject != "" && menu.Item(v.jsonFoldObject).Clicked() {
+						v.foldObject(hit.objectSpan, true)
+					}
+					if collapsed && v.jsonUnfoldObject != "" && menu.Item(v.jsonUnfoldObject).Clicked() {
+						v.foldObject(hit.objectSpan, false)
+					}
+				}
+			}
+			if v.jsonCopyAll != "" && menu.Item(v.jsonCopyAll).Clicked() && v.copyText != nil {
+				v.copyText(v.snapshot.Value)
+				v.selectSource(text.Span{Start: 0, End: len(v.snapshot.Value)})
 			}
 		})
 	}
@@ -323,6 +340,15 @@ func (v *responseCodeView) pointer(event gfx.PointerEvent) gfx.EventResult {
 	v.editor.MoveTo(v.editor.RuneIndex(offset), extend)
 	v.dragging = true
 	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+func (v *responseCodeView) foldObject(span text.Span, collapsed bool) {
+	offset, ok := v.structure.setCollapsed(span, collapsed)
+	if !ok || v.editor == nil {
+		return
+	}
+	v.editor.MoveTo(v.editor.RuneIndex(offset), false)
+	v.dragging = false
 }
 
 func (v *responseCodeView) toggleFold(target gfx.ID) gfx.EventResult {
