@@ -369,7 +369,7 @@ func TestResponseExamplePinsWithTheRequest(t *testing.T) {
 }
 
 func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
-	body := []byte(`{"data":{"records":[{"constructionId":"c4ee","inspectStatus":"正常"}]}}`)
+	body := []byte(`{"data":{"records":[{"constructionId":"c4ee","inspectStatus":"正常"},"array-entry"],"sibling":true}}`)
 	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: body}, nil)
 	labels := h.App.S.Response
 	rightClick := func(substr string) {
@@ -458,6 +458,16 @@ func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
 	choose(labels.UnfoldJSONObject)
 	if !h.shows(`"constructionId"`) {
 		t.Fatal("expanding the current object did not restore its fields")
+	}
+	rightClick(`"array-entry"`)
+	choose(labels.FoldJSONArray)
+	if h.shows(`"array-entry"`) || h.shows(`"constructionId"`) || !h.shows(`"sibling"`) {
+		t.Fatal("collapsing the current array should hide its entries and keep sibling fields visible")
+	}
+	rightClick(`"records"`)
+	choose(labels.UnfoldJSONArray)
+	if !h.shows(`"array-entry"`) || !h.shows(`"constructionId"`) {
+		t.Fatal("expanding the current array did not restore its entries")
 	}
 }
 

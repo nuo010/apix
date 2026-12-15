@@ -38,6 +38,8 @@ type responseCodeView struct {
 	jsonCopyAll            string
 	jsonFoldObject         string
 	jsonUnfoldObject       string
+	jsonFoldArray          string
+	jsonUnfoldArray        string
 	copyText               func(string)
 }
 
@@ -99,16 +101,8 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 				v.copyText(hit.array)
 				v.selectSource(hit.arraySpan)
 			}
-			if hit.hasObject {
-				if _, collapsed, ok := v.structure.regionAt(hit.objectSpan); ok {
-					if !collapsed && v.jsonFoldObject != "" && menu.Item(v.jsonFoldObject).Clicked() {
-						v.foldObject(hit.objectSpan, true)
-					}
-					if collapsed && v.jsonUnfoldObject != "" && menu.Item(v.jsonUnfoldObject).Clicked() {
-						v.foldObject(hit.objectSpan, false)
-					}
-				}
-			}
+			v.jsonFoldItem(menu, hit.objectSpan, v.jsonFoldObject, v.jsonUnfoldObject)
+			v.jsonFoldItem(menu, hit.arraySpan, v.jsonFoldArray, v.jsonUnfoldArray)
 			if v.jsonCopyAll != "" && menu.Item(v.jsonCopyAll).Clicked() && v.copyText != nil {
 				v.copyText(v.snapshot.Value)
 				v.selectSource(text.Span{Start: 0, End: len(v.snapshot.Value)})
@@ -342,8 +336,19 @@ func (v *responseCodeView) pointer(event gfx.PointerEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-func (v *responseCodeView) foldObject(span text.Span, collapsed bool) {
-	offset, ok := v.structure.setCollapsed(span, collapsed)
+func (v *responseCodeView) jsonFoldItem(menu *ui.MenuItems, span text.Span, foldLabel, unfoldLabel string) {
+	_, collapsed, ok := v.structure.regionAt(span)
+	if !ok {
+		return
+	}
+	label := foldLabel
+	if collapsed {
+		label = unfoldLabel
+	}
+	if label == "" || !menu.Item(label).Clicked() {
+		return
+	}
+	offset, ok := v.structure.setCollapsed(span, !collapsed)
 	if !ok || v.editor == nil {
 		return
 	}

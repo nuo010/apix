@@ -35,6 +35,7 @@ type Response struct {
 	CopyJSONObject, CopyJSONArray         string
 	CopyJSONAll                           string
 	FoldJSONObject, UnfoldJSONObject      string
+	FoldJSONArray, UnfoldJSONArray        string
 	SortKeys                              string
 	SortKeysLimit                         string
 	Raw                                   string
@@ -159,7 +160,9 @@ var responseZh = Response{
 	CopyJSONKey:      "复制 key",
 	CopyJSONValue:    "复制 value",
 	CopyJSONObject:   "复制当前对象",
-	CopyJSONArray:    "复制数组",
+	CopyJSONArray:    "复制当前数组",
+	FoldJSONArray:    "折叠当前数组",
+	UnfoldJSONArray:  "展开当前数组",
 	CopyJSONAll:      "复制全部",
 	FoldJSONObject:   "折叠当前对象",
 	UnfoldJSONObject: "展开当前对象",
@@ -228,7 +231,9 @@ var responseEn = Response{
 	CopyJSONKey:      "Copy key",
 	CopyJSONValue:    "Copy value",
 	CopyJSONObject:   "Copy current object",
-	CopyJSONArray:    "Copy array",
+	CopyJSONArray:    "Copy current array",
+	FoldJSONArray:    "Collapse current array",
+	UnfoldJSONArray:  "Expand current array",
 	CopyJSONAll:      "Copy all",
 	FoldJSONObject:   "Collapse current object",
 	UnfoldJSONObject: "Expand current object",
