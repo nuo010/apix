@@ -328,7 +328,7 @@ func TestLoadStudioFirstRun(t *testing.T) {
 // changes load mode. Content ellipsizes inside the card instead of moving it.
 func TestLoadStudioColumnsStayPut(t *testing.T) {
 	au := newStudioAudit(t)
-	apiX := au.labelBounds(au.l.APISection).X
+	apiX := au.exactLabelBounds(au.l.APISection).X
 	loadX := au.labelBounds(au.l.ThreadMode).X
 	if loadX <= apiX {
 		t.Fatalf("load card is not to the right of the API card: api %v load %v", apiX, loadX)
@@ -337,10 +337,67 @@ func TestLoadStudioColumnsStayPut(t *testing.T) {
 	sc.Mode = loadtest.ModeRampUp
 	sc.APIs = []studioAPI{{Name: "http", Method: model.MethodPut, URL: "https://testapi.example.com/v1?name=" + strings.Repeat("apix", 12)}}
 	au.paint()
-	gotAPI := au.labelBounds(au.l.APISection).X
+	gotAPI := au.exactLabelBounds(au.l.APISection).X
 	gotLoad := au.labelBounds(au.l.ThreadMode).X
 	if abs32(gotAPI-apiX) > 1 || abs32(gotLoad-loadX) > 1 {
 		t.Fatalf("cards moved: api %v -> %v, load %v -> %v", apiX, gotAPI, loadX, gotLoad)
+	}
+}
+
+// switching load mode must not move the curve, which sits under the fixed-height cards.
+func TestLoadStudioCardsKeepHeight(t *testing.T) {
+	au := newStudioAudit(t)
+	fixedY := au.labelBounds(au.l.CurveTitle).Y
+	au.scene().Mode = loadtest.ModeStairs
+	au.paint()
+	stairsY := au.labelBounds(au.l.CurveTitle).Y
+	if abs32(fixedY-stairsY) > 1 {
+		t.Fatalf("curve moved when the form grew: %v -> %v", fixedY, stairsY)
+	}
+	au.scene().APIs = []studioAPI{{Name: "one", Method: model.MethodGet, URL: "http://127.0.0.1/a"}}
+	au.paint()
+	if y := au.labelBounds(au.l.CurveTitle).Y; abs32(y-fixedY) > 1 {
+		t.Fatalf("curve moved when an API was added: %v -> %v", fixedY, y)
+	}
+	// a long request list scrolls inside the card; it must not stretch the card
+	// and push the curve off the setup screen.
+	apis := make([]studioAPI, 12)
+	for i := range apis {
+		apis[i] = studioAPI{Name: "api", Method: model.MethodGet, URL: "http://127.0.0.1/a"}
+	}
+	au.scene().APIs = apis
+	au.paint()
+	if y := au.labelBounds(au.l.CurveTitle).Y; abs32(y-fixedY) > 1 {
+		t.Fatalf("curve moved when the API list grew: %v -> %v", fixedY, y)
+	}
+	// the plan reads beside the scene title, and the plot runs down to the
+	// page padding instead of leaving a band under the axis.
+	name := au.labelBounds(au.scene().Name)
+	hint := au.labelBounds(au.l.PeakUsers)
+	if abs32((name.Y+name.Height/2)-(hint.Y+hint.Height/2)) > Space2 {
+		t.Fatalf("plan hint is not on the title row: name %+v hint %+v", name, hint)
+	}
+	var axis gfx.Rect
+	for _, label := range au.h.D.Snapshot().Labels {
+		if label.Value == "0" && label.Bounds.Y >= axis.Y {
+			axis = label.Bounds
+		}
+	}
+	if axis.Height == 0 {
+		t.Fatal("x axis origin is not painted")
+	}
+	height := float32(au.h.D.Snapshot().Height)
+	if gap := height - (axis.Y + axis.Height); gap > Space6*3 {
+		t.Fatalf("curve leaves a blank under the axis: %+v window %v", axis, height)
+	}
+	units := au.l.UnitUsers + " / " + au.l.UnitSeconds
+	corner := au.exactLabelBounds(units)
+	if corner.X < float32(au.h.D.Snapshot().Width)/2 || corner.Y <= au.labelBounds(au.l.CurveTitle).Y || corner.Y >= axis.Y {
+		t.Fatalf("axis units are not in the chart corner: %+v", corner)
+	}
+	top := strconv.Itoa(loadtest.PreviewAxisMax(studioThreadGroup(*au.scene()).MaxConcurrency()))
+	if au.countLabel(top+" "+au.l.UnitUsers) != 0 || au.countLabel("0 "+au.l.UnitSeconds) != 0 {
+		t.Fatal("axis ticks still include a unit")
 	}
 }
 
@@ -917,9 +974,21 @@ func TestLoadStudioLongText(t *testing.T) {
 	if loadX := au.labelBounds(au.l.ThreadMode).X; urlCell.X+urlCell.Width > loadX-Space2 {
 		t.Fatalf("url crosses into the load card: %+v load %v", urlCell, loadX)
 	}
-	// the title wraps the whole name, and the stored row keeps the full url:
-	// the cut in the list is only visual.
-	au.mustShow(sc.Name, "scene name title holds the full text")
+	// the title shares its row with the plan hint, so a long name wraps inside
+	// the space that is left. The pieces still spell the whole name; only the
+	// sidebar row is cut. The stored url is untouched.
+	var title strings.Builder
+	for _, l := range au.h.D.Snapshot().Labels {
+		if l.Bounds.X <= RailWidth+studioSidebarWidth || l.Bounds.Y > nameCell.Y+Space6*2 {
+			continue
+		}
+		if strings.Contains(sc.Name, l.Value) {
+			title.WriteString(l.Value)
+		}
+	}
+	if title.String() != sc.Name {
+		t.Fatalf("scene name title = %q, want the full name", title.String())
+	}
 	if sc.APIs[0].URL != longURL {
 		t.Fatalf("stored url = %q", sc.APIs[0].URL)
 	}
@@ -1333,6 +1402,49 @@ func TestLoadStudioTrendAxis(t *testing.T) {
 	au.mustShow("10:02:21", "trend ends at the last sample clock")
 	if au.h.shows("1.0") {
 		t.Fatal("a zero error rate still scales its axis to 1")
+	}
+	// five users on a step of 1 paint the ticks between 0 and 5.
+	if au.countLabel("3") == 0 {
+		t.Fatal("vu axis has no intermediate tick")
+	}
+}
+
+func TestLoadStudioTrendHover(t *testing.T) {
+	au := newStudioAudit(t)
+	rep := studioReportFixture()
+	rep.StartedAt = time.Date(2026, 12, 14, 10, 2, 19, 0, time.Local)
+	au.s.report = rep
+	au.s.view = "result"
+	au.s.resultTab = 0
+	if err := au.h.D.Resize(1280, 1100); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	title := gfx.Rect{}
+	for _, label := range au.h.D.Snapshot().Labels {
+		if label.Value == au.l.MetricVUs && label.Bounds.Y >= title.Y {
+			title = label.Bounds
+		}
+	}
+	if title.Height == 0 {
+		t.Fatal("vu chart title is not painted")
+	}
+	if err := au.h.D.Move(title.X+title.Width/2, title.Y+title.Height+36); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	if !au.h.shows("10:02:20 · 5") && !au.h.shows("10:02:19 · 5") && !au.h.shows("10:02:21 · 5") {
+		t.Fatal("hover does not show the time and value")
+	}
+	// leaving the plot hides the readout; the axis clocks stay.
+	if err := au.h.D.Move(title.X, title.Y); err != nil {
+		t.Fatal(err)
+	}
+	au.paint()
+	for _, tip := range []string{"10:02:19 · ", "10:02:20 · ", "10:02:21 · "} {
+		if au.h.shows(tip) {
+			t.Fatalf("readout %q stays after the pointer leaves the plot", tip)
+		}
 	}
 }
 

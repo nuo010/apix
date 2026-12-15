@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -117,6 +118,8 @@ type loadStudioState struct {
 	lastErr          string
 	trendInit        bool
 	trendShown       [5]bool
+	trendPtr         [5]studioChartPtr
+	previewPtr       studioChartPtr
 	resultQuery      string
 	resultFailedOnly bool
 }
@@ -721,7 +724,7 @@ func (a *App) loadStudioPage(c ui.C) {
 // studioSectionHeader groups with a caption and whitespace instead of a framed card.
 func studioSectionHeader(c ui.C, title, hint string, trailing func()) {
 	theme := c.Theme()
-	ui.Column(c).FillWidth().Shrink(1).MinWidth(0).Gap(Space1).Children(func() {
+	ui.Column(c).FillWidth().Shrink(0).MinWidth(0).Gap(Space1).Children(func() {
 		ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
 			ui.Text(c, title).Weight(themes.WeightSemibold).FontSize(themes.FontTitle).Grow(1).MinWidth(0).Ellipsis()
 			if trailing != nil {
@@ -1058,8 +1061,14 @@ func (a *App) deleteStudioScene(index int) {
 // editors put it beside the request list; narrower ones stack it underneath.
 const studioLoadColumnMin = Space6 * 16
 
-// loadStudioSetup scrolls one page: the scene name, then the request list and
-// the load form side by side, then the curve across the bottom.
+// studioFieldRows is how many setting rows the tallest load mode uses. Shorter
+// modes keep empty rows so the two cards stay the same height and the curve
+// underneath does not jump. The cards hug that form, and the curve takes the
+// rest of the page, so the setup screen itself does not scroll.
+const studioFieldRows = 3
+
+// loadStudioSetup fills the page: scene name, the two cards, then the curve
+// in whatever height is left.
 func (a *App) loadStudioSetup(c ui.C) {
 	s := &a.loadStudio
 	if s.selected < 0 || s.selected >= len(s.doc.Scenes) {
@@ -1067,29 +1076,38 @@ func (a *App) loadStudioSetup(c ui.C) {
 	}
 	sc := &s.doc.Scenes[s.selected]
 	split := c.Bounds().Width >= studioLoadColumnMin*2+Space4
-	ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).FillHeight().Scrollbars().Children(func() {
-		ui.Column(c).FillWidth().Pad(Space3).Gap(Space3).Children(func() {
-			a.studioNameSection(c, sc)
-			if split {
-				ui.Row(c).FillWidth().Shrink(0).Gap(Space3).Items(ui.Stretch).Children(func() {
-					a.studioSetupCard(c, true, func() { a.studioAPISection(c, sc) })
-					a.studioSetupCard(c, true, func() { a.studioLoadSection(c, sc) })
-				})
-			} else {
-				a.studioSetupCard(c, false, func() { a.studioAPISection(c, sc) })
-				a.studioSetupCard(c, false, func() { a.studioLoadSection(c, sc) })
-			}
-			a.studioPreviewSections(c, sc)
-		})
+	ui.Column(c).Grow(1).MinHeight(0).FillWidth().FillHeight().Pad(Space3).Gap(Space3).Children(func() {
+		a.studioNameSection(c, sc)
+		if split {
+			ui.Row(c).FillWidth().Shrink(0).Gap(Space3).Items(ui.Stretch).Children(func() {
+				a.studioSetupCard(c, true, func() { a.studioAPISection(c, sc) })
+				a.studioSetupCard(c, true, func() { a.studioLoadSection(c, sc) })
+			})
+		} else {
+			a.studioSetupCard(c, false, func() { a.studioAPISection(c, sc) })
+			a.studioSetupCard(c, false, func() { a.studioLoadSection(c, sc) })
+		}
+		a.studioPreviewSections(c, sc)
 	})
 }
 
 func (a *App) studioNameSection(c ui.C, sc *studioScene) {
 	theme, l := c.Theme(), &a.S.LoadTestPro
+	tg := studioThreadGroup(*sc)
+	apis := len(studioSendableAPIs(*sc))
 	ui.Column(c).FillWidth().Shrink(0).Gap(Space1).Children(func() {
-		// the scene name is the page title of the setup pane, at the same size
-		// as the sidebar's own header.
-		ui.Wrap(c, sc.Name).FillWidth().Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeL)
+		// the scene name stays the page title; the plan reads as text beside it,
+		// in the space above the cards, rather than as fields under the curve.
+		ui.Row(c).FillWidth().Gap(Space4).Items(ui.Center).Children(func() {
+			ui.Wrap(c, sc.Name).Grow(1).MinWidth(Space6 * 6).Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeL)
+			ui.Row(c).Shrink(0).Gap(Space2).Items(ui.Center).Children(func() {
+				ui.Text(c, studioPlanLine(l, *sc)).Muted().Shrink(1).MinWidth(0).Ellipsis()
+				ui.Text(c, "·").Muted().Shrink(0)
+				ui.Text(c, l.PeakUsers+" "+strconv.Itoa(tg.MaxConcurrency())+" "+l.UnitUsers).Muted().Shrink(0)
+				ui.Text(c, "·").Muted().Shrink(0)
+				ui.Text(c, l.APISection+" "+strconv.Itoa(apis)+" "+l.ColAPI).Muted().Shrink(0)
+			})
+		})
 	})
 	issues := studioSceneIssues(l, sc)
 	if len(issues) > 0 && len(studioSendableAPIs(*sc)) > 0 {
@@ -1104,10 +1122,12 @@ func (a *App) studioNameSection(c ui.C, sc *studioScene) {
 // the row evenly, so a long URL or an extra field cannot move the divider.
 func (a *App) studioSetupCard(c ui.C, paired bool, body func()) {
 	theme := c.Theme()
-	box := ui.Column(c).FillHeight().Pad(Space3).Gap(Space2).MinWidth(0).
+	box := ui.Column(c).Pad(Space3).Gap(Space2).MinWidth(0).
 		Border(1, theme.Border.WithAlpha(0.7)).Radius(theme.Metrics.RadiusControl)
 	if paired {
-		box = box.Basis(0).Grow(1).Shrink(1)
+		// basis 0 splits the row in half. FillHeight paints the border across
+		// the row, which is as tall as the load form and no taller.
+		box = box.Basis(0).Grow(1).Shrink(1).FillHeight()
 	} else {
 		box = box.FillWidth()
 	}
@@ -1124,14 +1144,16 @@ func (a *App) studioAPISection(c ui.C, sc *studioScene) {
 			})
 		}
 	})
-	if len(sc.APIs) == 0 {
-		ui.Text(c, l.APIEmpty).Muted()
-		return
-	}
-	ui.Column(c).FillWidth().Shrink(0).Gap(Space1).Children(func() {
-		for i := range sc.APIs {
-			a.studioAPIRow(c, sc, i)
+	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Scrollbars().Children(func() {
+		if len(sc.APIs) == 0 {
+			ui.Text(c, l.APIEmpty).Muted()
+			return
 		}
+		ui.Column(c).FillWidth().Shrink(0).Gap(Space1).Children(func() {
+			for i := range sc.APIs {
+				a.studioAPIRow(c, sc, i)
+			}
+		})
 	})
 }
 
@@ -1159,44 +1181,46 @@ func (a *App) studioAPIRow(c ui.C, sc *studioScene, index int) {
 				})
 			}
 		})
-		ui.Row(c).Shrink(0).Gap(Space1).Items(ui.Center).Children(func() {
+		ui.Row(c).Shrink(0).Gap(Space1).Items(ui.Center).Hit(ui.ID(c), l.WaitHint).Tooltip(l.WaitHint).Children(func() {
 			ui.Text(c, l.Wait).Muted().Shrink(0)
-			ui.Row(c).Width(Space6 * 3).Shrink(0).Children(func() {
+			ui.Row(c).Width(Space6 * 2).Shrink(0).Children(func() {
 				a.studioNumber(c, l.Wait, &api.WaitMs, "0")
 			})
 			ui.Text(c, "ms").Muted().Shrink(0)
 		})
 		scene, at := sc, index
-		if ui.Button(c, l.OpenInEditor).Icon(icons.ExternalLink).IconOnly().Ghost().Tooltip(l.OpenInEditorHint).Clicked() {
-			c.After(func() { a.studioJumpToAPI(scene, at) })
-		}
-		up := ui.Button(c, l.MoveUp).Icon(icons.ChevronUp).IconOnly().Ghost().Tooltip(l.MoveUp)
-		if index == 0 {
-			up = up.Disabled(true)
-		}
-		if up.Clicked() {
-			c.After(func() {
-				if index > 0 {
-					sc.APIs[index-1], sc.APIs[index] = sc.APIs[index], sc.APIs[index-1]
-				}
-			})
-		}
-		down := ui.Button(c, l.MoveDown).Icon(icons.ChevronDown).IconOnly().Ghost().Tooltip(l.MoveDown)
-		if index == len(sc.APIs)-1 {
-			down = down.Disabled(true)
-		}
-		if down.Clicked() {
-			c.After(func() {
-				if index < len(sc.APIs)-1 {
-					sc.APIs[index+1], sc.APIs[index] = sc.APIs[index], sc.APIs[index+1]
-				}
-			})
-		}
-		if ui.Button(c, l.RemoveAPI).Icon(icons.Trash2).IconOnly().Ghost().Tooltip(l.RemoveAPI).Clicked() {
-			c.After(func() {
-				sc.APIs = append(sc.APIs[:index], sc.APIs[index+1:]...)
-			})
-		}
+		ui.Row(c).Shrink(0).Items(ui.Center).Children(func() {
+			if ui.Button(c, l.OpenInEditor).Icon(icons.ExternalLink).IconOnly().Ghost().Size(Space6, Space6).Tooltip(l.OpenInEditorHint).Clicked() {
+				c.After(func() { a.studioJumpToAPI(scene, at) })
+			}
+			up := ui.Button(c, l.MoveUp).Icon(icons.ChevronUp).IconOnly().Ghost().Size(Space6, Space6).Tooltip(l.MoveUp)
+			if index == 0 {
+				up = up.Disabled(true)
+			}
+			if up.Clicked() {
+				c.After(func() {
+					if index > 0 {
+						sc.APIs[index-1], sc.APIs[index] = sc.APIs[index], sc.APIs[index-1]
+					}
+				})
+			}
+			down := ui.Button(c, l.MoveDown).Icon(icons.ChevronDown).IconOnly().Ghost().Size(Space6, Space6).Tooltip(l.MoveDown)
+			if index == len(sc.APIs)-1 {
+				down = down.Disabled(true)
+			}
+			if down.Clicked() {
+				c.After(func() {
+					if index < len(sc.APIs)-1 {
+						sc.APIs[index+1], sc.APIs[index] = sc.APIs[index], sc.APIs[index+1]
+					}
+				})
+			}
+			if ui.Button(c, l.RemoveAPI).Icon(icons.Trash2).IconOnly().Ghost().Size(Space6, Space6).Tooltip(l.RemoveAPI).Clicked() {
+				c.After(func() {
+					sc.APIs = append(sc.APIs[:index], sc.APIs[index+1:]...)
+				})
+			}
+		})
 	})
 }
 
@@ -1206,7 +1230,7 @@ func (a *App) studioLoadSection(c ui.C, sc *studioScene) {
 	modes := []loadtest.LoadMode{loadtest.ModeFixed, loadtest.ModeRampUp, loadtest.ModeStairs, loadtest.ModeSpike}
 	names := []string{l.ModeFixed, l.ModeRamp, l.ModeStairs, l.ModeSpike}
 	descs := []string{l.ModeDescFixed, l.ModeDescRamp, l.ModeDescStairs, l.ModeDescSpike}
-	ui.Row(c).FillWidth().Shrink(1).MinWidth(0).Gap(Space1).Children(func() {
+	ui.Row(c).FillWidth().Shrink(0).MinWidth(0).Gap(Space1).Children(func() {
 		for i, mode := range modes {
 			chosen, name := mode, names[i]
 			btn := ui.Button(c.KeyInt(i), name).Tooltip(descs[i])
@@ -1231,7 +1255,7 @@ func (a *App) studioLoadSection(c ui.C, sc *studioScene) {
 	}
 	for start := 0; start < len(fields); start += perRow {
 		end := min(start+perRow, len(fields))
-		ui.Row(c.KeyInt(start)).FillWidth().Shrink(1).MinWidth(0).Gap(Space3).Items(ui.Start).Children(func() {
+		ui.Row(c.KeyInt(start)).FillWidth().Shrink(0).MinWidth(0).Gap(Space3).Items(ui.Start).Children(func() {
 			for _, p := range fields[start:end] {
 				a.studioParamField(c, p)
 			}
@@ -1240,13 +1264,21 @@ func (a *App) studioLoadSection(c ui.C, sc *studioScene) {
 			}
 		})
 	}
+	// fixed mode has one row of fields; stairs and spike have three. The spare
+	// rows keep the card the same height so the curve stays put.
+	rows := (len(fields) + perRow - 1) / perRow
+	for extra := rows; extra < studioFieldRows; extra++ {
+		ui.Row(c.KeyInt(100 + extra)).FillWidth().Shrink(0).Children(func() {
+			studioParamSpacer(c, theme)
+		})
+	}
 	presets := []struct {
 		name       string
 		users, sec int
 	}{
 		{l.PresetDaily, 5, 30}, {l.PresetSmall, 20, 60}, {l.PresetPeak, 100, 300},
 	}
-	ui.Row(c).FillWidth().Shrink(1).MinWidth(0).Gap(Space2).Items(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Shrink(0).MinWidth(0).Gap(Space2).Items(ui.Center).Children(func() {
 		ui.Text(c, l.Presets).FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
 		apis := len(studioSendableAPIs(*sc))
 		for i, preset := range presets {
@@ -1260,7 +1292,18 @@ func (a *App) studioLoadSection(c ui.C, sc *studioScene) {
 			}
 		}
 	})
-	ui.Wrap(c, l.GraceHint).FillWidth().MinWidth(0).FontSize(theme.Metrics.FontSizeS).Muted()
+	ui.Wrap(c, l.GraceHint).FillWidth().MinWidth(0).Shrink(0).FontSize(theme.Metrics.FontSizeS).Muted()
+}
+
+// studioParamSpacer is one empty setting row, the same height as a field that
+// has no error, so a shorter mode still holds the card open.
+func studioParamSpacer(c ui.C, theme *ui.Theme) {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
+		// a label's line box is the body size plus the same leading the
+		// text engine adds, so this empty row matches a real field.
+		ui.Spacer(c).Height(theme.Metrics.FontSizeM + 7)
+		ui.Spacer(c).Height(theme.Metrics.ControlHeight)
+	})
 }
 
 func (a *App) studioParamField(c ui.C, p studioParam) {
@@ -1338,27 +1381,21 @@ func studioModeName(l *i18n.LoadTestPro, mode loadtest.LoadMode) string {
 
 func (a *App) studioPreviewSections(c ui.C, sc *studioScene) {
 	l := &a.S.LoadTestPro
-	studioSectionHeader(c, l.CurveTitle, l.CurveHint, func() {
-		ui.Text(c, studioModeName(l, sc.Mode)).Muted()
-	})
-	a.studioCurve(c, *sc)
-}
-
-func studioPreviewStat(c ui.C, text string) {
-	theme := c.Theme()
-	ui.Row(c).Grow(1).MinWidth(0).Height(theme.Metrics.ControlHeight).PadX(Space2).Items(ui.Center).
-		Background(theme.Muted.WithAlpha(0.55)).Radius(theme.Metrics.RadiusControl).
-		Border(1, theme.Border.WithAlpha(0.45)).Children(func() {
-		ui.Text(c, text).Grow(1).MinWidth(0).Ellipsis()
+	ui.Column(c).Grow(1).MinHeight(0).FillWidth().Gap(Space2).Children(func() {
+		studioSectionHeader(c, l.CurveTitle, l.CurveHint, func() {
+			ui.Text(c, studioModeName(l, sc.Mode)).Muted()
+		})
+		a.studioCurve(c, *sc)
 	})
 }
 
 // studioCurve plots the scene with the engine's own scheduler, so the preview and the
 // run agree. Every second is a horizontal run that ends where its riser starts, which
 // keeps stair corners connected at any width, and the axis keeps PreviewAxisMax's
-// headroom so a fixed line never sits on the border.
+// headroom so a fixed line never sits on the border. The plot grows into the space
+// under the cards, down to the page padding.
 func (a *App) studioCurve(c ui.C, sc studioScene) {
-	theme, l := c.Theme(), &a.S.LoadTestPro
+	l := &a.S.LoadTestPro
 	tg := studioThreadGroup(sc)
 	span := sc.DurSec
 	if span < 1 {
@@ -1366,75 +1403,75 @@ func (a *App) studioCurve(c ui.C, sc studioScene) {
 	}
 	axis := loadtest.PreviewAxisMax(tg.MaxConcurrency())
 	phases := loadtest.PreviewPhaseSeconds(tg)
-	chartH := Space6 * 9
-	ui.Row(c).FillWidth().Shrink(0).Gap(Space1).Items(ui.Start).Children(func() {
-		ui.Column(c).Height(chartH).Shrink(0).Items(ui.End).Children(func() {
-			ui.Text(c, strconv.Itoa(axis)+" "+l.UnitUsers).FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
-			ui.Spacer(c).Grow(1)
-			ui.Text(c, strconv.Itoa(axis/2)).FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
-			ui.Spacer(c).Grow(1)
-			ui.Text(c, "0").FontSize(theme.Metrics.FontSizeS).Muted().Shrink(0)
+	a.studioCurvePlot(c, l, tg, span, axis, phases)
+}
+
+func (a *App) studioCurvePlot(c ui.C, l *i18n.LoadTestPro, tg loadtest.ThreadGroup, span, axis int, phases []int) {
+	s := &a.loadStudio
+	ui.Control(c, l.CurveTitle, a.studioChartHandlers(&s.previewPtr)).Grow(1).MinHeight(Space6 * 6).FillWidth().
+		Draw(func(d *ui.DrawContext) {
+			a.paintPreviewChart(d, &s.previewPtr, l, tg, span, axis, phases)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(Space2).Children(func() {
-			ui.Slot(c).FillWidth().Height(chartH).Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).
-				Draw(func(d *ui.DrawContext) {
-					r := d.Rect.Inset(gfx.Insets{Top: Space2, Right: Space2, Bottom: Space2, Left: Space2})
-					if r.Width <= 4 || r.Height <= 4 {
-						return
-					}
-					for _, frac := range []float32{0, 0.5, 1} {
-						d.Canvas.Fill(gfx.Rect{X: r.X, Y: r.Y + r.Height*frac, Width: r.Width, Height: 1}, theme.Border.WithAlpha(0.7))
-					}
-					if len(phases) <= studioMaxPhaseMarks {
-						for _, sec := range phases {
-							x := r.X + r.Width*float32(sec)/float32(span)
-							d.Canvas.Fill(gfx.Rect{X: x, Y: r.Y, Width: 1, Height: r.Height}, theme.Primary.WithAlpha(0.22))
-						}
-					}
-					samples := int(r.Width)
-					if samples > 400 {
-						samples = 400
-					}
-					if samples < 8 {
-						return
-					}
-					yOf := func(vu int) float32 {
-						return r.Y + r.Height - r.Height*float32(vu)/float32(axis)
-					}
-					prevX := r.X
-					prevY := yOf(loadtest.ComputeTargetVUs(tg, 0))
-					for i := 1; i <= samples; i++ {
-						x := r.X + r.Width*float32(i)/float32(samples)
-						sec := span * i / samples
-						y := yOf(loadtest.ComputeTargetVUs(tg, time.Duration(sec)*time.Second))
-						d.Canvas.Fill(gfx.Rect{X: prevX, Y: prevY, Width: max(1, x-prevX), Height: 2}, theme.Primary)
-						if y != prevY {
-							lo, hi := prevY, y
-							if hi < lo {
-								lo, hi = hi, lo
-							}
-							d.Canvas.Fill(gfx.Rect{X: x - 1, Y: lo, Width: 2, Height: max(1, hi-lo)}, theme.Primary)
-						}
-						prevX, prevY = x, y
-					}
-				})
-			ui.Row(c).FillWidth().Shrink(0).Children(func() {
-				ui.Text(c, "0 "+l.UnitSeconds).FontSize(theme.Metrics.FontSizeS).Muted()
-				ui.Spacer(c).Grow(1)
-				if span >= 8 {
-					ui.Text(c, strconv.Itoa(span/2)+" "+l.UnitSeconds).FontSize(theme.Metrics.FontSizeS).Muted()
-					ui.Spacer(c).Grow(1)
+}
+
+func (a *App) paintPreviewChart(d *ui.DrawContext, ptr *studioChartPtr, l *i18n.LoadTestPro, tg loadtest.ThreadGroup, span, axis int, phases []int) {
+	theme := d.Theme
+	ax := paintStudioAxes(d, float64(axis), span, strconv.Itoa)
+	ptr.plot, ptr.xEnd = ax.plot, ax.xEnd
+	if ptr.active && !d.State.Hovered && !d.State.Pressed {
+		ptr.active = false
+	}
+	plot := ax.plot
+	if len(phases) <= studioMaxPhaseMarks {
+		for _, sec := range phases {
+			if sec < 0 || sec > span {
+				continue
+			}
+			x := ax.xOf(sec)
+			d.Canvas.Fill(gfx.Rect{X: x, Y: plot.Y, Width: 1, Height: plot.Height}, theme.Primary.WithAlpha(0.22))
+		}
+	}
+	samples := int(plot.Width)
+	if samples > 400 {
+		samples = 400
+	}
+	if samples >= 8 && span > 0 {
+		yOf := func(vu int) float32 { return ax.yOf(float64(vu)) }
+		prevX := ax.xOf(0)
+		prevY := yOf(loadtest.ComputeTargetVUs(tg, 0))
+		for i := 1; i <= samples; i++ {
+			sec := span * i / samples
+			if sec > span {
+				sec = span
+			}
+			x := ax.xOf(sec)
+			y := yOf(loadtest.ComputeTargetVUs(tg, time.Duration(sec)*time.Second))
+			d.Canvas.Fill(gfx.Rect{X: prevX, Y: prevY, Width: max(1, x-prevX), Height: 2}, theme.Primary)
+			if y != prevY {
+				lo, hi := prevY, y
+				if hi < lo {
+					lo, hi = hi, lo
 				}
-				ui.Text(c, strconv.Itoa(span)+" "+l.UnitSeconds).FontSize(theme.Metrics.FontSizeS).Muted()
-			})
-			apis := len(studioSendableAPIs(sc))
-			ui.Row(c).FillWidth().Shrink(0).Gap(Space2).Children(func() {
-				studioPreviewStat(c, studioPlanLine(l, sc))
-				studioPreviewStat(c, l.PeakUsers+"  "+strconv.Itoa(tg.MaxConcurrency())+" "+l.UnitUsers)
-				studioPreviewStat(c, l.APISection+"  "+strconv.Itoa(apis)+" "+l.ColAPI)
-			})
-		})
-	})
+				d.Canvas.Fill(gfx.Rect{X: x - 1, Y: lo, Width: 2, Height: max(1, hi-lo)}, theme.Primary)
+			}
+			prevX, prevY = x, y
+		}
+	}
+	unit := l.UnitUsers + " / " + l.UnitSeconds
+	font := theme.Metrics.FontSizeS
+	uw := d.Canvas.TextWidth(unit, font)
+	d.Canvas.Label(unit, gfx.Rect{X: plot.X + plot.Width - uw - Space2, Y: plot.Y + Space1, Width: uw, Height: font + 7},
+		gfx.TextStyle{Size: font, Color: theme.MutedForeground})
+	if !ptr.active {
+		return
+	}
+	sec := ptr.sec
+	if sec > span {
+		sec = span
+	}
+	vu := loadtest.ComputeTargetVUs(tg, time.Duration(sec)*time.Second)
+	paintStudioReadout(d, plot, ax.xOf(sec), ax.yOf(float64(vu)), theme.Primary,
+		strconv.Itoa(sec)+" "+l.UnitSeconds+" · "+strconv.Itoa(vu)+" "+l.UnitUsers)
 }
 
 func (a *App) loadStudioResults(c ui.C) {
@@ -1608,7 +1645,7 @@ func (a *App) studioTrend(c ui.C, rep *loadtest.Report) {
 		}
 		if c.Bounds().Width-studioSidebarWidth < Space6*40 {
 			for _, i := range visible {
-				a.studioMetricChart(c.KeyInt(i), rep, metrics[i])
+				a.studioMetricChart(c.KeyInt(i), rep, metrics[i], i)
 			}
 			return
 		}
@@ -1617,123 +1654,410 @@ func (a *App) studioTrend(c ui.C, rep *loadtest.Report) {
 		for pair := 0; pair < len(visible); pair += 2 {
 			first := visible[pair]
 			ui.Row(c.KeyInt(pair)).FillWidth().Shrink(0).Gap(Space4).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.studioMetricChart(c, rep, metrics[first]) })
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.studioMetricChart(c, rep, metrics[first], first) })
 				if pair+1 < len(visible) {
 					second := visible[pair+1]
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.studioMetricChart(c, rep, metrics[second]) })
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.studioMetricChart(c, rep, metrics[second], second) })
 				}
 			})
 		}
 	})
 }
 
-// studioMetricChart draws one metric's per-second line with its own axis.
-func (a *App) studioMetricChart(c ui.C, rep *loadtest.Report, m studioMetric) {
+// studioMetricChart draws one metric's per-second line. The axis ticks and the
+// hover readout live in the chart itself.
+func (a *App) studioMetricChart(c ui.C, rep *loadtest.Report, m studioMetric, index int) {
 	theme, l := c.Theme(), &a.S.LoadTestPro
-	sampled := len(rep.Trend) >= 2
-	maxV := 0.0
-	for _, p := range rep.Trend {
-		if v := m.value(p); v > maxV {
-			maxV = v
-		}
-	}
-	// a series that never leaves zero keeps a zero axis. Forcing a top of 1
-	// made an all-clear error rate look like a 0-to-1 scale with no data.
-	flat := sampled && maxV <= 0
-	if maxV <= 0 {
-		maxV = 1
-	}
+	s := &a.loadStudio
 	ui.Column(c).FillWidth().Shrink(0).Gap(Space1).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
 			ui.Text(c, m.name).FontSize(theme.Metrics.FontSizeS).Weight(themes.WeightSemibold).Ellipsis()
 		})
-		ui.Row(c).FillWidth().Height(Space6 * 6).Gap(Space1).Children(func() {
-			// the axis labels take only the width their text needs, so no dead
-			// strip sits between them and the chart box.
-			ui.Column(c).Shrink(0).FillHeight().Children(func() {
-				top := "—"
-				if sampled {
-					top = "0"
-					if !flat {
-						top = m.format(maxV)
-					}
-				}
-				ui.Text(c, top).FontSize(theme.Metrics.FontSizeS).Muted()
-				ui.Spacer(c)
-				ui.Text(c, "0").FontSize(theme.Metrics.FontSizeS).Muted()
+		if len(rep.Trend) < 2 {
+			ui.Row(c).FillWidth().Height(Space6 * 6).Items(ui.Center).Justify(ui.Center).
+				Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Children(func() {
+				ui.Wrap(c, l.TrendEmpty).Muted().FontSize(theme.Metrics.FontSizeS)
 			})
-			chart := ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Justify(ui.Center).
-				Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).
-				Draw(func(d *ui.DrawContext) {
-					r := d.Rect.Inset(gfx.Insets{Top: Space2, Right: Space2, Bottom: Space2, Left: Space2})
-					if !sampled || r.Width <= 4 || r.Height <= 4 {
-						return
-					}
-					for _, frac := range []float32{0, 0.5, 1} {
-						d.Canvas.Fill(gfx.Rect{X: r.X, Y: r.Y + r.Height*frac, Width: r.Width, Height: 1}, theme.Border.WithAlpha(0.7))
-					}
-					drawStudioLine(d, r, rep.Trend, func(p loadtest.TrendPoint) float32 { return float32(m.value(p) / maxV) }, m.color)
-				})
-			if !sampled {
-				chart.Children(func() {
-					ui.Wrap(c, l.TrendEmpty).Muted().FontSize(theme.Metrics.FontSizeS)
-				})
-			}
-		})
-		ui.Row(c).FillWidth().Shrink(0).Gap(Space1).Children(func() {
-			start, end := studioTrendClock(rep)
-			ui.Text(c, start).FontSize(theme.Metrics.FontSizeS).Muted()
-			ui.Spacer(c).Grow(1)
-			if sampled {
-				ui.Text(c, end).FontSize(theme.Metrics.FontSizeS).Muted()
-			}
+			return
+		}
+		ui.Control(c, m.name, a.studioChartHandlers(&s.trendPtr[index])).FillWidth().Height(Space6 * 8).Draw(func(d *ui.DrawContext) {
+			a.paintTrendChart(d, &s.trendPtr[index], rep, m)
 		})
 	})
 }
 
-// studioTrendClock labels the axis with the wall clock of the first and last
-// sample. An unstarted report falls back to a relative second count.
-func studioTrendClock(rep *loadtest.Report) (start, end string) {
-	if rep.StartedAt.IsZero() || len(rep.Trend) == 0 {
-		return "0", "0"
-	}
-	from := rep.StartedAt.Local()
-	last := rep.Trend[len(rep.Trend)-1].Second
-	to := from.Add(time.Duration(last) * time.Second)
-	return from.Format("15:04:05"), to.Format("15:04:05")
+// studioChartPtr remembers one chart's plot between paints so a pointer move
+// can name the second under the cursor. The handlers stay on the state: a
+// function built during paint would allocate every frame.
+type studioChartPtr struct {
+	handlers ui.Handlers
+	bound    bool
+	plot     gfx.Rect
+	xEnd     int
+	active   bool
+	sec      int
 }
 
-// drawStudioLine connects samples with short fills because the canvas has no stroke.
-func drawStudioLine(d *ui.DrawContext, r gfx.Rect, pts []loadtest.TrendPoint, value func(loadtest.TrendPoint) float32, color ui.Color) {
-	last := len(pts) - 1
-	if last < 1 {
-		return
+func (a *App) studioChartHandlers(p *studioChartPtr) *ui.Handlers {
+	if !p.bound {
+		p.bound = true
+		p.handlers.Pointer = func(e gfx.PointerEvent) gfx.EventResult { return studioChartPointer(p, e) }
 	}
-	step := 1
-	if columns := int(r.Width); columns > 0 && last > columns {
-		step = last / columns
-	}
-	if step < 1 {
-		step = 1
-	}
-	point := func(i int) (float32, float32) {
-		v := value(pts[i])
-		if v < 0 {
-			v = 0
+	return &p.handlers
+}
+
+func studioChartPointer(p *studioChartPtr, e gfx.PointerEvent) gfx.EventResult {
+	switch e.Kind {
+	case gfx.PointerExit:
+		if !p.active {
+			return gfx.EventResult{}
 		}
-		if v > 1 {
-			v = 1
+		p.active = false
+		return gfx.EventResult{Repaint: true}
+	case gfx.PointerMove, gfx.PointerDown:
+		sec, ok := p.secAt(e.X, e.Y)
+		if !ok {
+			if !p.active {
+				return gfx.EventResult{}
+			}
+			p.active = false
+			return gfx.EventResult{Repaint: true}
 		}
-		return r.X + r.Width*float32(i)/float32(last), r.Y + r.Height - r.Height*v
+		if p.active && p.sec == sec {
+			return gfx.EventResult{}
+		}
+		p.active, p.sec = true, sec
+		return gfx.EventResult{Repaint: true}
+	default:
+		return gfx.EventResult{}
 	}
-	prevX, prevY := point(0)
-	for i := step; i < last; i += step {
-		x, y := point(i)
-		studioStroke(d, prevX, prevY, x, y, color)
+}
+
+// secAt is the second under a canvas point, using the plot from the last paint.
+// The axes and the margin around the plot do not count: leaving the grid hides
+// the readout.
+func (p *studioChartPtr) secAt(x, y float32) (int, bool) {
+	if p.xEnd <= 0 || p.plot.Width <= 1 || p.plot.Height <= 1 ||
+		x < p.plot.X || x > p.plot.X+p.plot.Width || y < p.plot.Y || y > p.plot.Y+p.plot.Height {
+		return 0, false
+	}
+	sec := int(math.Round(float64((x-p.plot.X)/p.plot.Width) * float64(p.xEnd)))
+	if sec < 0 {
+		sec = 0
+	}
+	if sec > p.xEnd {
+		sec = p.xEnd
+	}
+	return sec, true
+}
+
+// studioAxes is the plot rectangle after the tick labels have taken their gutters.
+type studioAxes struct {
+	plot gfx.Rect
+	yTop float64
+	xEnd int
+}
+
+func (ax studioAxes) xOf(sec int) float32 {
+	if ax.xEnd <= 0 {
+		return ax.plot.X
+	}
+	return ax.plot.X + ax.plot.Width*float32(sec)/float32(ax.xEnd)
+}
+
+func (ax studioAxes) yOf(v float64) float32 {
+	if ax.yTop <= 0 {
+		return ax.plot.Y + ax.plot.Height
+	}
+	f := v / ax.yTop
+	if f < 0 {
+		f = 0
+	}
+	if f > 1 {
+		f = 1
+	}
+	return ax.plot.Y + ax.plot.Height - ax.plot.Height*float32(f)
+}
+
+// paintStudioAxes lays out a nice 1-2-5 step on both axes and paints the ticks.
+// formatX labels a second offset; yMax of zero stays a single zero tick.
+func paintStudioAxes(d *ui.DrawContext, yMax float64, spanSec int, formatX func(int) string) studioAxes {
+	theme := d.Theme
+	font := theme.Metrics.FontSizeS
+	rowH := font + 7
+	canvas := d.Canvas
+	topInset := rowH / 2
+	bottomInset := rowH + Space2
+	height := d.Rect.Height - topInset - bottomInset
+	if height < Space6*2 {
+		height = d.Rect.Height * 0.6
+		topInset = Space2
+		bottomInset = d.Rect.Height - topInset - height
+	}
+	ySlots := int(height / (rowH + Space2))
+	if ySlots < 2 {
+		ySlots = 2
+	}
+	if ySlots > 5 {
+		ySlots = 5
+	}
+	yTop, yStep := studioAxisScale(yMax, ySlots)
+	var yTicks [8]float64
+	yn := studioFillTicks(yTop, yStep, yTicks[:])
+	yWidth := float32(0)
+	var yText [8]string
+	for i := 0; i < yn; i++ {
+		yText[i] = studioTickLabel(yTicks[i], yStep)
+		yWidth = max(yWidth, canvas.TextWidth(yText[i], font))
+	}
+	left := yWidth + Space2
+	right := float32(Space2)
+	plot := gfx.Rect{X: d.Rect.X + left, Y: d.Rect.Y + topInset, Width: d.Rect.Width - left - right, Height: height}
+	if plot.Width < 1 {
+		plot.Width = 1
+	}
+	xLabelW := canvas.TextWidth(formatX(spanSec), font)
+	xSlots := int(plot.Width / (xLabelW + Space4))
+	if xSlots < 2 {
+		xSlots = 2
+	}
+	if xSlots > 6 {
+		xSlots = 6
+	}
+	var xTicks [8]int
+	xEnd, xn := studioTimeAxis(spanSec, xSlots, xTicks[:])
+	grid := theme.Border.WithAlpha(0.7)
+	for i := 0; i < yn; i++ {
+		y := plot.Y + plot.Height
+		if yTop > 0 {
+			y = plot.Y + plot.Height - plot.Height*float32(yTicks[i]/yTop)
+		}
+		canvas.Fill(gfx.Rect{X: plot.X, Y: y, Width: plot.Width, Height: 1}, grid)
+		canvas.LabelAligned(yText[i], gfx.Rect{X: d.Rect.X, Y: y - rowH/2, Width: yWidth, Height: rowH},
+			gfx.TextStyle{Size: font, Color: theme.MutedForeground}, gfx.AlignRight)
+	}
+	for i := 0; i < xn; i++ {
+		x := plot.X + plot.Width*float32(xTicks[i])/float32(max(xEnd, 1))
+		canvas.Fill(gfx.Rect{X: x, Y: plot.Y, Width: 1, Height: plot.Height}, grid.WithAlpha(0.45))
+		text := formatX(xTicks[i])
+		w := min(canvas.TextWidth(text, font)+2, plot.Width)
+		// keep the label inside the plot so the origin does not cover the y-axis zero.
+		lx := min(max(x-w/2, plot.X), plot.X+plot.Width-w)
+		canvas.LabelCenter(text, gfx.Rect{X: lx, Y: plot.Y + plot.Height + Space1, Width: w, Height: rowH},
+			gfx.TextStyle{Size: font, Color: theme.MutedForeground})
+	}
+	canvas.RoundedOutline(plot, theme.Metrics.RadiusControl, 1, theme.Border)
+	return studioAxes{plot: plot, yTop: yTop, xEnd: xEnd}
+}
+
+func (a *App) paintTrendChart(d *ui.DrawContext, ptr *studioChartPtr, rep *loadtest.Report, m studioMetric) {
+	maxV := 0.0
+	span := 0
+	for _, p := range rep.Trend {
+		if v := m.value(p); v > maxV {
+			maxV = v
+		}
+		if p.Second > span {
+			span = p.Second
+		}
+	}
+	formatX := func(sec int) string {
+		if rep.StartedAt.IsZero() {
+			return strconv.Itoa(sec)
+		}
+		return rep.StartedAt.Local().Add(time.Duration(sec) * time.Second).Format("15:04:05")
+	}
+	ax := paintStudioAxes(d, maxV, span, formatX)
+	ptr.plot, ptr.xEnd = ax.plot, ax.xEnd
+	if ptr.active && !d.State.Hovered && !d.State.Pressed {
+		ptr.active = false
+	}
+	last := len(rep.Trend) - 1
+	prevX, prevY := ax.xOf(rep.Trend[0].Second), ax.yOf(m.value(rep.Trend[0]))
+	for i := 1; i <= last; i++ {
+		x, y := ax.xOf(rep.Trend[i].Second), ax.yOf(m.value(rep.Trend[i]))
+		studioStroke(d, prevX, prevY, x, y, m.color)
 		prevX, prevY = x, y
 	}
-	endX, endY := point(last)
-	studioStroke(d, prevX, prevY, endX, endY, color)
+	if !ptr.active {
+		return
+	}
+	point, ok := studioTrendAt(rep.Trend, ptr.sec)
+	if !ok {
+		return
+	}
+	x, y := ax.xOf(point.Second), ax.yOf(m.value(point))
+	paintStudioReadout(d, ax.plot, x, y, m.color, formatX(point.Second)+" · "+m.format(m.value(point)))
+}
+
+func studioTrendAt(pts []loadtest.TrendPoint, sec int) (loadtest.TrendPoint, bool) {
+	if len(pts) == 0 {
+		return loadtest.TrendPoint{}, false
+	}
+	best := 0
+	bestD := pts[0].Second - sec
+	if bestD < 0 {
+		bestD = -bestD
+	}
+	for i := 1; i < len(pts); i++ {
+		d := pts[i].Second - sec
+		if d < 0 {
+			d = -d
+		}
+		if d < bestD {
+			best, bestD = i, d
+		}
+	}
+	return pts[best], true
+}
+
+// studioNiceStep is the 1, 2 or 5 × 10^n step that splits span into about
+// intervals pieces.
+func studioNiceStep(span float64, intervals int) float64 {
+	if !(span > 0) || intervals < 1 || math.IsInf(span, 0) {
+		return 1
+	}
+	raw := span / float64(intervals)
+	exponent := math.Floor(math.Log10(raw))
+	scale := math.Pow(10, exponent)
+	fraction := raw / scale
+	switch {
+	case fraction <= 1.5:
+		fraction = 1
+	case fraction <= 3:
+		fraction = 2
+	case fraction <= 7:
+		fraction = 5
+	default:
+		fraction = 10
+	}
+	return fraction * scale
+}
+
+// studioCeilNice rounds v up to an integer 1-2-5 step, and never below 1.
+func studioCeilNice(v float64) int {
+	if v <= 1 {
+		return 1
+	}
+	n := int(math.Ceil(studioNiceStep(v, 1) - 1e-6))
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
+// studioAxisScale rounds a positive max up onto a whole step. Zero stays a
+// flat axis so an all-clear series is not drawn against a fake 0-to-1 scale.
+func studioAxisScale(max float64, slots int) (top, step float64) {
+	if !(max > 0) || slots < 1 {
+		return 0, 0
+	}
+	step = studioNiceStep(max, slots)
+	if !(step > 0) {
+		step = 1
+	}
+	top = math.Ceil(max/step-1e-9) * step
+	if top < step {
+		top = step
+	}
+	return top, step
+}
+
+func studioFillTicks(top, step float64, dst []float64) int {
+	if len(dst) == 0 {
+		return 0
+	}
+	if !(step > 0) || !(top > 0) {
+		dst[0] = 0
+		return 1
+	}
+	n := 0
+	for i := 0; n < len(dst); i++ {
+		v := float64(i) * step
+		if v > top+step*1e-4 {
+			break
+		}
+		dst[n] = v
+		n++
+	}
+	if n == 0 {
+		dst[0] = 0
+		return 1
+	}
+	return n
+}
+
+// studioTimeAxis picks a whole-second step and rounds the span up so the last
+// tick lands on it. Ticks are written into dst.
+func studioTimeAxis(span, slots int, dst []int) (end, n int) {
+	if len(dst) == 0 {
+		return 0, 0
+	}
+	if span < 1 {
+		span = 1
+	}
+	if slots < 1 {
+		slots = 1
+	}
+	step := studioCeilNice(studioNiceStep(float64(span), slots))
+	for {
+		end = ((span + step - 1) / step) * step
+		n = end/step + 1
+		if n <= len(dst) || step >= end {
+			break
+		}
+		next := studioCeilNice(float64(step) * 2)
+		if next <= step {
+			next = step * 2
+		}
+		step = next
+	}
+	if n > len(dst) {
+		n = len(dst)
+	}
+	for i := 0; i < n; i++ {
+		dst[i] = i * step
+	}
+	return end, n
+}
+
+func studioTickLabel(v, step float64) string {
+	if !(step > 0) || step >= 1 {
+		return strconv.FormatFloat(v, 'f', 0, 64)
+	}
+	decimals := 1
+	for s := step; decimals < 4 && s < 0.1; decimals++ {
+		s *= 10
+	}
+	return strconv.FormatFloat(v, 'f', decimals, 64)
+}
+
+func paintStudioReadout(d *ui.DrawContext, plot gfx.Rect, x, y float32, color ui.Color, text string) {
+	theme := d.Theme
+	font := theme.Metrics.FontSizeS
+	d.Canvas.Fill(gfx.Rect{X: x, Y: plot.Y, Width: 1, Height: plot.Height}, theme.MutedForeground.WithAlpha(0.45))
+	d.Canvas.Rounded(gfx.Rect{X: x - 3, Y: y - 3, Width: 6, Height: 6}, 3, color)
+	pad := float32(Space2)
+	tw := d.Canvas.TextWidth(text, font)
+	th := font + 7
+	box := gfx.Rect{Width: tw + pad*2, Height: th + pad}
+	box.X = x + Space2
+	if box.X+box.Width > plot.X+plot.Width {
+		box.X = x - Space2 - box.Width
+	}
+	if box.X < plot.X {
+		box.X = plot.X
+	}
+	box.Y = y - box.Height - Space1
+	if box.Y < plot.Y {
+		box.Y = y + Space1
+	}
+	if box.Y+box.Height > plot.Y+plot.Height {
+		box.Y = plot.Y + plot.Height - box.Height
+	}
+	d.Canvas.RoundedBorder(box, theme.Metrics.RadiusControl, 1, theme.Border, theme.Popover)
+	d.Canvas.Label(text, gfx.Rect{X: box.X + pad, Y: box.Y + pad/2, Width: tw, Height: th},
+		gfx.TextStyle{Size: font, Color: theme.PopoverForeground})
 }
 
 func studioStroke(d *ui.DrawContext, x0, y0, x1, y1 float32, color ui.Color) {

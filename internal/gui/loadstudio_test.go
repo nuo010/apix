@@ -8,6 +8,30 @@ import (
 	"github.com/apix/apix/internal/model"
 )
 
+func TestStudioAxisScale(t *testing.T) {
+	top, step := studioAxisScale(0, 4)
+	if top != 0 || step != 0 {
+		t.Fatalf("flat axis = %v step %v", top, step)
+	}
+	top, step = studioAxisScale(50, 4)
+	if top != 50 || step != 10 {
+		t.Fatalf("50 over 4 slots = %v step %v, want 50 step 10", top, step)
+	}
+	top, step = studioAxisScale(5, 3)
+	if top != 6 || step != 2 {
+		t.Fatalf("5 over 3 slots = %v step %v, want 6 step 2", top, step)
+	}
+	var ticks [8]int
+	end, n := studioTimeAxis(2, 4, ticks[:])
+	if end != 2 || n != 3 || ticks[0] != 0 || ticks[1] != 1 || ticks[2] != 2 {
+		t.Fatalf("2s axis = end %d n %d ticks %v", end, n, ticks[:n])
+	}
+	end, n = studioTimeAxis(46, 4, ticks[:])
+	if end != 50 || n < 2 || ticks[1] != 10 {
+		t.Fatalf("46s axis = end %d n %d ticks %v", end, n, ticks[:n])
+	}
+}
+
 func TestLoadStudioRailOpensSeparatePage(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	h := newHarness(t)
