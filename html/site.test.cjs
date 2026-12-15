@@ -202,3 +202,18 @@ test('static fallback matches release metadata and deployed pages are allowliste
   }
   for (const file of ['index.html', 'changelog.html', 'site.js', 'style.css', 'update.json']) assert.ok(allowlist.includes(`!/${file}`));
 });
+
+test('site pages use the canonical SVG icon and link to the public repository', () => {
+  const icon = readFileSync(join(__dirname, 'icon.svg'), 'utf8');
+  const repoUrl = 'https://github.com/nuo010/apix';
+  const allowlist = readFileSync(join(__dirname, '.assetsignore'), 'utf8');
+  assert.match(icon, /<svg\b/i);
+  assert.ok(allowlist.includes('!/icon.svg'));
+  for (const filename of ['index.html', 'changelog.html']) {
+    const page = readFileSync(join(__dirname, filename), 'utf8');
+    assert.ok(page.includes('<link rel="icon" href="icon.svg" type="image/svg+xml">'));
+    assert.ok(page.includes('<link rel="apple-touch-icon" href="icon.png">'));
+    assert.ok(page.includes(`class="github-link" href="${repoUrl}" target="_blank" rel="noopener noreferrer"`));
+    assert.ok(page.includes('<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-3.16 19.49'));
+  }
+});

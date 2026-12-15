@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="apix，本地优先的原生 API 调试与测试工作台。无需账号，支持 HTTP、WebSocket、SSE、自动化测试、MCP 与加密备份，适用于 macOS、Windows 和 Linux。">
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="icon.png" type="image/png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
 <title>apix · 原生、轻快，专注 API 调试</title>
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer></script>
@@ -14,7 +15,7 @@
 <a class="skip-link" href="#main">跳到主要内容</a>
 <header class="site-header" id="top">
   <div class="wrap header-inner">
-    <a class="brand" href="./" aria-label="apix 首页"><img src="icon.png" alt="" width="32" height="32">apix<span class="brand-description">原生 API 工作台</span></a>
+    <a class="brand" href="./" aria-label="apix 首页"><img src="icon.svg" alt="" width="32" height="32">apix<span class="brand-description">原生 API 工作台</span></a>
     <nav aria-label="主导航">
       <a class="nav-features" href="#features">功能</a>
       <a href="changelog.html">更新日志</a>
@@ -89,8 +90,12 @@
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11H3ZM9 11l-2 2 2 2m6-4 2 2-2 2"/></svg></span><h3>少配置，多复用</h3><p>集合与文件夹分层管理，公共请求头、认证逐级继承。环境变量让本地与线上切换更省心。</p></article>
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 15h10"/></svg></span><h3>测试，不止点发送</h3><p>前置脚本、响应断言、集合运行器，再到 Mock、功能测试和压测，按工作需要开启。</p></article>
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5M4 5h3m10 0h3"/></svg></span><h3>带上已有的接口</h3><p>导入 Postman、OpenAPI JSON、HAR 和 cURL。先审查再保存，不必从头整理。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10m-10 6h13m4-10v8m-4-4h8"/></svg></span><h3>复杂请求，也能顺手编辑</h3><p>多标签草稿、JSON / raw 查找替换、九种内置动态变量，以及按分组查看的「请求中的变量」面板。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4Zm4 4h8M8 12h5"/></svg></span><h3>分享、文档和离线使用</h3><p>导出 apix、Postman、Hurl、k6 模板，或生成带目录的离线 HTML / Markdown 接口文档。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6M3 12h2m14 0h2M12 3v2m0 14v2"/></svg></span><h3>快捷键与系统托盘</h3><p>⌘K / Ctrl+K 全局搜索请求、环境与命令；托盘快速显示、隐藏或退出，贴近日常桌面习惯。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 7 8 8 4.6-1 8-4 8-8V7Zm-3 9 2 2 4-5"/></svg></span><h3>网络与凭据可控</h3><p>代理与绕过规则、Cookie 管理器、按主机匹配的 mTLS 客户端证书；本地凭据不会自动上传。</p></article>
     </div>
-    <p class="feature-footnote">还有：中文 / English <span>·</span> 深浅主题 <span>·</span> 代理与 mTLS <span>·</span> Cookie 管理 <span>·</span> 代码片段</p>
+    <p class="feature-footnote">还有：中文 / English <span>·</span> 深浅主题 <span>·</span> 响应统计与时间线 <span>·</span> 启动参数与退出码 <span>·</span> GitHub 开源</p>
   </section>
   <section class="showcases" aria-label="工作流介绍">
     <div class="wrap showcase">
@@ -114,7 +119,7 @@
     --stop-on-failure \
     --report-format junit</code></pre><div class="terminal-footer"><span>本地运行</span><span>JSON / JUnit 报告</span></div></div>
       </div>
-      <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给集合运行器，把自动化测试接入 CI。通过 MCP，让 AI 客户端使用已保存的集合与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动测试</li><li>独立 CLI，适合脚本与流水线</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建。</p></div>
+      <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给集合运行器，把自动化测试和 Mock 服务接入 CI。通过 MCP，让 AI 客户端使用已保存的集合与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动，JSON / JUnit 报告</li><li>独立 CLI 与无头 Mock / 压测 / 功能测试</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建；发布包和源码地址见页脚。</p></div>
     </div>
   </section>
   <section class="wrap release-section" id="release" aria-labelledby="release-title">
@@ -136,7 +141,7 @@
   </section>
   <section class="download section" id="download" aria-labelledby="download-title">
     <div class="wrap">
-      <div class="section-heading"><img class="download-logo" src="icon.png" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.17</span></strong> · 无需账号，安装即用。</p></div>
+      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.17</span></strong> · 无需账号，安装即用。</p></div>
       <div class="download-grid">
         <article class="download-card" id="download-macos">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><div><h3>macOS</h3><p>原生桌面应用 · DMG</p></div></div>
@@ -159,6 +164,6 @@
     </div>
   </section>
 </main>
-<footer class="site-footer"><div class="wrap footer-main"><div><a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28">apix</a><p>一个原生、轻快的 API 工作台。<br>专注调试，本地优先。</p></div><nav aria-label="产品链接"><h2>产品</h2><a href="#features">功能介绍</a><a href="#download">下载 apix</a><a href="changelog.html">更新日志</a></nav><nav aria-label="了解更多"><h2>了解更多</h2><a href="#guide">常见问题</a><a href="#preview">工作台预览</a><a href="#top">回到顶部 ↑</a></nav></div><div class="wrap footer-bottom"><span>© 2026 apix</span><span>Made with Go + Viva. No WebView.</span></div></footer>
+<footer class="site-footer"><div class="wrap footer-main"><div><a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">apix</a><p>一个原生、轻快的 API 工作台。<br>专注调试，本地优先。</p></div><nav aria-label="产品链接"><h2>产品</h2><a href="#features">功能介绍</a><a href="#download">下载 apix</a><a href="changelog.html">更新日志</a></nav><nav aria-label="了解更多"><h2>了解更多</h2><a href="#guide">常见问题</a><a href="#preview">工作台预览</a><a class="github-link" href="https://github.com/nuo010/apix" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.69c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.36 1.09 2.94.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg><span>GitHub 源码</span><span aria-hidden="true">↗</span></a><a href="#top">回到顶部 ↑</a></nav></div><div class="wrap footer-bottom"><span>© 2026 apix</span><span>Made with Go + Viva. No WebView.</span></div></footer>
 </body>
 </html>
