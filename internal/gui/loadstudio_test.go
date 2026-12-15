@@ -46,16 +46,10 @@ func TestLoadStudioRailOpensSeparatePage(t *testing.T) {
 	}
 }
 
-func TestLoadStudioRailIndependentFromLegacy(t *testing.T) {
+func TestLoadStudioRailOpensWithoutWriting(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	h := newHarness(t)
-	enableAllExperimentalRail(t, h)
 
-	h.click(h.App.S.P3.LoadTestTitle)
-	h.pump()
-	if h.App.Main != PageLoadTest {
-		t.Fatalf("legacy: Main = %v", h.App.Main)
-	}
 	h.click(h.App.S.LoadTestPro.Title)
 	h.pump()
 	if h.App.Main != PageLoadStudio {

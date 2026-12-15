@@ -280,9 +280,6 @@ func TestLoadStudioFirstRun(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(studioHome(t), loadStudioConfigFile)); err == nil {
 		t.Fatal("opening the page wrote a config file")
 	}
-	au.a.Main = PageLoadTest
-	au.paint()
-	au.mustShow(au.a.S.P3.LoadTestTitle, "legacy page still reachable")
 	au.a.Main = PageLoadStudio
 	au.paint()
 	if au.s.view == "result" {

@@ -659,14 +659,13 @@ type Environment struct {
 
 // RailHidden controls optional navigation rail icon visibility relative to defaults.
 // Core optional items (Environments, History) are visible by default and hidden when true.
-// Experimental items (MockServer, Functional, LoadTest) are hidden by
+// Experimental items (MockServer, Functional) are hidden by
 // default and shown when their Show* field is true. The zero value is the default rail layout.
 type RailHidden struct {
 	Environments   bool `json:"environments,omitempty"`
 	History        bool `json:"history,omitempty"`
 	ShowMockServer bool `json:"showMockServer,omitempty"`
 	ShowFunctional bool `json:"showFunctional,omitempty"`
-	ShowLoadTest   bool `json:"showLoadTest,omitempty"`
 	HideLoadStudio bool `json:"hideLoadStudio,omitempty"`
 }
 

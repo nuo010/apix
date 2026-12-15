@@ -19,7 +19,6 @@ const (
 	railItemHistory
 	railItemMockServer
 	railItemFunctional
-	railItemLoadTest
 	railItemLoadStudio
 	railItemCount
 )
@@ -34,8 +33,6 @@ func (id railItemID) key() string {
 		return "mockserver"
 	case railItemFunctional:
 		return "functional"
-	case railItemLoadTest:
-		return "loadtest"
 	case railItemLoadStudio:
 		return "loadstudio"
 	default:
@@ -53,8 +50,6 @@ func (id railItemID) label(s *i18n.Strings) string {
 		return s.MockServer.Title
 	case railItemFunctional:
 		return s.Functional.Title
-	case railItemLoadTest:
-		return s.P3.LoadTestTitle
 	case railItemLoadStudio:
 		return s.LoadTestPro.Title
 	default:
@@ -74,8 +69,6 @@ func (id railItemID) icon() gfx.Icon {
 	// test pages need their own glyphs or the rail shows the same icon twice.
 	case railItemFunctional:
 		return icons.ListChecks
-	case railItemLoadTest:
-		return icons.Gauge
 	case railItemLoadStudio:
 		return icons.Rocket
 	default:
@@ -85,7 +78,7 @@ func (id railItemID) icon() gfx.Icon {
 
 func (id railItemID) experimental() bool {
 	switch id {
-	case railItemMockServer, railItemFunctional, railItemLoadTest:
+	case railItemMockServer, railItemFunctional:
 		return true
 	case railItemLoadStudio:
 		return false
@@ -104,8 +97,6 @@ func (id railItemID) hidden(h model.RailHidden) bool {
 		return !h.ShowMockServer
 	case railItemFunctional:
 		return !h.ShowFunctional
-	case railItemLoadTest:
-		return !h.ShowLoadTest
 	case railItemLoadStudio:
 		return h.HideLoadStudio
 	default:
@@ -123,8 +114,6 @@ func (id railItemID) setHidden(h *model.RailHidden, hidden bool) {
 		h.ShowMockServer = !hidden
 	case railItemFunctional:
 		h.ShowFunctional = !hidden
-	case railItemLoadTest:
-		h.ShowLoadTest = !hidden
 	case railItemLoadStudio:
 		h.HideLoadStudio = hidden
 	}
@@ -143,8 +132,6 @@ func (id railItemID) selected(a *App) bool {
 		return a.Main == PageMockServer
 	case railItemFunctional:
 		return a.Main == PageFunctional
-	case railItemLoadTest:
-		return a.Main == PageLoadTest
 	case railItemLoadStudio:
 		return a.Main == PageLoadStudio
 	default:
@@ -162,8 +149,6 @@ func (id railItemID) open(a *App) {
 		a.Main = PageMockServer
 	case railItemFunctional:
 		a.Main = PageFunctional
-	case railItemLoadTest:
-		a.Main = PageLoadTest
 	case railItemLoadStudio:
 		a.Main = PageLoadStudio
 	}

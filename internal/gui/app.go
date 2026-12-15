@@ -125,13 +125,12 @@ const (
 	PageSettings                   // retired; settings is a dialog. Kept so later pages stay stable.
 	PageMockServer                 // built-in self-hosted mock server
 	PageFunctional                 // cross-collection functional tests
-	PageLoadTest                   // JMeter-style load test workbench
 	PageLoadStudio                 // scene-based load test studio
 )
 
 // Pages lists the full-width pages and the workbench. Settings is a dialog,
 // not one of these pages.
-var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadTest, PageLoadStudio}
+var Pages = []MainPage{PageWorkbench, PageHistory, PageMockServer, PageFunctional, PageLoadStudio}
 
 // appWindow is the part of a native window the shell needs for close-to-tray.
 type appWindow interface {
@@ -200,9 +199,8 @@ type App struct {
 	grpc        grpcState
 	p1          p1State
 	mockserver  mockserverState
-	functional  functionalState
-	loadtest    loadtestState
-	loadStudio  loadStudioState
+	functional functionalState
+	loadStudio loadStudioState
 }
 
 // New builds the App around svc, applying the stored settings.
@@ -599,7 +597,6 @@ func (a *App) Page(c ui.C) {
 	a.declareCollectionRunner(c)
 	a.declareMockServer(c)
 	a.declareFunctional(c)
-	a.declareLoadTest(c)
 	a.declareLoadStudio(c)
 	if a.collections.runner.open {
 		a.collectionRunnerPage(c)
@@ -617,8 +614,6 @@ func (a *App) Page(c ui.C) {
 				a.mockServerPage(c)
 			case PageFunctional:
 				a.functionalPage(c)
-			case PageLoadTest:
-				a.loadtestPage(c)
 			case PageLoadStudio:
 				a.loadStudioPage(c)
 			default:

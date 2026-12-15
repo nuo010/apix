@@ -243,7 +243,6 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 			}
 			for _, label := range []string{
 				h.App.S.MockServer.Title, h.App.S.Functional.Title,
-				h.App.S.P3.LoadTestTitle,
 			} {
 				if railShowsItem(h, label) {
 					t.Fatalf("experimental rail item %q should be hidden by default", label)
@@ -255,10 +254,10 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 			h.click(h.App.S.Settings.General)
 			historySwitch := fmt.Sprintf(h.App.S.Settings.ShowRailItem, h.App.S.Shell.History)
 			mockSwitch := fmt.Sprintf(h.App.S.Settings.ShowRailItem, h.App.S.MockServer.Title)
-			loadSwitch := fmt.Sprintf(h.App.S.Settings.ShowRailItem, h.App.S.P3.LoadTestTitle)
+			funcSwitch := fmt.Sprintf(h.App.S.Settings.ShowRailItem, h.App.S.Functional.Title)
 			settingsAssertChecked(t, h, historySwitch, true)
 			settingsAssertChecked(t, h, mockSwitch, false)
-			settingsAssertChecked(t, h, loadSwitch, false)
+			settingsAssertChecked(t, h, funcSwitch, false)
 
 			// Experimental items show a visible badge and expose the "Experimental" / "实验性" tooltip on hover;
 			// non-experimental items do not.
@@ -271,8 +270,8 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 				}
 				return n
 			}
-			if got := countLabel(h.App.S.Settings.Experimental); got != 3 {
-				t.Fatalf("visible experimental badges = %d, want 3", got)
+			if got := countLabel(h.App.S.Settings.Experimental); got != 2 {
+				t.Fatalf("visible experimental badges = %d, want 2", got)
 			}
 			for _, hit := range h.D.Snapshot().Hits {
 				if hit.Label == mockSwitch {
@@ -281,8 +280,8 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 					}
 					authMust(t, h.D.Move(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2))
 					authMust(t, h.D.Advance(time.Second))
-					if got := countLabel(h.App.S.Settings.Experimental); got != 4 {
-						t.Fatalf("hovering %q: experimental label count = %d, want 4 (3 badges + 1 tooltip)", mockSwitch, got)
+					if got := countLabel(h.App.S.Settings.Experimental); got != 3 {
+						t.Fatalf("hovering %q: experimental label count = %d, want 3 (2 badges + 1 tooltip)", mockSwitch, got)
 					}
 				}
 				if hit.Label == historySwitch && hit.Hint != "" {
@@ -290,14 +289,14 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 				}
 			}
 
-			// Enable MockServer and Load Test, hide History.
+			// Enable Mock and functional tests, hide History.
 			h.click(mockSwitch)
-			h.click(loadSwitch)
+			h.click(funcSwitch)
 			h.click(historySwitch)
 			settingsAssertChecked(t, h, mockSwitch, true)
-			settingsAssertChecked(t, h, loadSwitch, true)
+			settingsAssertChecked(t, h, funcSwitch, true)
 			settingsAssertChecked(t, h, historySwitch, false)
-			if !railShowsItem(h, h.App.S.MockServer.Title) || !railShowsItem(h, h.App.S.P3.LoadTestTitle) {
+			if !railShowsItem(h, h.App.S.MockServer.Title) || !railShowsItem(h, h.App.S.Functional.Title) {
 				t.Fatal("enabled experimental rail items are not shown in the rail")
 			}
 			if railShowsItem(h, h.App.S.Shell.History) {
@@ -307,7 +306,7 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 				t.Fatal("APIs and Settings rail items must remain visible")
 			}
 			saved := svc.Settings.Get().HiddenRail
-			if !saved.ShowMockServer || !saved.ShowLoadTest || !saved.History {
+			if !saved.ShowMockServer || !saved.ShowFunctional || !saved.History {
 				t.Fatalf("unexpected persisted HiddenRail: %+v", saved)
 			}
 
@@ -318,7 +317,7 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 			svc2.Settings = reloaded.Settings()
 			h2 := newHarness(t, svc2)
 			studioResize(t, h2, 1440, 900)
-			if !railShowsItem(h2, h2.App.S.MockServer.Title) || !railShowsItem(h2, h2.App.S.P3.LoadTestTitle) {
+			if !railShowsItem(h2, h2.App.S.MockServer.Title) || !railShowsItem(h2, h2.App.S.Functional.Title) {
 				t.Fatal("restarted app did not remember enabled experimental rail items")
 			}
 			if railShowsItem(h2, h2.App.S.Shell.History) {
@@ -332,7 +331,7 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 			h2.click(h2.App.S.Settings.Title)
 			h2.click(h2.App.S.Settings.General)
 			h2.click(h2.App.S.Settings.ResetRail)
-			if railShowsItem(h2, h2.App.S.MockServer.Title) || railShowsItem(h2, h2.App.S.P3.LoadTestTitle) {
+			if railShowsItem(h2, h2.App.S.MockServer.Title) || railShowsItem(h2, h2.App.S.Functional.Title) {
 				t.Fatal("resetting rail visibility did not hide experimental items")
 			}
 			if !railShowsItem(h2, h2.App.S.Shell.History) {

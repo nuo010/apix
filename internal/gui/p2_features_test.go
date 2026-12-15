@@ -45,7 +45,6 @@ func enableAllExperimentalRail(t *testing.T, h *harness) {
 	s := h.Svc.Settings.Get()
 	s.HiddenRail.ShowMockServer = true
 	s.HiddenRail.ShowFunctional = true
-	s.HiddenRail.ShowLoadTest = true
 	if err := h.Svc.Settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
