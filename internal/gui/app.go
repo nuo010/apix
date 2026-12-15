@@ -199,8 +199,8 @@ type App struct {
 	grpc        grpcState
 	p1          p1State
 	mockserver  mockserverState
-	functional functionalState
-	loadStudio loadStudioState
+	functional  functionalState
+	loadStudio  loadStudioState
 }
 
 // New builds the App around svc, applying the stored settings.

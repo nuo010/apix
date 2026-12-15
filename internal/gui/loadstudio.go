@@ -85,36 +85,36 @@ type studioPickNode struct {
 }
 
 type loadStudioState struct {
-	loaded       bool
-	doc          studioDocument
-	saved        studioDocument
-	saveErr      string
-	selected     int
-	view         string // "setup" or "result"
-	resultTab    int
-	pickOpen     bool
-	pickTab      int
-	pickSel      map[string]bool
-	pickChecks   map[string]*bool
-	pickTree     ui.TreeState
-	pickNodes    []studioPickNode
-	pickClosed   map[string]bool
-	numBufs      map[*int]*studioNumField
-	sceneMenus   map[int]*bool
-	exportMenu   bool
-	confirm      int
-	confirmOpen  bool
-	rename       int
-	renameOpen   bool
-	renameName   string
-	progress     *loadtestProgress
-	progressWake *ui.EffectState[struct{}, int]
-	progressSeq  int
-	runJob       *loadstudioRunWork
-	runEffect    *ui.EffectState[loadtest.Report, *loadstudioRunWork]
-	report       *loadtest.Report
-	logs         []string
-	stopRun      context.CancelFunc
+	loaded           bool
+	doc              studioDocument
+	saved            studioDocument
+	saveErr          string
+	selected         int
+	view             string // "setup" or "result"
+	resultTab        int
+	pickOpen         bool
+	pickTab          int
+	pickSel          map[string]bool
+	pickChecks       map[string]*bool
+	pickTree         ui.TreeState
+	pickNodes        []studioPickNode
+	pickClosed       map[string]bool
+	numBufs          map[*int]*studioNumField
+	sceneMenus       map[int]*bool
+	exportMenu       bool
+	confirm          int
+	confirmOpen      bool
+	rename           int
+	renameOpen       bool
+	renameName       string
+	progress         *loadtestProgress
+	progressWake     *ui.EffectState[struct{}, int]
+	progressSeq      int
+	runJob           *loadstudioRunWork
+	runEffect        *ui.EffectState[loadtest.Report, *loadstudioRunWork]
+	report           *loadtest.Report
+	logs             []string
+	stopRun          context.CancelFunc
 	lastErr          string
 	trendInit        bool
 	trendShown       [5]bool
@@ -1545,7 +1545,7 @@ func studioKPICells(c ui.C, compact bool, cells ...studioKPICell) {
 	ui.Row(c).FillWidth().Shrink(0).Gap(Space2).Children(func() {
 		for i, cell := range cells {
 			kc := c.KeyInt(i)
-			ui.Column(kc).Grow(1).MinWidth(0).Gap(Space1).PadX(Space2).PadY(Space1 + 2).
+			ui.Column(kc).Grow(1).MinWidth(0).Gap(Space1).PadX(Space2).PadY(Space1+2).
 				Background(theme.Muted.WithAlpha(0.55)).Radius(theme.Metrics.RadiusControl).
 				Border(1, theme.Border.WithAlpha(0.45)).Children(func() {
 				ui.Text(kc, cell.label).FontSize(theme.Metrics.FontSizeS).Muted().Ellipsis()
@@ -1674,7 +1674,7 @@ func (a *App) studioMetricChart(c ui.C, rep *loadtest.Report, m studioMetric, in
 			ui.Text(c, m.name).FontSize(theme.Metrics.FontSizeS).Weight(themes.WeightSemibold).Ellipsis()
 		})
 		if len(rep.Trend) < 2 {
-			ui.Row(c).FillWidth().Height(Space6 * 6).Items(ui.Center).Justify(ui.Center).
+			ui.Row(c).FillWidth().Height(Space6*6).Items(ui.Center).Justify(ui.Center).
 				Border(1, theme.Border).Radius(theme.Metrics.RadiusControl).Children(func() {
 				ui.Wrap(c, l.TrendEmpty).Muted().FontSize(theme.Metrics.FontSizeS)
 			})
@@ -2095,7 +2095,7 @@ func (a *App) studioRunStatus(c ui.C, rep *loadtest.Report) {
 			ui.Text(c, value).FontSize(theme.Metrics.FontSizeS).Shrink(0).Ellipsis()
 		})
 	}
-	ui.Column(c).FillWidth().Shrink(0).Gap(Space1).PadX(Space2).PadY(Space1 + 2).
+	ui.Column(c).FillWidth().Shrink(0).Gap(Space1).PadX(Space2).PadY(Space1+2).
 		Background(theme.Muted.WithAlpha(0.55)).Radius(theme.Metrics.RadiusControl).
 		Border(1, theme.Border.WithAlpha(0.45)).Children(func() {
 		ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
