@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const Current = "1.0.18"
+const Current = "1.0.19"
 const Feed = "https://apix.aaxxs.com/update.json"
 const downloadPrefix = "/apix/"
 

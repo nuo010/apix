@@ -234,7 +234,7 @@ func (a *App) collectionsPane(c ui.C) {
 	}
 	ui.Column(c).Fill().Pad(Space3).Gap(Space3).Children(func() {
 		a.studioSidebarHeader(c, icons.Send, a.S.Shell.APIs, func() {
-			add := ui.Button(c, text.Add).Icon(icons.Plus).IconOnly().Tooltip(text.Add)
+			add := ui.Button(c, text.Add).Icon(icons.FilePlus).IconOnly().Tooltip(text.Add)
 			if add.Clicked() {
 				s.addOpen = !s.addOpen
 			}
@@ -277,7 +277,7 @@ func (a *App) collectionsPane(c ui.C) {
 				}
 			})
 		})
-		studioSearchField(c, &s.filter, text.WorkspaceFilter, text.WorkspaceFilter)
+		sidebarFilter(c, &s.filter, text.WorkspaceFilter, a.S.Env.ClearSearch)
 		// Read the bound string after declaring the editor, before the Tree reads
 		// its rows. Text input arrives in a regular repaint rather than a click.
 		if s.appliedFilter != s.filter {
@@ -315,7 +315,7 @@ func (a *App) collectionsPane(c ui.C) {
 					label.Bold()
 				}
 				if n.branch && n.countLabel != "" {
-					ui.Text(rc, n.countLabel).Muted().FontSize(themes.FontCaption).Shrink(0)
+					ui.Text(rc, n.countLabel).Color(a.palette.Placeholder).FontSize(themes.FontCaption).Shrink(0)
 				}
 				if !n.branch {
 					showActions := selected || s.rowMenuOpen && s.rowMenuID == s.nodeKey(n)
@@ -663,6 +663,7 @@ func (a *App) RequestSave(t *Tab) {
 				return
 			}
 			t.Request, t.Dirty = r, false
+			a.requestTab(t).saved = true
 			a.refreshCollections()
 			a.Toast(a.S.Collections.Saved, "", ui.ToastSuccess)
 			return
@@ -790,6 +791,7 @@ func (a *App) saveCollectionRequest() {
 	}
 	s.saveTab.Request, s.saveTab.CollectionID, s.saveTab.Dirty = r, s.saveCollection, false
 	s.saveOpen = false
+	a.requestTab(s.saveTab).saved = true
 	a.refreshCollections()
 	a.Toast(a.S.Collections.Saved, "", ui.ToastSuccess)
 }

@@ -37,9 +37,10 @@ type sessionResponseRef struct {
 }
 
 type sessionFile struct {
-	Version int          `json:"version"`
-	Active  int          `json:"active"`
-	Tabs    []sessionTab `json:"tabs"`
+	SplitRatio float32      `json:"splitRatio,omitempty"`
+	Version    int          `json:"version"`
+	Active     int          `json:"active"`
+	Tabs       []sessionTab `json:"tabs"`
 }
 
 type sessionState struct {
@@ -75,6 +76,9 @@ func (a *App) restoreSession() {
 	var f sessionFile
 	if err := storage.ReadJSON(path, &f); err != nil || f.Version != sessionVersion {
 		return
+	}
+	if f.SplitRatio > 0 && f.SplitRatio < 1 {
+		a.mainSplit.Ratio = f.SplitRatio
 	}
 	restored := make([]*Tab, 0, len(f.Tabs))
 	a.session.responses = make(map[int]sessionResponseRef)
@@ -126,7 +130,7 @@ func (a *App) restoreSessionTab(st sessionTab) (model.Request, bool, bool) {
 // persistSession saves the open tabs after they change. Cheap clean tabs are
 // stored as references; only drafts carry request content.
 func (a *App) persistSession() {
-	if !a.session.enabled {
+	if !a.session.enabled || a.mainSplit.Dragging() {
 		return
 	}
 	path, err := sessionFilePath()
@@ -199,7 +203,7 @@ func (a *App) saveSessionResponses(path string) {
 }
 
 func (a *App) sessionSnapshot() sessionFile {
-	f := sessionFile{Version: sessionVersion, Active: -1}
+	f := sessionFile{Version: sessionVersion, Active: -1, SplitRatio: a.mainSplit.Ratio}
 	activeID := a.Active().ID
 	for _, t := range a.Tabs() {
 		if t.Kind != requestTabKind {
@@ -232,7 +236,7 @@ func (a *App) sessionSnapshot() sessionFile {
 }
 
 func writeSession(path string, f sessionFile) error {
-	if len(f.Tabs) == 0 {
+	if len(f.Tabs) == 0 && (f.SplitRatio == 0 || f.SplitRatio == 0.5) {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

@@ -153,17 +153,15 @@ type App struct {
 	fontSize             string
 	showRequestInspector bool
 	inspectorOverlay     bool
-	snippetsOpen         bool
-	snippetLang          string
-	snippetWrap          bool
-	varPanelOpen         bool
-	varPanel             varPanelState
-	hiddenRail           model.RailHidden
-	themeSynced          bool
-	syncedDark           bool
-	window               appWindow
-	traySwitch           appTraySwitch
-	trayActive           bool
+	snippetsState
+	varPanelOpen bool
+	varPanel     varPanelState
+	hiddenRail   model.RailHidden
+	themeSynced  bool
+	syncedDark   bool
+	window       appWindow
+	traySwitch   appTraySwitch
+	trayActive   bool
 	// Platform is the OS the window runs on ("darwin", "windows", "linux");
 	// tests set it to check each platform's titlebar.
 	Platform string
@@ -207,6 +205,7 @@ type App struct {
 func New(svc service.Services) *App {
 	a := &App{Svc: svc, Platform: runtime.GOOS}
 	a.sideSplit = ui.SplitterState{Pos: SidebarWidth}
+	a.snippetWrap = true
 	a.mainSplit = ui.SplitterState{Ratio: 0.5}
 	a.ApplySettings(svc.Settings.Get())
 	a.NewTab()
@@ -605,7 +604,11 @@ func (a *App) Page(c ui.C) {
 	height := c.Bounds().Height - TitlebarHeight
 	ui.Column(c).Fill().Background(a.palette.Surface).Children(func() {
 		a.titlebarStrip(c)
-		ui.Row(c).FillWidth().Height(max(0, height)).Shrink(0).Children(func() {
+		row := ui.Row(c).FillWidth().Height(max(0, height)).Shrink(0)
+		if a.Main == PageWorkbench {
+			row.Background(c.Theme().Card)
+		}
+		row.Children(func() {
 			a.studioRail(c)
 			switch a.Main {
 			case PageHistory:
@@ -620,7 +623,7 @@ func (a *App) Page(c ui.C) {
 				ui.Column(c).Width(a.sideSplit.Pos).Shrink(0).FillHeight().Background(c.Theme().Card).Children(func() {
 					a.sidebar(c)
 				})
-				ui.Splitter(c, &a.sideSplit).SplitterThickness(1).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
+				ui.Splitter(c, &a.sideSplit).Mins(220, 640).Label(a.S.Shell.SidebarLabel)
 				a.workbench(c)
 			}
 		})
@@ -693,15 +696,16 @@ func (a *App) workbench(c ui.C) {
 				a.grpcPane(c.KeyInt(t.ID), t)
 				return
 			}
-			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() { a.httpWorkbench(c, t) })
+			ui.Row(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Background(c.Theme().Card).Children(func() {
+				if a.snippetsOpen && a.workbenchPanelsFit(c) {
+					a.resizableSnippets(c, t)
+					return
+				}
+				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(c.Theme().Card).Children(func() { a.httpWorkbench(c, t) })
 				if !a.snippetsOpen && !a.varPanelOpen && (a.showRequestInspector || a.inspectorOverlay) && a.workbenchPanelsFit(c) {
 					a.studioRequestInspector(c, t)
 				}
 				if a.workbenchPanelsFit(c) {
-					if a.snippetsOpen {
-						a.snippetsPanel(c, t)
-					}
 					if a.varPanelOpen {
 						a.varPanelView(c, t)
 					}
@@ -716,11 +720,20 @@ func (a *App) workbench(c ui.C) {
 
 func (a *App) httpWorkbench(c ui.C, t *Tab) {
 	request := ui.Column(c).FillWidth().MinWidth(0).Height(a.mainSplit.Pos).Shrink(0)
-	request.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip()
+	request.Background(c.Theme().Card).PadX(Space1).Clip()
 	request.Children(func() { a.requestPane(c.KeyInt(t.ID), t) })
-	ui.Splitter(c, &a.mainSplit).SplitterThickness(1).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
+	if event, ok := c.Canvas().PointerOn(a.mainSplit.ID); ok && event.Kind == gfx.PointerDown && event.ClickCount == 2 && event.Button == gfx.PointerButtonPrimary {
+		a.mainSplit.Ratio = 0.5
+	}
+	ui.Splitter(c, &a.mainSplit).Mins(180, 180).Label(a.S.Shell.SplitLabel).Tooltip(a.S.Shell.SplitLabel).
 		DrawOver(func(d *ui.DrawContext) {
-			color := d.Theme.Input
+			// Extend the rule through the inner half of the adjacent resize gutters.
+			y := d.Rect.Y + (d.Rect.Height-1)/2
+			d.Canvas.Fill(gfx.Rect{X: d.Rect.X - Space1, Y: y, Width: Space1, Height: 1}, d.Theme.Border)
+			if a.snippetsOpen && a.workbenchPanelsFit(c) {
+				d.Canvas.Fill(gfx.Rect{X: d.Rect.X + d.Rect.Width, Y: y, Width: Space1, Height: 1}, d.Theme.Border)
+			}
+			color := d.Theme.MutedForeground.WithAlpha(0.45)
 			if d.State.Hovered || d.State.FocusVisible || a.mainSplit.Dragging() {
 				color = d.Theme.Primary
 			}
@@ -729,7 +742,7 @@ func (a *App) httpWorkbench(c ui.C, t *Tab) {
 				Width: width, Height: Space1}, gfx.RadiusFull, color)
 		})
 	response := ui.Column(c).FillWidth().MinWidth(0).Basis(0).Grow(1).MinHeight(0)
-	response.Background(c.Theme().Card).Border(1, c.Theme().Border).PadX(Space1).Clip().Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
+	response.Background(c.Theme().Card).PadX(Space1).Children(func() { a.responsePane(c.KeyInt(t.ID), t) })
 }
 
 // dialogs declares every feature's modal dialogs; each returns at once when closed.

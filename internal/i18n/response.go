@@ -2,7 +2,7 @@ package i18n
 
 // Response holds the strings of the response viewer. Owned by that feature's PR.
 type Response struct {
-	OtherStatusCodes                      string
+	More, OtherStatusCodes                string
 	Title                                 string
 	EmptyTitle, EmptyHint, EmptySend      string
 	Sending                               string
@@ -135,8 +135,8 @@ type ResponseNetlog struct {
 }
 
 var responseZh = Response{
-	OtherStatusCodes: "其他常用状态码",
-	SearchRegex:      "正则表达式", InvalidSearchRegex: "正则无效",
+	More: "更多响应操作", OtherStatusCodes: "其他常用状态码",
+	SearchRegex: "正则表达式", InvalidSearchRegex: "正则无效",
 	SSEEvents: "事件流", SSESettings: "设置", SSETests: "测试结果", SSECanceled: "用户已取消", SSEError: "错误：%s",
 	SSEConnected: "已连接 SSE 流", SSEDisconnect: "断开连接", SSEDisconnected: "已断开连接",
 	SSEEnded: "流已结束", SSETimedOut: "流已超时", SSEFailed: "读取事件流失败", SSEReconnect: "重新连接",
@@ -206,8 +206,8 @@ var responseZh = Response{
 }
 
 var responseEn = Response{
-	OtherStatusCodes: "Other common status codes",
-	SearchRegex:      "Regular expression", InvalidSearchRegex: "Invalid regex",
+	More: "More response actions", OtherStatusCodes: "Other common status codes",
+	SearchRegex: "Regular expression", InvalidSearchRegex: "Invalid regex",
 	SSEEvents: "Event stream", SSESettings: "Settings", SSETests: "Test results", SSECanceled: "Canceled by user", SSEError: "Error: %s",
 	SSEConnected: "Connected to SSE stream", SSEDisconnect: "Disconnect", SSEDisconnected: "Disconnected",
 	SSEEnded: "Stream ended", SSETimedOut: "Stream timed out", SSEFailed: "Could not read the event stream", SSEReconnect: "Reconnect",

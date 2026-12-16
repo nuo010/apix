@@ -12,6 +12,14 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+type snippetsState struct {
+	snippetsOpen  bool
+	snippetLang   string
+	snippetWrap   bool
+	snippetSplit  ui.SplitterState
+	snippetCopied bool
+}
+
 var snippetLangs = []string{"cURL", "Go", "Python", "JavaScript"}
 
 // studioRightRail is the thin icon rail on the workbench's right edge carrying
@@ -19,7 +27,8 @@ var snippetLangs = []string{"cURL", "Go", "Python", "JavaScript"}
 func (a *App) studioRightRail(c ui.C) {
 	// Sit beside the tab strip. The titlebar rule already separates these
 	// buttons from the window controls.
-	ui.Column(c).Width(rightRailWidth).Shrink(0).FillHeight().Background(a.palette.Sidebar).
+	ui.Divider(c).Vertical().FillHeight()
+	ui.Column(c).Width(rightRailWidth - 1).Shrink(0).FillHeight().Background(a.palette.Sidebar).
 		PadTop(Space2).PadBottom(Space2).Gap(Space1).Items(ui.Center).Children(func() {
 		infoVisible := (a.showRequestInspector || a.inspectorOverlay) && !a.snippetsOpen && !a.varPanelOpen && a.workbenchPanelsFit(c)
 		a.railToggle(c, icons.FileText, a.S.Snippets.InfoPanel, infoVisible || a.inspectorOverlay, func() {
@@ -69,7 +78,7 @@ func (a *App) workbenchPanelsFit(c ui.C) bool {
 }
 
 func (a *App) workbenchPanelDrawers(c ui.C, t *Tab) {
-	spec := ui.DrawerSpec{Size: studioInspectorWidth, NonModal: true, Inset: gfx.Insets{Top: TitlebarHeight + TabBarHeight, Right: rightRailWidth}}
+	spec := ui.DrawerSpec{Size: studioInspectorWidth, NonModal: true, Inset: gfx.Insets{Top: TitlebarHeight + requestStripHeight, Right: rightRailWidth}}
 	ui.Drawer(c, &a.snippetsOpen, "", spec, func() { a.snippetsPanel(c, t) }, nil)
 	ui.Drawer(c, &a.varPanelOpen, "", spec, func() { a.varPanelView(c, t) }, nil)
 	ui.Drawer(c, &a.inspectorOverlay, "", spec, func() { a.studioRequestInspector(c, t) }, nil)
@@ -81,17 +90,15 @@ func (a *App) railToggle(c ui.C, icon gfx.Icon, label string, active bool, flip 
 	hover := ui.Look{}.Background(theme.Hover)
 	pressed := ui.Look{}.Background(theme.Secondary)
 	if active {
-		bg, fg = theme.Primary, theme.PrimaryForeground
-		hover = ui.Look{}.Background(theme.Primary.Mix(theme.PrimaryForeground, 0.14)).Border(theme.Primary)
-		pressed = ui.Look{}.Background(theme.Primary.Mix(theme.Foreground, 0.16)).Border(theme.Primary)
+		bg, fg = theme.Accent, theme.Primary
+		hover = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.10))
+		pressed = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.18))
 	}
 	button := ui.ButtonBase(c, label).Size(railButtonSize, railButtonSize).
 		Radius(theme.Metrics.RadiusControl).Background(bg).
 		Hover(hover).Pressed(pressed).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition().
 		Tooltip(label)
-	if active {
-		button.Border(1, theme.Primary)
-	}
+
 	button.Children(func() {
 		ui.Icon(c, icon).Size(Space4+Space1, Space4+Space1).Color(fg)
 	})
@@ -100,26 +107,42 @@ func (a *App) railToggle(c ui.C, icon gfx.Icon, label string, active bool, flip 
 	}
 }
 
+func (a *App) resizableSnippets(c ui.C, t *Tab) {
+	split := &a.snippetSplit
+	if split.Pos == 0 {
+		available := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - 2*Space2
+		split.Pos = available - studioInspectorWidth
+		split.Ratio = split.Pos / available
+	}
+	ui.Column(c).Width(split.Pos).Shrink(0).FillHeight().Background(c.Theme().Card).Children(func() { a.httpWorkbench(c, t) })
+	ui.Splitter(c, split).Mins(Space6*26, Space6*11).Label(a.S.Snippets.Resize)
+	a.snippetsPanel(c, t)
+}
+
 func (a *App) snippetsPanel(c ui.C, t *Tab) {
 	theme, l := c.Theme(), &a.S.Snippets
 	if a.snippetLang == "" {
 		a.snippetLang = snippetLangs[0]
 	}
-	studioSidePanel(c, func() {
+	ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(theme.Card).Pad(Space2).Gap(Space2).Children(func() {
 		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
 			ui.Text(c, l.Title).Bold().Grow(1).Ellipsis()
 			wrapBg := ui.Color{}
 			if a.snippetWrap {
 				wrapBg = theme.Accent
 			}
-			if ui.Button(c, l.Wrap).Icon(icons.WrapText).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).
+			if ui.Button(c, l.Wrap).Icon(icons.WrapText).IconOnly().Ghost().Size(Space6+Space1, Space6+Space1).
 				Tooltip(l.Wrap).Background(wrapBg).Shrink(0).Clicked() {
 				a.snippetWrap = !a.snippetWrap
 			}
-			if ui.Button(c, l.Copy).Icon(icons.Copy).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(l.Copy).Shrink(0).Clicked() {
-				a.responseCopy(c, strings.TrimSpace(a.buildSnippet(t)))
+			copyIcon := icons.Copy
+			if successPulse(c.Key("snippet-copy"), &a.snippetCopied) {
+				copyIcon = icons.Check
 			}
-			if ui.Button(c, a.S.Common.Close).Icon(icons.X).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(a.S.Common.Close).Shrink(0).Clicked() {
+			if ui.Button(c, l.Copy).Icon(copyIcon).IconOnly().Ghost().Size(Space6+Space1, Space6+Space1).Tooltip(l.Copy).Shrink(0).Clicked() {
+				a.copyWithFeedback(c, strings.TrimSpace(a.buildSnippet(t)), &a.snippetCopied)
+			}
+			if ui.Button(c, a.S.Common.Close).Icon(icons.X).IconOnly().Ghost().Size(Space6+Space1, Space6+Space1).Tooltip(a.S.Common.Close).Shrink(0).Clicked() {
 				a.snippetsOpen = false
 			}
 		})

@@ -58,6 +58,7 @@ type requestState struct {
 }
 
 type requestTabState struct {
+	saved                                      bool
 	sectionArrival                             panelArrival[requestSection]
 	auth                                       authEditorState
 	section                                    requestSection
@@ -154,7 +155,7 @@ func (a *App) requestPane(c ui.C, t *Tab) {
 		requestURLFromParams(&t.Request)
 		s.url = t.Request.URL
 	}
-	panel := ui.Column(c).Fill().PadX(Space3).PadY(Space3 - 1).Gap(Space1)
+	panel := ui.Column(c).Fill().PadX(Space3).PadY(Space3).Gap(Space1)
 	s.sectionArrival.paint(c.Key("request-section-arrival"), panel, s.section)
 	panel.Children(func() {
 		a.requestURLBar(c, t, s, pastedCurl)
@@ -302,12 +303,18 @@ func requestBodyFormatApply(format string) (model.BodyMode, string) {
 	}
 }
 
-func (a *App) bodyModeRadiosFit(c ui.C) bool {
+func (a *App) editorWidth(c ui.C) float32 {
+	if a.snippetsOpen && a.workbenchPanelsFit(c) {
+		return a.snippetSplit.Pos - 2*Space4
+	}
 	width := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - Space2 - 2*Space3
 	if a.workbenchPanelsFit(c) && (a.varPanelOpen || a.snippetsOpen || a.showRequestInspector || a.inspectorOverlay) {
 		width -= studioInspectorWidth
 	}
-	return width >= Space6*33+max(0, c.Theme().Metrics.FontSizeM-13)*Space6
+	return width
+}
+func (a *App) bodyModeRadiosFit(c ui.C) bool {
+	return a.editorWidth(c) >= Space6*33+max(0, c.Theme().Metrics.FontSizeM-13)*Space6
 }
 
 func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
@@ -732,9 +739,9 @@ func requestMethodTriggerWidth(c ui.C) float32 {
 	theme := c.Theme()
 	var widest float32
 	for _, method := range model.Methods {
-		widest = max(widest, c.Canvas().TextWidthWeight(string(method), theme.Metrics.FontSizeM, gfx.WeightMedium))
+		widest = max(widest, c.Canvas().TextWidthWeight(string(method), theme.Metrics.FontSizeM, gfx.WeightSemibold))
 	}
-	return widest + Space2 + Space2 + compactIconSize + Space2
+	return max(Space6*4, widest+3*Space2+compactIconSize)
 }
 
 // methodMenuFill is the open list's surface: a step off the page, never the
@@ -761,20 +768,24 @@ func (a *App) requestMethodSelect(c ui.C, t *Tab, controlHeight float32) gfx.ID 
 func (a *App) paintMethodTrigger(d *ui.DrawContext, method model.Method, open bool) {
 	theme := d.Theme
 	color := a.palette.MethodColor(method)
-	wash := a.palette.MethodBackground(method)
-	if open || d.State.Hovered || d.State.Pressed {
-		wash = color.WithAlpha(0.16)
+	chevron, arrowColor := icons.ChevronDown, theme.MutedForeground
+	if open {
+		chevron = icons.ChevronUp
 	}
-	d.Canvas.Rounded(d.Rect, theme.Metrics.RadiusControl, d.Fade(wash))
-	size := theme.Metrics.FontSizeM
-	textWidth := d.Canvas.TextWidthWeight(string(method), size, gfx.WeightMedium)
-	d.Canvas.Label(string(method), gfx.Rect{
-		X: d.Rect.X + Space2, Y: d.Rect.Y, Width: textWidth, Height: d.Rect.Height,
-	}, gfx.TextStyle{Size: size, Weight: gfx.WeightMedium, Color: d.Fade(color)})
+	if open || d.State.Hovered || d.State.Pressed {
+		arrowColor = color
+		bounds := d.Rect.Inset(gfx.Insets{Top: Space1 / 2, Bottom: Space1 / 2, Right: Space1})
+		d.Canvas.Rounded(bounds, theme.Metrics.RadiusControl-Space1/2, d.Fade(color.WithAlpha(0.10)))
+	}
 	icon := compactIconSize - 2
-	d.Canvas.DrawIcon(icons.ChevronDown, gfx.Rect{
-		X: d.Rect.Right() - Space2 - icon, Y: d.Rect.Y + (d.Rect.Height-icon)/2, Width: icon, Height: icon,
-	}, d.Fade(theme.MutedForeground))
+	arrowX := d.Rect.Right() - Space2 - icon
+	textX := d.Rect.X + Space2
+	d.Canvas.Label(string(method), gfx.Rect{
+		X: textX, Y: d.Rect.Y, Width: arrowX - Space1 - textX, Height: d.Rect.Height,
+	}, gfx.TextStyle{Size: theme.Metrics.FontSizeM, Weight: gfx.WeightSemibold, Color: d.Fade(color)})
+	d.Canvas.DrawIcon(chevron, gfx.Rect{
+		X: arrowX, Y: d.Rect.Y + (d.Rect.Height-icon)/2, Width: icon, Height: icon,
+	}, d.Fade(arrowColor))
 }
 
 func (a *App) paintMethodMenu(d *ui.DrawContext, method ui.Box, current model.Method) {
@@ -840,11 +851,15 @@ func methodOptionHot(d *ui.DrawContext, row gfx.Rect, label string) bool {
 
 func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool) {
 	theme, labels := c.Theme(), &a.S.Request
-	controlHeight := theme.Metrics.ControlHeight
+	controlHeight := max(theme.Metrics.ControlHeight, 2*Space4)
 	height := controlHeight + Space1
+	actionWidth := max(Space6*4, c.Canvas().TextWidthWeight(labels.Cancel, theme.Metrics.FontSizeM, gfx.WeightMedium)+3*Space4)
+	if t.isSSE() {
+		actionWidth = max(actionWidth, c.Canvas().TextWidthWeight(a.S.Response.SSEDisconnect, theme.Metrics.FontSizeM, gfx.WeightMedium)+3*Space4)
+	}
 	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
 		var methodID gfx.ID
-		ui.Row(c.Key("address-bar")).Basis(0).Grow(1).MinWidth(0).PadX(Space1).PadY(Space1/2).Items(ui.Center).
+		ui.Row(c.Key("address-bar")).Basis(0).Grow(1).MinWidth(0).Height(height).PadX(Space1).Items(ui.Center).
 			Radius(theme.Metrics.RadiusControl).Background(theme.Muted).Border(1, theme.Border).DrawOver(func(d *ui.DrawContext) {
 			focused := d.Canvas.Focused()
 			if !focused.IsZero() && (focused == s.urlField.id || focused == methodID) {
@@ -852,7 +867,7 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 			}
 		}).Children(func() {
 			methodID = a.requestMethodSelect(c, t, controlHeight)
-			ui.Divider(c).Vertical().Height(controlHeight - Space1)
+			ui.Divider(c).Vertical().Height(controlHeight - Space3)
 			field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
 				mono: true, placeholderColor: a.palette.Placeholder,
 				height:   controlHeight,
@@ -881,25 +896,28 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 			}
 			var stop ui.Box
 			if streaming {
-				stop = ui.Button(c, caption).Icon(icons.X).Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Destructive()
+				stop = ui.Button(c, caption).Icon(icons.X).Width(actionWidth).Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Destructive()
 			} else {
-				stop = controlFeedback(ui.ButtonBase(c, caption).Height(height).PadX(Space2).Gap(Space1).
+				stop = controlFeedback(ui.ButtonBase(c, caption).Width(actionWidth).Height(height).Justify(ui.Center).Shrink(0).PadX(Space2).Gap(Space1).
 					Items(ui.Center).Radius(theme.Metrics.RadiusControl).Background(theme.Accent), theme)
-				stop.Tooltip(caption).Children(func() {
+				stop.Tooltip(labels.Sending + " " + caption).Children(func() {
 					ui.Spinner(c).Size(compactIconSize, compactIconSize).Shrink(0)
-					ui.Text(c, labels.Sending).Color(theme.AccentForeground).Weight(gfx.WeightMedium)
-					ui.Text(c, caption).FontSize(theme.Metrics.FontSizeS).Color(theme.AccentForeground).Shrink(0)
+					ui.Text(c, caption).Color(theme.AccentForeground).Weight(gfx.WeightMedium)
 				})
 			}
 			if stop.Clicked() {
 				a.Cancel(t)
 			}
-		} else if ui.Button(c, labels.Send).Icon(icons.Send).Height(height).Shrink(0).Disabled(s.graphQLError).Clicked() {
+		} else if ui.Button(c, labels.Send).Icon(icons.Send).Width(actionWidth).Height(height).Shrink(0).Disabled(s.graphQLError).Clicked() {
 			a.Send(t)
 		}
-		save := ui.Button(c, labels.Save).Icon(icons.Save).Outline().Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Tooltip(labels.Save)
+		caption, glyph := labels.Save, icons.Save
+		if successPulse(c.Key("save"), &s.saved) && !t.Dirty {
+			caption, glyph = labels.Saved, icons.Check
+		}
+		save := ui.Button(c, caption).Label(labels.Save).Icon(glyph).Outline().Shadow(gfx.ShadowNone).Width(Space6 * 4).Height(height).Radius(theme.Metrics.RadiusControl).Shrink(0).Tooltip(labels.Save)
 		if c.Bounds().Width-a.sideSplit.Pos-RailWidth < Space6*27 {
-			save.IconOnly()
+			save.IconOnly().Width(height)
 		}
 		if save.Clicked() {
 			c.After(func() { a.RequestSave(t) })
@@ -909,11 +927,11 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 
 func (a *App) requestSectionTabs(c ui.C, t *Tab, s *requestTabState) {
 	ui.Row(c).FillWidth().Height(c.Theme().Metrics.ControlHeight + Space1).Shrink(0).Items(ui.Center).Children(func() {
+		ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(c.Theme().Border)
 		ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Sideways().Children(func() {
 			a.requestSectionTabList(c, t, s)
 		})
 	})
-	ui.Divider(c)
 }
 
 func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
@@ -926,7 +944,8 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 		}
 	}
 	counts := make([]int, len(sections))
-	var tabWidth float32
+	widths := make([]float32, len(sections))
+	var tabWidth, total float32
 	for i, section := range sections {
 		count := 0
 		var rows []model.KV
@@ -960,8 +979,15 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 		if count > 0 {
 			width += canvas.TextWidth(strconv.Itoa(count), theme.Metrics.FontSizeS) + 2*Space1
 		}
-		tabWidth = max(tabWidth, width+2*Space1)
+		widths[i] = width + 2*Space1
+		total += widths[i]
+		tabWidth = max(tabWidth, widths[i])
 	}
+	// Preserve equal tabs where possible. On narrow panes give long translated
+	// captions the room that short captions would otherwise leave unused.
+	available := a.editorWidth(c) - float32(len(sections)-1)*Space1
+	compact := tabWidth*float32(len(sections)) > available
+	extra := max(0, available-total) / float32(len(sections))
 	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for i, section := range sections {
 			label := a.requestSectionLabel(section)
@@ -980,8 +1006,12 @@ func (a *App) requestSectionTabList(c ui.C, t *Tab, s *requestTabState) {
 			if s.section == section {
 				fg = theme.AccentForeground
 			}
+			width := tabWidth
+			if compact {
+				width = widths[i] + extra
+			}
 			tab := ui.TabBase(c.KeyInt(int(section)), &s.section, section, caption.accessible).
-				Width(tabWidth).Shrink(0).Height(theme.Metrics.ControlHeight + Space1).PadX(Space1).Gap(Space1).
+				Width(width).Shrink(0).Height(theme.Metrics.ControlHeight + Space1).PadX(Space1).Gap(Space1).
 				Items(ui.Center).Justify(ui.Center)
 			controlFeedback(tab, theme)
 			tab.Radius(theme.Metrics.RadiusControl)

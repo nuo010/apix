@@ -304,7 +304,7 @@ func (a *App) envSidebar(c ui.C) {
 				c.After(a.createEnvironment)
 			}
 		})
-		studioSearchField(c, &s.filter, a.S.Env.Filter, a.S.Env.Filter)
+		sidebarFilter(c, &s.filter, a.S.Env.Filter, a.S.Env.ClearSearch)
 		a.envGlobalsSidebarRow(c)
 		activeID := a.Svc.Settings.Get().ActiveEnvID
 		query := strings.ToLower(strings.TrimSpace(s.filter))

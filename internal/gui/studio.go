@@ -258,15 +258,15 @@ func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, sel
 	hover := ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))
 	pressed := ui.Look{}.Background(theme.Secondary)
 	if selected {
-		color = theme.PrimaryForeground
-		hover = ui.Look{}.Background(theme.Primary.Mix(theme.PrimaryForeground, 0.14)).Border(theme.Primary)
-		pressed = ui.Look{}.Background(theme.Primary.Mix(theme.Foreground, 0.16)).Border(theme.Primary)
+		color = theme.Primary
+		hover = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.10))
+		pressed = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.18))
 	}
 	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
 		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).Tooltip(tooltip).
 		Hover(hover).Pressed(pressed).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
 	if selected {
-		button.Background(theme.Primary).Border(1, theme.Primary)
+		button.Background(theme.Accent)
 	}
 	button.Children(func() {
 		glyph := ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(color)
@@ -291,7 +291,10 @@ func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, sel
 func studioSidePanel(c ui.C, body func()) {
 	theme := c.Theme()
 	ui.Column(c).Width(studioInspectorWidth).Shrink(0).FillHeight().Background(theme.Card).
-		Border(1, theme.Border).Pad(Space2).Gap(Space2).Children(body)
+		Pad(Space2).Gap(Space2).Children(func() {
+		ui.Slot(c).Absolute().Left(0).Top(0).Bottom(0).Width(1).Background(theme.Border)
+		body()
+	})
 }
 
 // studioSidebarHeader is the one sidebar title row: rail icon, one title size, optional trailing action.
@@ -395,4 +398,11 @@ func studioResponseExcerpt(value string) string {
 		}
 	}
 	return value
+}
+
+func sidebarFilter(c ui.C, value *string, label, clear string) {
+	field := studioSearchField(c, value, label, label)
+	if *value != "" && field.Action(icons.X, clear).ActionClicked() {
+		*value = ""
+	}
 }

@@ -80,6 +80,7 @@ const (
 // responseView keeps each request tab's selection and most recent immutable
 // response. Repainting, switching sections or visiting another tab reuses it.
 type responseView struct {
+	moreOpen, copied                bool
 	sectionArrival                  panelArrival[responseSection]
 	metricsArrival                  panelArrival[*model.Response]
 	section                         responseSection
@@ -412,8 +413,8 @@ func (a *App) responsePending(c ui.C, t *Tab) {
 		default:
 			ui.Column(c).Fill().Center().Gap(Space2).Children(func() {
 				theme := c.Theme()
-				ui.Row(c).Size(Space6*2, Space6*2).Radius(gfx.RadiusFull).Background(theme.Accent).
-					Center().Children(func() { ui.Icon(c, icons.Send).Size(Space6, Space6).Color(theme.Primary) })
+				ui.Row(c).Size(Space6+Space4, Space6+Space4).Radius(gfx.RadiusFull).Background(theme.Accent).
+					Center().Children(func() { ui.Icon(c, icons.Send).Size(Space4+Space1, Space4+Space1).Color(theme.Primary) })
 				shortcut := "Ctrl+Enter"
 				if a.Platform == "darwin" {
 					shortcut = "⌘+Enter"
@@ -465,6 +466,12 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 	labels := &a.S.Response
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space2).Items(ui.Center).
 		Background(theme.Card).Children(func() {
+		// The labels stay inset. The rule meets the center of each resize gutter.
+		right := -Space1
+		if a.snippetsOpen && a.workbenchPanelsFit(c) {
+			right -= Space1
+		}
+		ui.Slot(c).Absolute().Left(-Space2).Right(right).Bottom(0).Height(1).Background(theme.Border)
 		ui.Scroll(c.Key("response-tabs-scroll")).Grow(1).MinWidth(0).FillHeight().Sideways().Scrollbars().Children(func() {
 			a.responseTabs(c, v, sections, ready)
 		})
@@ -474,48 +481,50 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 			a.responseMetrics(c, t, v, ready)
 		})
 	})
-	if !ready && !streaming && v.section != responseTests && v.section != responseNetlog && v.section != responseExample {
-		a.responsePending(c, t)
-		return
-	}
-	if ready && !streaming && t.Response.Truncated {
-		ui.Paragraph(c, labels.Truncated, 0).Pad(Space2).Color(a.palette.Warning)
-	}
-	if v.section == responseBody {
-		a.responseBodyView(c, t, v)
-		return
-	}
-	panel := ui.Column(c).FillWidth().Basis(0).Grow(1).MinWidth(0).MinHeight(0).Pad(Space3).Gap(Space2)
-	v.sectionArrival.paint(c.Key("response-section-arrival"), panel, v.section)
-	panel.Children(func() {
-		switch v.section {
-		case responseEvents:
-			a.responseSSE(c, t)
-		case responseHeaders:
-			if !ready {
-				ui.Text(c, labels.NoHeaders).Muted()
-				return
-			}
-			ui.Column(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
-				a.responseHeaderTable(c, v)
-			})
-		case responseCookies:
-			a.responseCookieTable(c, v)
-		case responseNetlog:
-			a.responseNetlogView(c, t, v)
-		case responseTimeline:
-			if !ready {
-				ui.Text(c, labels.NoTimeline).Muted()
-				return
-			}
-			a.responseTimelineChart(c, v)
-		case responseLifecycle:
-			a.responseLifecycleView(c, t)
-		case responseTests:
-			a.testsSection(c, t)
-		case responseExample:
-			a.responseExampleView(c, t, v)
+	ui.Column(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Clip().Children(func() {
+		if !ready && !streaming && v.section != responseTests && v.section != responseNetlog && v.section != responseExample {
+			a.responsePending(c, t)
+			return
 		}
+		if ready && !streaming && t.Response.Truncated {
+			ui.Paragraph(c, labels.Truncated, 0).Pad(Space2).Color(a.palette.Warning)
+		}
+		if v.section == responseBody {
+			a.responseBodyView(c, t, v)
+			return
+		}
+		panel := ui.Column(c).FillWidth().Basis(0).Grow(1).MinWidth(0).MinHeight(0).Pad(Space3).Gap(Space2)
+		v.sectionArrival.paint(c.Key("response-section-arrival"), panel, v.section)
+		panel.Children(func() {
+			switch v.section {
+			case responseEvents:
+				a.responseSSE(c, t)
+			case responseHeaders:
+				if !ready {
+					ui.Text(c, labels.NoHeaders).Muted()
+					return
+				}
+				ui.Column(c).FillWidth().Basis(0).Grow(1).MinHeight(0).Children(func() {
+					a.responseHeaderTable(c, v)
+				})
+			case responseCookies:
+				a.responseCookieTable(c, v)
+			case responseNetlog:
+				a.responseNetlogView(c, t, v)
+			case responseTimeline:
+				if !ready {
+					ui.Text(c, labels.NoTimeline).Muted()
+					return
+				}
+				a.responseTimelineChart(c, v)
+			case responseLifecycle:
+				a.responseLifecycleView(c, t)
+			case responseTests:
+				a.testsSection(c, t)
+			case responseExample:
+				a.responseExampleView(c, t, v)
+			}
+		})
 	})
 }
 
@@ -814,11 +823,9 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 				tabWidth += 2*Space1 + canvas.TextWidth("00", theme.Metrics.FontSizeS)
 			}
 			tab := ui.TabBase(c.KeyInt(int(section)), &v.section, section, accessibleLabel).
-				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center)
+				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center).Justify(ui.Center).Gap(Space1)
 			controlFeedback(tab, theme)
-			if v.section == section && !streaming {
-				tab.Background(theme.Accent)
-			}
+
 			tab.Radius(theme.Metrics.RadiusControl)
 			tab.Children(func() {
 				title := ui.Text(c, label).Color(fg)
@@ -836,17 +843,23 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 }
 
 func (a *App) responseCopy(c ui.C, body string) {
+	a.copyWithFeedback(c, body, nil)
+}
+func (a *App) copyWithFeedback(c ui.C, body string, copied *bool) {
 	c.After(func() {
 		if err := app.SetClipboardText(body); err != nil {
 			a.Toast(a.S.Response.CopyError, err.Error(), ui.ToastError)
 			return
+		}
+		if copied != nil {
+			*copied = true
 		}
 		a.Toast(a.S.Response.Netlog.Copied, "", ui.ToastSuccess)
 	})
 }
 
 func responseToolButton(c ui.C, label string, icon gfx.Icon) ui.Box {
-	return ui.Button(c, label).Icon(icon).IconOnly().Ghost().Height(c.Theme().Metrics.ControlHeight - Space1).Tooltip(label)
+	return ui.Button(c, label).Icon(icon).IconOnly().Ghost().Size(Space6+Space1, Space6+Space1).Shrink(0).Tooltip(label)
 }
 
 func (a *App) responseBodyView(c ui.C, t *Tab, v *responseView) {
@@ -922,18 +935,6 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			v.code.structure.update(body)
 		}
 		ui.Spacer(c)
-		if t.Response != nil {
-			pinned := responseMatchesExample(t)
-			tip := labels.ExampleSave
-			pinBg := theme.Card.WithAlpha(0)
-			if pinned {
-				tip = labels.ExampleClear
-				pinBg = theme.Secondary
-			}
-			if responseToolButton(c.Key("pin-example"), tip, icons.BookOpen).Background(pinBg).Clicked() {
-				a.toggleResponseExample(t)
-			}
-		}
 		if len(v.previewImage.Pix) > 0 {
 			imageBg := theme.Card.WithAlpha(0)
 			if v.showImage {
@@ -958,11 +959,6 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				}
 			}
 		}
-		if v.completeJSON {
-			if responseToolButton(c.Key("compact-json"), labels.CompactJSON, icons.Minimize2).Clicked() {
-				v.mode, v.jsonCompact = responseJSON, true
-			}
-		}
 		if v.json && v.mode == responseJSON && !v.jsonCompact {
 			label := a.S.Response.SortKeys
 			if v.sortLimited {
@@ -983,6 +979,9 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				}
 			}
 		}
+		if v.json || v.previewHTML || len(v.previewImage.Pix) > 0 {
+			ui.Divider(c).Vertical().Height(Space4)
+		}
 		if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
 			v.find = !v.find
 		}
@@ -1001,8 +1000,32 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				v.mode, v.jsonCompact = responseJSON, false
 			}
 		}
-		if responseToolButton(c.Key("copy"), labels.Copy, icons.Copy).Clicked() {
-			a.responseCopy(c, string(t.Response.Body))
+		more := responseToolButton(c.Key("more"), labels.More, icons.Ellipsis)
+		if more.Clicked() {
+			v.moreOpen = !v.moreOpen
+		}
+		if v.moreOpen {
+			more.Tooltip("")
+		}
+		ui.Menu(c, more, &v.moreOpen, func(menu *ui.MenuItems) {
+			pinLabel := labels.ExampleSave
+			if responseMatchesExample(t) {
+				pinLabel = labels.ExampleClear
+			}
+			if menu.Item(pinLabel).Icon(icons.BookOpen).Clicked() {
+				a.toggleResponseExample(t)
+			}
+			if v.completeJSON && menu.Item(labels.CompactJSON).Icon(icons.Minimize2).Clicked() {
+				v.mode, v.jsonCompact = responseJSON, true
+			}
+		})
+		ui.Divider(c).Vertical().Height(Space4)
+		copyIcon := icons.Copy
+		if successPulse(c.Key("response-copy"), &v.copied) {
+			copyIcon = icons.Check
+		}
+		if responseToolButton(c.Key("copy"), labels.Copy, copyIcon).Clicked() {
+			a.copyWithFeedback(c, string(t.Response.Body), &v.copied)
 		}
 		if responseToolButton(c.Key("download"), labels.Download, icons.Download).Clicked() {
 			c.After(func() {

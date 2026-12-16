@@ -321,6 +321,7 @@ func TestRequestCancelWhileSending(t *testing.T) {
 		close(canceled)
 		return model.Response{}, ctx.Err()
 	}
+	sendBounds := collectionLayoutHit(t, h, h.App.S.Request.Send).Bounds
 	h.click(h.App.S.Request.Send)
 	h.waitFor("started request", func() bool {
 		select {
@@ -332,6 +333,9 @@ func TestRequestCancelWhileSending(t *testing.T) {
 	})
 	if !h.shows("Cancel") {
 		t.Fatal("cancel is missing while sending")
+	}
+	if stop := collectionLayoutHit(t, h, h.App.S.Request.Cancel).Bounds; stop != sendBounds {
+		t.Fatalf("button moved: %+v to %+v", sendBounds, stop)
 	}
 	h.click("Cancel")
 	h.waitFor("cancellation", func() bool {
@@ -964,11 +968,11 @@ func TestRequestCompactTableToolbar(t *testing.T) {
 					if !greenCount {
 						t.Fatal("table's effective count is not rendered in the success color")
 					}
-					if edit.Width != edit.Height || edit.X > field.X+Space6*8 || edit.Y >= field.Y || count.X+count.Width > edit.X {
+					if edit.Width <= edit.Height || edit.Width > Space6*5 || edit.X > field.X+Space6*8 || edit.Y >= field.Y || count.X+count.Width > edit.X {
 						t.Fatalf("table toolbar is not compact and left aligned: edit=%+v field=%+v count=%+v", edit, field, count)
 					}
-					if h.shows(labels.BulkEdit) {
-						t.Fatal("bulk edit still paints a text label")
+					if !h.shows(labels.BulkEdit) {
+						t.Fatal("bulk edit needs a visible text label")
 					}
 					original := slices.Clone(*rows)
 					if headers {
@@ -1298,14 +1302,14 @@ func requestAssertTail(h *harness, realRows int) {
 			deletes++
 		}
 		if hit.Role == gfx.RoleCheckbox && hit.Label == h.App.S.Common.Key {
-			if checkboxes == realRows && !hit.Disabled {
-				h.t.Fatal("virtual tail's enabled checkbox is interactive")
+			if hit.Disabled {
+				h.t.Fatal("real row checkbox is disabled")
 			}
 			checkboxes++
 		}
 	}
-	if deletes != realRows || checkboxes != realRows+1 {
-		h.t.Fatalf("row controls = %d deletes/%d checkboxes, want %d/%d", deletes, checkboxes, realRows, realRows+1)
+	if deletes != realRows || checkboxes != realRows {
+		h.t.Fatalf("row controls = %d deletes/%d checkboxes, want %d/%d", deletes, checkboxes, realRows, realRows)
 	}
 }
 

@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -83,8 +84,8 @@ func (a *App) tabBar(c ui.C) {
 	}
 
 	theme := c.Theme()
-	height := requestTabHeight + Space1
-	const newTabSize = TabBarHeight - Space1
+	height := requestStripHeight
+	const newTabSize = TabBarHeight
 	// Fixed widths so scrolling does not resize the controls as hidden counts change.
 	const tabSideButtonWidth float32 = 30
 	const tabMergedWidth float32 = 36
@@ -92,7 +93,7 @@ func (a *App) tabBar(c ui.C) {
 	countText := strconv.Itoa(len(a.Tabs()))
 	overflowWidth := newTabSize + 2*tabSideButtonWidth + tabMergedWidth + 5*Space1
 	stripWidth := c.Bounds().Width - RailWidth - a.sideSplit.Pos - Space2 - rightRailWidth
-	tabsWidth := float32(len(a.Tabs()))*(requestTabWidth+Space1) + Space1
+	tabsWidth := float32(len(a.Tabs()))*(requestTabWidth+Space1) + Space3
 	overflow := tabsWidth+newTabSize+Space1 > stripWidth
 	viewportWidth := stripWidth
 	if overflow {
@@ -110,18 +111,18 @@ func (a *App) tabBar(c ui.C) {
 				scroll.ScrollToX(0)
 			} else if viewportWidth > 0 && (s.revealedID != a.Active().ID || s.revealedWidth != viewportWidth) {
 				left := float32(a.active) * (requestTabWidth + Space1)
-				right := left + Space1 + requestTabWidth
+				right := left + Space2 + requestTabWidth
 				scroll.ScrollToX(min(maxOffset, min(left, max(scroll.OffsetX, right-viewportWidth))))
 			}
 			s.revealedID, s.revealedWidth = a.Active().ID, viewportWidth
 			area.Children(func() {
-				ui.Row(c).Height(height).PadX(Space1).Gap(Space1).Items(ui.Center).Children(func() {
+				ui.Row(c).Height(height).PadX(Space2).Gap(Space1).Items(ui.Center).Children(func() {
 					for i, t := range a.Tabs() {
 						tc := c.KeyInt(t.ID)
 						title := a.requestTabTitle(t)
-						background, foreground, border := theme.Card, theme.MutedForeground, theme.Border
+						background, foreground, border := theme.Card, theme.MutedForeground, theme.Border.WithAlpha(0)
 						if i == a.active {
-							background, foreground, border = theme.Accent, theme.AccentForeground, theme.Primary
+							background, foreground, border = theme.Accent, theme.AccentForeground, theme.Primary.WithAlpha(0.24)
 						}
 						row := ui.Row(tc).Width(requestTabWidth).Shrink(0).Height(requestTabHeight).PadX(Space2).Gap(Space1).Items(ui.Center)
 						row.Radius(theme.Metrics.RadiusControl).Background(background).Border(1, border).
@@ -144,10 +145,13 @@ func (a *App) tabBar(c ui.C) {
 								row.Tooltip(kind)
 								ui.Icon(tc, icons.Folder).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
 							} else {
-								row.Tooltip(title)
+								row.Tooltip(a.tabHint(t, title))
 								a.MethodBadge(tc, t.Request.Method)
 							}
 							caption := title
+							if t.Kind == requestTabKind && t.Request.Name == "" && t.Request.URL != "" {
+								caption = compactTabURL(t.Request.URL)
+							}
 							if t.Kind == collectionSettingsTabKind {
 								caption = a.collectionSettingsName(t)
 							}
@@ -168,7 +172,7 @@ func (a *App) tabBar(c ui.C) {
 												mark = a.palette.Warning
 											}
 											ui.Row(tc).Fill().Center().StateFrom(row).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0)).Children(func() {
-												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(themes.FontCaption).Color(mark).
+												ui.Text(tc, a.S.Tabs.DirtySymbol).FontSize(Space2).Color(mark).
 													StateFrom(close).Hover(ui.Look{}.Opacity(0)).Focus(ui.Look{}.Opacity(0))
 											})
 										}
@@ -289,9 +293,7 @@ func (a *App) tabBar(c ui.C) {
 				})
 			}
 		})
-		// Same pixel and weight as the editor card's right border, so the
-		// edge beside the tabs does not look thinner than the edge below.
-		ui.Slot(c).Absolute().Right(0).Top(0).Bottom(0).Width(1).Background(theme.Border)
+		ui.Slot(c).Absolute().Left(-Space1).Right(0).Bottom(0).Height(1).Background(theme.Border)
 	})
 
 	ui.Modal(c, &s.confirm, a.S.Tabs.ConfirmTitle, func() {
@@ -433,10 +435,45 @@ func (a *App) tabScrollButton(c ui.C, icon gfx.Icon, label, tip string, hidden i
 }
 
 func (a *App) tabBarNewButton(c ui.C, size float32) {
-	if ui.Button(c, "").Icon(icons.Plus).Label(a.S.Tabs.New).Tooltip(a.S.Tabs.New).
+	shortcut := "Ctrl+T"
+	if a.Platform == "darwin" {
+		shortcut = "⌘T"
+	}
+	if ui.Button(c, "").Icon(icons.Plus).Label(a.S.Tabs.New).Tooltip(a.S.Tabs.New+"  "+shortcut).
 		Ghost().IconOnly().Size(size, size).Clicked() {
 		c.After(a.newRequestTabWithClipboardImport)
 	}
+}
+
+func compactTabURL(raw string) string {
+	base, _, _ := strings.Cut(raw, "?")
+	base, _, _ = strings.Cut(base, "#")
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		if u.Path == "" || u.Path == "/" {
+			return u.Host
+		}
+		base = u.EscapedPath()
+	}
+	path := strings.TrimRight(base, "/")
+	if i := strings.LastIndex(path, "/"); i > 0 && strings.HasPrefix(path, "/") {
+		return "…" + path[i:]
+	}
+	return base
+}
+
+func (a *App) tabHint(t *Tab, fallback string) string {
+	hint := t.Request.URL
+	if hint == "" {
+		hint = fallback
+	}
+	if t.CollectionID != "" {
+		for _, n := range a.collections.all {
+			if n.collectionID == t.CollectionID && n.id == "" {
+				return n.name + " · " + hint
+			}
+		}
+	}
+	return hint
 }
 
 func (a *App) requestTabTitle(t *Tab) string {

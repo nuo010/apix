@@ -1,14 +1,25 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.19",
   "date": "2026-12-16",
-  "title": "修复变量展开并完善官网与响应操作",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.18/",
+  "title": "优化请求编辑与响应工作台",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.19/",
   "releaseNotes": [
-    "修复同一请求中动态变量重复展开导致查询参数被重复发送的问题，同一次请求的各个字段现在复用一致的动态变量值。",
-    "响应正文的 JSON 右键菜单新增折叠当前数组，并补齐折叠对象与数组的中英文文案。",
-    "官网功能介绍更新，新增 GitHub 源码入口与 SVG 图标，优化深浅色下的展示细节。"
+    "HTTP 方法与地址栏共用底色，临时标签优先显示接口路径。参数表格的空白行隐藏勾选框，批量编辑入口改为文字按钮。",
+    "修复工作台边框错位和分隔线拖拽区域重叠，统一请求与响应页签。拖动后会记住分栏比例，双击分隔线可恢复等分。",
+    "代码片段默认自动换行，宽屏下可拖动调整面板宽度。响应工具栏将写入示例和压缩 JSON 收入更多菜单，复制成功后显示对勾。",
+    "更新确认弹窗显示当前安装版本，并逐条列出新版说明。"
   ],
   "history": [
+    {
+      "version": "1.0.18",
+      "date": "2026-12-16",
+      "title": "修复变量展开并完善官网与响应操作",
+      "releaseNotes": [
+        "修复同一请求中动态变量重复展开导致查询参数被重复发送的问题，同一次请求的各个字段现在复用一致的动态变量值。",
+        "响应正文的 JSON 右键菜单新增折叠当前数组，并补齐折叠对象与数组的中英文文案。",
+        "官网功能介绍更新，新增 GitHub 源码入口与 SVG 图标，优化深浅色下的展示细节。"
+      ]
+    },
     {
       "version": "1.0.17",
       "date": "2026-12-15",
@@ -148,13 +159,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.18-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.18-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.18-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.18-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.18-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.18-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.18-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.18-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.19-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.19-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.19-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.19-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.19-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.19-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.19-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.19-linux-arm64.tar.gz"
   }
 }

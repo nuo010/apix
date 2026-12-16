@@ -319,6 +319,7 @@ func TestResponseExamplePinsWithTheRequest(t *testing.T) {
 	body := []byte(`{"ok":true}`)
 	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: body, Size: int64(len(body))}, nil)
 	labels := h.App.S.Response
+	h.click(labels.More)
 	h.click(labels.ExampleSave)
 	tab := h.App.Active()
 	if tab.Request.Example == nil || string(tab.Request.Example.Body) != string(body) || tab.Request.Example.StatusCode != 200 || !tab.Dirty {
@@ -334,6 +335,7 @@ func TestResponseExamplePinsWithTheRequest(t *testing.T) {
 		t.Fatal("example tab did not show the saved body")
 	}
 	responseClickTab(h, labels.Body)
+	h.click(labels.More)
 	h.click(labels.ExampleClear)
 	if tab.Request.Example != nil {
 		t.Fatal("second click did not remove the example")
@@ -349,6 +351,7 @@ func TestResponseExamplePinsWithTheRequest(t *testing.T) {
 	}
 	tab.Request, tab.CollectionID, tab.Dirty = saved, col.ID, false
 	responsePaint(h)
+	h.click(labels.More)
 	h.click(labels.ExampleSave)
 	if tab.Dirty || tab.Request.Example == nil || string(tab.Request.Example.Body) != string(body) {
 		t.Fatalf("saved request did not persist the example: dirty=%t example=%#v", tab.Dirty, tab.Request.Example)
@@ -493,6 +496,7 @@ func TestResponseJSONToolsAndCopyFeedback(t *testing.T) {
 	const original = `{ "n": 9007199254740993, "text": "a  b" }`
 	h := responseHarness(t, model.Response{Body: []byte(original)}, nil)
 	labels := h.App.S.Response
+	h.click(labels.More)
 	h.click(labels.CompactJSON)
 	if !h.shows(`{"n":9007199254740993,"text":"a  b"}`) {
 		t.Fatal("compact view changed JSON tokens or left whitespace between them")

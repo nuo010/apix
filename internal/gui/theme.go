@@ -24,7 +24,8 @@ const (
 	rightRailWidth      float32 = RailWidth
 	SidebarWidth        float32 = 248
 	TabBarHeight        float32 = 30
-	requestTabHeight    float32 = 34
+	requestTabHeight    float32 = 2 * Space4
+	requestStripHeight          = requestTabHeight + 2*Space1
 	compactIconSize     float32 = 16
 	collectionRowHeight float32 = 34
 	collectionIndent    float32 = 16
@@ -234,4 +235,11 @@ func (a *App) paintToasts(c ui.C) {
 	if deadline != 0 {
 		canvas.RequestFrameIn(max(time.Millisecond, deadline-now))
 	}
+}
+
+// successPulse consumes one successful action and lets Viva schedule the repaint.
+func successPulse(c ui.C, trigger *bool) bool {
+	_, playing := c.Canvas().PlayOnce(ui.ID(c), 0, *trigger, time.Second)
+	*trigger = false
+	return playing
 }

@@ -25,7 +25,7 @@ func Resolve(dark bool) (ui.Theme, Palette) {
 		theme.MutedForeground = ui.RGB(158, 174, 196)
 		theme.Accent = ui.RGB(29, 52, 86)
 		theme.AccentForeground = theme.Foreground
-		theme.Border = ui.RGB(55, 70, 92)
+		theme.Border = ui.RGB(48, 62, 81)
 		theme.Input = ui.RGB(72, 89, 115)
 		theme.Muted = ui.RGB(24, 33, 46)
 		theme.Hover = ui.RGB(37, 49, 67)

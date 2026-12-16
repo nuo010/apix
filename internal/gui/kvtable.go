@@ -322,7 +322,11 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 					ui.Text(c, "("+strconv.Itoa(count)+")").Color(theme.Success).Shrink(0)
 				}
 			}
-			if ui.Button(c, toggle).Icon(icons.Pencil).IconOnly().Ghost().Size(rowHeight, rowHeight).Tooltip(toggle).Shrink(0).Clicked() {
+			bulk := ui.Button(c, toggle).Ghost().Height(rowHeight).Tooltip(toggle).Shrink(0)
+			if !s.requestStyle {
+				bulk.Icon(icons.Pencil).IconOnly().Width(rowHeight)
+			}
+			if bulk.Clicked() {
 				s.bulkOriginal = slices.Clone(*rows)
 				s.bulkText.SetText(requestBulkText(*rows))
 				s.bulk = true
@@ -364,9 +368,7 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 					}
 					divider(false)
 					defaultRow := ui.Row(c.Key(header.Key)).FillWidth().Height(rowHeight).Items(ui.Center)
-					if !s.requestStyle {
-						defaultRow.Background(a.palette.TableHeader)
-					}
+					defaultRow.Background(theme.Muted.WithAlpha(0.5))
 					defaultRow.Children(func() {
 						ui.Row(c).Width(checkWidth).Shrink(0)
 						divider(true)
@@ -412,7 +414,10 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				}
 				row.Children(func() {
 					ui.Row(c).Width(checkWidth).Shrink(0).Center().Children(func() {
-						if ui.Checkbox(c, &state.enabled, "").Label(a.S.Common.Key).Disabled(i >= len(*rows)).Changed() {
+						if i >= len(*rows) {
+							return
+						}
+						if ui.Checkbox(c, &state.enabled, "").Label(a.S.Common.Key).Changed() {
 							r.Disabled = !state.enabled
 							changed, commit = true, true
 						}
@@ -432,7 +437,11 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 							cellStyle.radius = theme.Metrics.RadiusControl
 							cellStyle.placeholderColor = a.palette.Placeholder
 						}
-						if a.varTextField(c.Part("kv-key"), a.Active(), &state.varKey, &r.Key, a.S.Common.Key, key, cellStyle).Changed() {
+						placeholder := key
+						if i >= len(*rows) && s.requestStyle && key == labels.ParamName {
+							placeholder = labels.EnterParam
+						}
+						if a.varTextField(c.Part("kv-key"), a.Active(), &state.varKey, &r.Key, a.S.Common.Key, placeholder, cellStyle).Changed() {
 							state.syncedKey = r.Key
 							changed = true
 						}
