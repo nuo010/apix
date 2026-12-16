@@ -1,15 +1,25 @@
 {
-  "version": "1.0.17",
-  "date": "2026-12-15",
-  "title": "完善压测工作台与响应编辑",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.17/",
+  "version": "1.0.18",
+  "date": "2026-12-16",
+  "title": "修复变量展开并完善官网与响应操作",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.18/",
   "releaseNotes": [
-    "压测工作台配置改为编辑后自动保存，场景名称通过重命名对话框修改，接口可跳转到请求编辑器并关联集合请求；启动时仅运行当前选中的场景，校验错误直接显示在工具栏。",
-    "重做压测设置与结果界面：场景列表改为单行，设置页分栏展示并支持接口卡片内部滚动，结果页增加第二行 KPI、五项可选趋势图与网格化报告表。",
-    "曲线预览与运行趋势图补充 1-2-5 步长坐标轴、悬停读数和空态提示，布局随窗口高度自适应；移除已被压测工作台取代的旧性能压测页面。",
-    "响应正文的 JSON 右键菜单新增“复制全部”和“折叠/展开当前对象”，点击对象或数组的左花括号可准确选中当前对象或数组。"
+    "修复同一请求中动态变量重复展开导致查询参数被重复发送的问题，同一次请求的各个字段现在复用一致的动态变量值。",
+    "响应正文的 JSON 右键菜单新增折叠当前数组，并补齐折叠对象与数组的中英文文案。",
+    "官网功能介绍更新，新增 GitHub 源码入口与 SVG 图标，优化深浅色下的展示细节。"
   ],
   "history": [
+    {
+      "version": "1.0.17",
+      "date": "2026-12-15",
+      "title": "完善压测工作台与响应编辑",
+      "releaseNotes": [
+        "压测工作台配置改为编辑后自动保存，场景名称通过重命名对话框修改，接口可跳转到请求编辑器并关联集合请求；启动时仅运行当前选中的场景，校验错误直接显示在工具栏。",
+        "重做压测设置与结果界面：场景列表改为单行，设置页分栏展示并支持接口卡片内部滚动，结果页增加第二行 KPI、五项可选趋势图与网格化报告表。",
+        "曲线预览与运行趋势图补充 1-2-5 步长坐标轴、悬停读数和空态提示，布局随窗口高度自适应；移除已被压测工作台取代的旧性能压测页面。",
+        "响应正文的 JSON 右键菜单新增“复制全部”和“折叠/展开当前对象”，点击对象或数组的左花括号可准确选中当前对象或数组。"
+      ]
+    },
     {
       "version": "1.0.16",
       "date": "2026-12-14",
@@ -138,13 +148,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.17-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.17-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.17-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.17-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.17-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.17-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.17-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.17-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.18-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.18-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.18-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.18-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.18-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.18-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.18-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.18-linux-arm64.tar.gz"
   }
 }

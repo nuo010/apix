@@ -34,7 +34,7 @@
         <a class="button button-secondary" href="#preview">探索工作台 <span aria-hidden="true">↗</span></a>
       </div>
       <p class="platforms">macOS / Windows / Linux<span>·</span>x64 &amp; ARM64<span>·</span>无需账号</p>
-      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.17</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
+      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.18</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap preview-stage">
       <figure class="preview" id="preview">
@@ -124,8 +124,8 @@
   </section>
   <section class="wrap release-section" id="release" aria-labelledby="release-title">
     <div class="release-card">
-      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.17</span></span><time data-release-date datetime="2026-12-15">2026.12.15</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
-      <div><h3 data-release-title>完善压测工作台与响应编辑</h3><ul class="release-notes" data-release-notes><li>压测工作台配置改为编辑后自动保存，场景名称通过重命名对话框修改，接口可跳转到请求编辑器并关联集合请求；启动时仅运行当前选中的场景，校验错误直接显示在工具栏。</li><li>重做压测设置与结果界面：场景列表改为单行，设置页分栏展示并支持接口卡片内部滚动，结果页增加第二行 KPI、五项可选趋势图与网格化报告表。</li><li>曲线预览与运行趋势图补充 1-2-5 步长坐标轴、悬停读数和空态提示，布局随窗口高度自适应；移除已被压测工作台取代的旧性能压测页面。</li><li>响应正文的 JSON 右键菜单新增“复制全部”和“折叠/展开当前对象”，点击对象或数组的左花括号可准确选中当前对象或数组。</li></ul></div>
+      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.18</span></span><time data-release-date datetime="2026-12-16">2026.12.16</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
+      <div><h3 data-release-title>修复变量展开并完善官网与响应操作</h3><ul class="release-notes" data-release-notes><li>修复同一请求中动态变量重复展开导致查询参数被重复发送的问题，同一次请求的各个字段现在复用一致的动态变量值。</li><li>响应正文的 JSON 右键菜单新增折叠当前数组，并补齐折叠对象与数组的中英文文案。</li><li>官网功能介绍更新，新增 GitHub 源码入口与 SVG 图标，优化深浅色下的展示细节。</li></ul></div>
     </div>
   </section>
   <section class="wrap section faq-section" id="guide" aria-labelledby="guide-title">
@@ -141,23 +141,23 @@
   </section>
   <section class="download section" id="download" aria-labelledby="download-title">
     <div class="wrap">
-      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.17</span></strong> · 无需账号，安装即用。</p></div>
+      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.18</span></strong> · 无需账号，安装即用。</p></div>
       <div class="download-grid">
         <article class="download-card" id="download-macos">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><div><h3>macOS</h3><p>原生桌面应用 · DMG</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
         </article>
         <article class="download-card" id="download-windows">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z"/></svg><div><h3>Windows</h3><p>便携版 · 解压即用 · ZIP</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
-          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
         </article>
         <article class="download-card" id="download-linux">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><div><h3>Linux</h3><p>原生二进制 · TAR.GZ</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.17/apix-1.0.17-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.18/apix-1.0.18-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
         </article>
       </div>
       <p class="download-note">安装包尚未进行代码签名，首次运行可能出现系统安全提示。请确认下载来源后再安装。</p>
