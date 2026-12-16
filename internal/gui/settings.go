@@ -300,6 +300,7 @@ func (a *App) updateDialog(c ui.C) {
 			}
 			ui.Wrap(c, s.InstallFailed+": "+message).Color(c.Theme().Danger)
 		default:
+			ui.Text(c, s.CurrentVersion+" v"+settingsVersion).Muted()
 			if version := state.latest.Version; version != "" {
 				ui.Text(c, s.UpdateAvailable+" v"+version).Color(c.Theme().Success)
 			}
@@ -363,7 +364,11 @@ func (a *App) updateReleaseNotes(c ui.C) {
 	ui.Scroll(c.Key("release-notes")).FillWidth().MaxHeight(Space6 * 6).Scrollbars().Children(func() {
 		ui.Column(c).FillWidth().Gap(Space1).Children(func() {
 			for i, note := range notes {
-				ui.Wrap(c.KeyInt(i), note).FillWidth()
+				row := c.KeyInt(i)
+				ui.Row(row).FillWidth().Items(ui.Start).Gap(Space1).Children(func() {
+					ui.Text(row, fmt.Sprintf(a.S.Settings.UpdateNoteNumber, i+1)).Width(Space6 + Space2).Shrink(0)
+					ui.Wrap(row, note).Grow(1).MinWidth(0)
+				})
 			}
 		})
 	})

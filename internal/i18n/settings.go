@@ -29,7 +29,8 @@ type Settings struct {
 	DataDirectory, OpenFolder, About, Close                                 string
 	BuildInfo, Version, Runtime                                             string
 	CopyDiagnostics, DiagnosticsCopied, CopyDiagnosticsError                string
-	CheckUpdates, CheckingUpdates, UpdateAvailable                          string
+	CheckUpdates, CheckingUpdates, UpdateAvailable, UpdateNoteNumber        string
+	CurrentVersion                                                          string
 	AutoUpdate, AutoUpdateDescription, AutoUpdateYes, AutoUpdateNo          string
 	UpToDate, NoRelease, UpdateFailed                                       string
 	DownloadUpdate, InstallUpdate, UpdateConfirm, RestartWarning            string
@@ -83,8 +84,9 @@ var settingsZh = Settings{
 	DataDirectory: "数据目录", OpenFolder: "打开文件夹", About: "关于", Close: "关闭",
 	BuildInfo: "构建信息", Version: "版本", Runtime: "运行环境",
 	CopyDiagnostics: "复制诊断信息", DiagnosticsCopied: "已复制诊断信息", CopyDiagnosticsError: "复制诊断信息失败",
-	CheckUpdates: "检查更新", CheckingUpdates: "正在检查更新…", UpdateAvailable: "发现新版本",
-	AutoUpdate: "启动时提示更新", AutoUpdateDescription: "发现新版本时弹出提示，不会自动安装；选择“否”时仅在左侧栏底部显示下载按钮。", AutoUpdateYes: "是", AutoUpdateNo: "否",
+	CheckUpdates: "检查更新", CheckingUpdates: "正在检查更新…", UpdateAvailable: "发现新版本", UpdateNoteNumber: "%d、",
+	CurrentVersion: "当前版本",
+	AutoUpdate:     "启动时提示更新", AutoUpdateDescription: "发现新版本时弹出提示，不会自动安装；选择“否”时仅在左侧栏底部显示下载按钮。", AutoUpdateYes: "是", AutoUpdateNo: "否",
 	UpToDate: "已是最新版本", NoRelease: "尚无已发布版本", UpdateFailed: "检查更新失败",
 	DownloadUpdate: "下载更新", InstallUpdate: "安装并重启", UpdateConfirm: "安装 apix 更新",
 	RestartWarning:   "下载并校验后，apix 会关闭、安装更新并重新打开。继续前请保存未保存的修改。",
@@ -145,8 +147,9 @@ var settingsEn = Settings{
 	DataDirectory: "Data directory", OpenFolder: "Open folder", About: "About", Close: "Close",
 	BuildInfo: "Build info", Version: "Version", Runtime: "Runtime",
 	CopyDiagnostics: "Copy diagnostic info", DiagnosticsCopied: "Diagnostic info copied", CopyDiagnosticsError: "Failed to copy diagnostic info",
-	CheckUpdates: "Check for updates", CheckingUpdates: "Checking for updates…", UpdateAvailable: "New version available",
-	AutoUpdate: "Update prompt on startup", AutoUpdateDescription: "Prompt for new versions without installing automatically. Choose No to only show a download button in the rail.", AutoUpdateYes: "Yes", AutoUpdateNo: "No",
+	CheckUpdates: "Check for updates", CheckingUpdates: "Checking for updates…", UpdateAvailable: "New version available", UpdateNoteNumber: "%d.",
+	CurrentVersion: "Current version",
+	AutoUpdate:     "Update prompt on startup", AutoUpdateDescription: "Prompt for new versions without installing automatically. Choose No to only show a download button in the rail.", AutoUpdateYes: "Yes", AutoUpdateNo: "No",
 	UpToDate: "You're up to date", NoRelease: "No published release yet", UpdateFailed: "Update check failed",
 	DownloadUpdate: "Download update", InstallUpdate: "Install and restart", UpdateConfirm: "Install apix update",
 	RestartWarning:   "apix will download and verify the update, then close, install it, and reopen. Save any unsaved work before continuing.",

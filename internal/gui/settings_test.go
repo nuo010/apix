@@ -37,7 +37,7 @@ func TestSettingsCheckUpdates(t *testing.T) {
 		err     error
 		want    string
 	}{
-		{"new release", update.Release{Version: nextVersion, URL: releaseURL + nextVersion, ReleaseNotes: []string{"Update notes fixture"}}, nil, "New version available"},
+		{"new release", update.Release{Version: nextVersion, URL: releaseURL + nextVersion, ReleaseNotes: []string{"First update note fixture", "Second update note fixture"}}, nil, "New version available"},
 		{"current release", update.Release{Version: settingsVersion, URL: releaseURL + settingsVersion}, nil, "You're up to date"},
 		{"no release", update.Release{}, update.ErrNoRelease, "No published release yet"},
 		{"offline", update.Release{}, errors.New("connection failed"), "connection failed"},
@@ -56,8 +56,11 @@ func TestSettingsCheckUpdates(t *testing.T) {
 				if !h.App.settings.updateConfirm || !settingsShowsWrapped(h, h.App.S.Settings.RestartWarning) {
 					t.Fatal("manual update check did not open the in-app confirmation")
 				}
-				if !settingsShowsWrapped(h, "Update notes fixture") {
-					t.Fatal("update notes are not displayed")
+				if !settingsShowsWrapped(h, "Current version v"+settingsVersion) {
+					t.Fatal("update confirmation did not show the installed version")
+				}
+				if !settingsShowsWrapped(h, "1. First update note fixture 2. Second update note fixture") {
+					t.Fatal("update confirmation did not display the numbered notes in order")
 				}
 				if opened, ok := h.D.LastOpenedURL(); ok {
 					t.Fatalf("update check opened a browser: %q", opened)
