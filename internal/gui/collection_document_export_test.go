@@ -1,10 +1,12 @@
 package gui
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -63,7 +65,7 @@ func awaitDocumentPreview(h *harness) *collectionDocumentExportState {
 	return state
 }
 
-func TestCollectionDocumentExportPreviewsAndSavesBothFormats(t *testing.T) {
+func TestCollectionDocumentExportPreviewsAndSavesAllFormats(t *testing.T) {
 	for _, folder := range []bool{false, true} {
 		t.Run(map[bool]string{false: "collection", true: "folder"}[folder], func(t *testing.T) {
 			h, col := documentExportFixture(t)
@@ -102,17 +104,35 @@ func TestCollectionDocumentExportPreviewsAndSavesBothFormats(t *testing.T) {
 					t.Fatalf("unexpected counts: %+v", state.preview)
 				}
 				preview := bytes.Clone(state.preview.Data)
+				content := preview
+				if format == shareexport.DocumentWord {
+					reader, err := zip.NewReader(bytes.NewReader(preview), int64(len(preview)))
+					authMust(t, err)
+					file, err := reader.Open("word/document.xml")
+					authMust(t, err)
+					content, err = io.ReadAll(file)
+					authMust(t, err)
+					authMust(t, file.Close())
+					if !h.shows(labels.WordPreview) || state.preview.Text == "" || strings.HasPrefix(state.fileView.snapshot.Value, "PK") {
+						t.Fatal("Word preview displayed binary data")
+					}
+					for _, label := range []string{labels.Revisions, labels.Introduction, labels.Purpose, labels.RequestParameters, labels.ResponseParameters} {
+						if !strings.Contains(state.preview.Text, label) {
+							t.Fatalf("Word preview missing template section %q", label)
+						}
+					}
+				}
 				for _, secret := range []string{"private-doc-token", "private-doc-password", "private-response-token", "private-base.test", "Unsaved document name"} {
-					if bytes.Contains(preview, []byte(secret)) {
+					if bytes.Contains(content, []byte(secret)) {
 						t.Fatalf("document exposed secret or draft %q", secret)
 					}
 				}
 				for _, text := range []string{"Create account", "Account management", "Send a notification", "201", "X-Client"} {
-					if !bytes.Contains(preview, []byte(text)) {
+					if !bytes.Contains(content, []byte(text)) {
 						t.Fatalf("document missing %q", text)
 					}
 				}
-				if folder && bytes.Contains(preview, []byte("Outside request")) {
+				if folder && bytes.Contains(content, []byte("Outside request")) {
 					t.Fatal("folder export included sibling requests")
 				}
 				path := filepath.Join(t.TempDir(), format.Filename())
@@ -234,16 +254,18 @@ func TestCollectionDocumentExportResponsive(t *testing.T) {
 					authMust(t, h.D.Resize(size[0], size[1]))
 					authMust(t, h.D.Resize(size[0], size[1]))
 					labels := i18n.DocumentExportFor(h.App.S.Lang)
-					h.App.buildCollectionDocumentExport(h.App.Active(), shareexport.DocumentHTML)
-					authMust(t, h.D.Resize(size[0], size[1]))
-					awaitDocumentPreview(h)
-					for _, label := range []string{labels.Format, labels.Confirm, labels.Save, h.App.S.Collections.Cancel} {
-						b := collectionLayoutHit(t, h, label).Bounds
-						if b.X < 0 || b.Y < 0 || b.X+b.Width > float32(size[0])+1 || b.Y+b.Height > float32(size[1])+1 || b.Height <= 0 || b.Width <= 0 {
-							t.Fatalf("document control clipped: %s %+v", label, b)
+					for _, format := range collectionDocumentFormats {
+						h.App.buildCollectionDocumentExport(h.App.Active(), format)
+						authMust(t, h.D.Resize(size[0], size[1]))
+						awaitDocumentPreview(h)
+						for _, label := range []string{labels.Format, labels.Confirm, labels.Save, h.App.S.Collections.Cancel} {
+							b := collectionLayoutHit(t, h, label).Bounds
+							if b.X < 0 || b.Y < 0 || b.X+b.Width > float32(size[0])+1 || b.Y+b.Height > float32(size[1])+1 || b.Height <= 0 || b.Width <= 0 {
+								t.Fatalf("document control clipped: format=%d %s %+v", format, label, b)
+							}
 						}
+						h.click(h.App.S.Collections.Cancel)
 					}
-					h.click(h.App.S.Collections.Cancel)
 				})
 			}
 		}

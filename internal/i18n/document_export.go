@@ -1,19 +1,40 @@
 package i18n
 
 type DocumentExport struct {
-	Title, EntryHelp, Format, HTML, Markdown, HTMLHelp, MarkdownHelp string
-	Privacy, Confirm, Save, Saved, Building, Preview, Counts         string
-	Empty, Invalid, Limit, SaveFailed, ExampleFailed                 string
-	Contents, Overview, Description, Method, URL, Authentication     string
-	Inherited, NoAuth, Query, Headers, Body, BodyMode, Variables     string
-	Name, Value, Enabled, Disabled, Curl, Response, Status           string
-	ContentType, FileOmitted, NoExample, ExampleHelp, Language       string
+	Title, EntryHelp, Format, HTML, Markdown, HTMLHelp, MarkdownHelp    string
+	Word, WordHelp, WordPreview, DocumentTitle, Safety                  string
+	Privacy, Confirm, Save, Saved, Building, Preview, Counts            string
+	Empty, Invalid, Limit, SaveFailed, ExampleFailed                    string
+	Contents, Overview, Description, Method, URL, Authentication        string
+	Inherited, NoAuth, Query, Headers, Body, BodyMode, Variables        string
+	Name, Value, Enabled, Disabled, Curl, Response, Status              string
+	ContentType, FileOmitted, NoExample, ExampleHelp, Language          string
+	WordTitle, Revisions, RevisionVersion, RevisionDate                 string
+	RevisionLocation, RevisionDetails, RevisionAuthor, RevisionReviewer string
+	Introduction, Purpose, PurposeHelp, Scope, ScopeHelp                string
+	Interfaces, EndpointURL, RequestMethod, RequestDescription          string
+	RequestHeaders, RequestParameters, ResponseParameters               string
+	RequestExample, ResponseExample, StatusCodes, StatusMeaning         string
+	FieldExample, FieldType, FieldDescription, Required, NotSpecified   string
+	FieldsHelp, NoParameters, StatusCodesHelp                           string
 }
 
 func DocumentExportFor(lang Lang) DocumentExport {
 	if lang == En {
 		return DocumentExport{
-			Title: "Export offline API docs", EntryHelp: "Export this saved request group or folder as a standalone HTML or Markdown document.",
+			Title: "Export offline API docs", EntryHelp: "Export this saved request group or folder as a standalone HTML, Markdown or Word document.",
+			Word: "Word document (.docx)", WordHelp: "An editable Word document following the interface specification template, with a cover, revision records, contents and tables.",
+			WordTitle: "%s API Specification", Revisions: "Document revision records", RevisionVersion: "Version", RevisionDate: "Date",
+			RevisionLocation: "Revision location (section / paragraph)", RevisionDetails: "Reason for revision and description of changes", RevisionAuthor: "Revised by", RevisionReviewer: "Reviewed by",
+			Introduction: "Introduction", Purpose: "Purpose", PurposeHelp: "This document describes the interfaces to support development, integration, testing and maintenance.",
+			Scope: "Scope", ScopeHelp: "This document provides guidance for system feature development, system testing, operations and maintenance for “%s”.",
+			Interfaces: "Interface specifications", EndpointURL: "Endpoint URL", RequestMethod: "Request method", RequestDescription: "Interface description",
+			RequestHeaders: "Request headers", RequestParameters: "Request parameters", ResponseParameters: "Response parameters",
+			RequestExample: "Request example", ResponseExample: "Response example", StatusCodes: "Status code conventions", StatusMeaning: "Meaning",
+			FieldExample: "Example", FieldType: "Type", FieldDescription: "Description", Required: "Required", NotSpecified: "Not specified",
+			FieldsHelp:   "Types are derived from saved examples. Saved definitions do not contain required flags; “Not specified” does not mean optional. Disabled rows are labeled in the description.",
+			NoParameters: "No parameters could be extracted.", StatusCodesHelp: "Only HTTP status codes from saved responses are listed. The business status code contract must be completed manually.",
+			WordPreview: "Word content preview", DocumentTitle: "API documentation", Safety: "Review before sharing",
 			Format: "Document format", HTML: "HTML document", Markdown: "Markdown document",
 			HTMLHelp:     "A single HTML file with navigation and styling. Opens offline without external resources.",
 			MarkdownHelp: "A Markdown file with navigation, parameter tables and code examples.",
@@ -30,7 +51,19 @@ func DocumentExportFor(lang Lang) DocumentExport {
 		}
 	}
 	return DocumentExport{
-		Title: "导出离线接口文档", EntryHelp: "将已保存的请求组或文件夹导出为独立的 HTML 或 Markdown 文档。",
+		Title: "导出离线接口文档", EntryHelp: "将已保存的请求组或文件夹导出为独立的 HTML、Markdown 或 Word 文档。",
+		Word: "Word 文档（.docx）", WordHelp: "遵循接口说明书模板的可编辑 Word 文档，包含封面、文件修订记录、目录和表格。",
+		WordTitle: "%s接口说明书", Revisions: "文件修订记录", RevisionVersion: "版本", RevisionDate: "日期",
+		RevisionLocation: "修订位置（章节/段落）", RevisionDetails: "修订原因与修订情况描述", RevisionAuthor: "修订人", RevisionReviewer: "复核人",
+		Introduction: "引言", Purpose: "编写目的", PurposeHelp: "本文档用于说明接口，支持系统开发、联调、测试和维护工作。",
+		Scope: "使用范围", ScopeHelp: "本文档适用于指导《%s》的系统功能开发、系统测试、运维等工作。",
+		Interfaces: "接口说明", EndpointURL: "接口地址", RequestMethod: "请求方式", RequestDescription: "接口描述",
+		RequestHeaders: "请求协议头", RequestParameters: "请求参数", ResponseParameters: "响应参数",
+		RequestExample: "请求示例", ResponseExample: "响应示例", StatusCodes: "状态码约定", StatusMeaning: "含义",
+		FieldExample: "示例", FieldType: "类型", FieldDescription: "描述", Required: "必填", NotSpecified: "未标注",
+		FieldsHelp:   "类型根据已保存的示例推导。已保存的定义不包含必填标记，“未标注”不代表可选；禁用行会在描述中标注。",
+		NoParameters: "无可提取的参数。", StatusCodesHelp: "仅列出已保存响应中的 HTTP 状态码，业务状态码约定需手动补充。",
+		WordPreview: "Word 内容预览", DocumentTitle: "接口参考文档", Safety: "分享前检查",
 		Format: "文档格式", HTML: "HTML 文档", Markdown: "Markdown 文档",
 		HTMLHelp:     "单个 HTML 文件，自带导航和样式，无需联网即可打开。",
 		MarkdownHelp: "包含目录、参数表和代码示例的 Markdown 文件。",

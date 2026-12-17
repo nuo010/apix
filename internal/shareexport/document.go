@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/apix/apix/internal/i18n"
@@ -18,13 +19,18 @@ type DocumentFormat uint8
 const (
 	DocumentHTML DocumentFormat = iota
 	DocumentMarkdown
+	DocumentWord
 )
 
 func (format DocumentFormat) Extension() string {
-	if format == DocumentMarkdown {
+	switch format {
+	case DocumentMarkdown:
 		return "md"
+	case DocumentWord:
+		return "docx"
+	default:
+		return "html"
 	}
-	return "html"
 }
 
 func (format DocumentFormat) Filename() string { return "api-docs." + format.Extension() }
@@ -38,6 +44,7 @@ type DocumentOptions struct {
 
 type DocumentPreview struct {
 	Data     []byte
+	Text     string
 	Requests int
 	Examples int
 }
@@ -73,6 +80,7 @@ type documentEntry struct {
 type documentView struct {
 	L           i18n.DocumentExport
 	Name, Notes string
+	Date        string
 	Variables   []string
 	Entries     []documentEntry
 	Counts      string
@@ -114,7 +122,7 @@ func documentMergeHeaders(inherited, own []model.KV) []model.KV {
 // executes scripts, reads request files, or sends network requests. The optional
 // loader is called only for selected requests, after the entire input is checked.
 func BuildDocument(col model.Collection, options DocumentOptions) (DocumentPreview, error) {
-	if options.Format > DocumentMarkdown {
+	if options.Format > DocumentWord {
 		return DocumentPreview{}, ErrInvalid
 	}
 	if len(col.Items) == 0 && options.FolderID == "" {
@@ -255,10 +263,16 @@ func BuildDocument(col model.Collection, options DocumentOptions) (DocumentPrevi
 	view.Counts = fmt.Sprintf(l.Counts, preview.Requests, preview.Examples)
 	out := &documentWriter{}
 	var err error
-	if options.Format == DocumentHTML {
+	switch options.Format {
+	case DocumentHTML:
 		err = documentHTML.Execute(out, view)
-	} else {
+	case DocumentMarkdown:
 		err = documentWriteMarkdown(out, view)
+	case DocumentWord:
+		view.Date = time.Now().Format("2006-01-02")
+		text := &documentWriter{}
+		err = documentWriteDOCX(out, text, view)
+		preview.Text = text.String()
 	}
 	if err != nil {
 		if errors.Is(err, ErrLimit) {

@@ -1,11 +1,13 @@
 package shareexport
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -59,10 +61,31 @@ func documentMustBuild(t *testing.T, col model.Collection, options DocumentOptio
 	return preview
 }
 
+func documentPreviewText(t *testing.T, preview DocumentPreview, format DocumentFormat) string {
+	t.Helper()
+	if format != DocumentWord {
+		return html.UnescapeString(string(preview.Data))
+	}
+	reader, err := zip.NewReader(bytes.NewReader(preview.Data), int64(len(preview.Data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := reader.Open("word/document.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return html.UnescapeString(string(data))
+}
+
 func TestDocumentFormatsContentLocalizationAndImmutability(t *testing.T) {
 	col := documentFixture()
 	before, _ := json.Marshal(col)
-	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 		for _, lang := range []i18n.Lang{i18n.En, i18n.Zh} {
 			t.Run(fmt.Sprintf("%d/%s", format, lang), func(t *testing.T) {
 				var calls []string
@@ -77,9 +100,13 @@ func TestDocumentFormatsContentLocalizationAndImmutability(t *testing.T) {
 				if !reflect.DeepEqual(calls, []string{"request-one", "request-two", "request-other"}) {
 					t.Fatalf("loader calls: %v", calls)
 				}
-				text := html.UnescapeString(string(preview.Data))
+				text := documentPreviewText(t, preview, format)
 				l := i18n.DocumentExportFor(lang)
-				for _, want := range []string{l.Title, l.Privacy, l.ExampleHelp, l.Contents, l.NoExample, l.Response, l.BodyMode, l.Enabled, l.Disabled, "Collection description", "Outer folder description", "Inner folder description", "Request description", "Item description", "Page size", "Inherited header", "folder-tier", "root-stay", "request-repeat", "{{host}}", "{{userID}}", "/v1/users", "201", "Ada", "  \"name\": \"Ada\"", "X-Ticket"} {
+				responseLabel := l.Response
+				if format == DocumentWord {
+					responseLabel = l.ResponseExample
+				}
+				for _, want := range []string{l.Title, l.Privacy, l.ExampleHelp, l.Contents, l.NoExample, responseLabel, l.BodyMode, l.Enabled, l.Disabled, "Collection description", "Outer folder description", "Inner folder description", "Request description", "Item description", "Page size", "Inherited header", "folder-tier", "root-stay", "request-repeat", "{{host}}", "{{userID}}", "/v1/users", "201", "Ada", "  \"name\": \"Ada\"", "X-Ticket"} {
 					if !strings.Contains(text, want) {
 						t.Errorf("missing %q", want)
 					}
@@ -93,7 +120,7 @@ func TestDocumentFormatsContentLocalizationAndImmutability(t *testing.T) {
 				if !bytes.Equal(preview.Data, second.Data) {
 					t.Fatal("nondeterministic output")
 				}
-				for i := 1; i <= 5; i++ {
+				for i := 1; i <= 5 && format != DocumentWord; i++ {
 					id := fmt.Sprintf(`id="section-%d"`, i)
 					if strings.Count(string(preview.Data), id) != 1 {
 						t.Errorf("missing/duplicate anchor %s", id)
@@ -106,20 +133,20 @@ func TestDocumentFormatsContentLocalizationAndImmutability(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("modified original model")
 	}
-	if DocumentHTML.Extension() != "html" || DocumentHTML.Filename() != "api-docs.html" || DocumentMarkdown.Extension() != "md" || DocumentMarkdown.Filename() != "api-docs.md" {
+	if DocumentHTML.Extension() != "html" || DocumentHTML.Filename() != "api-docs.html" || DocumentMarkdown.Extension() != "md" || DocumentMarkdown.Filename() != "api-docs.md" || DocumentWord.Extension() != "docx" || DocumentWord.Filename() != "api-docs.docx" {
 		t.Fatal("format contract")
 	}
 }
 
 func TestDocumentFolderScopeKeepsOuterInheritance(t *testing.T) {
 	col := documentFixture()
-	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 		var calls []string
 		p := documentMustBuild(t, col, DocumentOptions{Format: format, FolderID: "inner", Language: i18n.En, LoadExample: func(id string) (responseexample.Sample, bool, error) {
 			calls = append(calls, id)
 			return responseexample.Sample{}, false, nil
 		}})
-		text := html.UnescapeString(string(p.Data))
+		text := documentPreviewText(t, p, format)
 		if p.Requests != 1 || !reflect.DeepEqual(calls, []string{"request-two"}) {
 			t.Fatalf("scope: %d, %v", p.Requests, calls)
 		}
@@ -221,9 +248,9 @@ func TestDocumentSensitiveFieldsCustomKeysAndJSONQuery(t *testing.T) {
 			Params:  []model.KV{{Key: "session_id", Value: "SESSION_PRIVATE"}, {Key: "clientSecret", Value: "CLIENT_PRIVATE"}},
 			Body:    model.Body{Mode: model.BodyJSON, Text: `{"nested":[{"X-Ticket":"BODY_CUSTOM","password":"BODY_PASSWORD","secret":"BODY_SECRET","access_token":"BODY_TOKEN"}],"echo":"AUTH_PRIVATE","safe":"readable"}`},
 		}
-		for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+		for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 			p := documentMustBuild(t, documentOne(req), DocumentOptions{Format: format, Language: i18n.En})
-			text := html.UnescapeString(string(p.Data))
+			text := documentPreviewText(t, p, format)
 			for _, secret := range []string{"QUERY_CUSTOM", "QUERY_PASSWORD", "JSON_CUSTOM", "INNER_JSON_TOKEN", "AUTH_PRIVATE", "HEADER_CUSTOM", "explicit-token", "cookie-secret", "SESSION_PRIVATE", "CLIENT_PRIVATE", "BODY_CUSTOM", "BODY_PASSWORD", "BODY_SECRET", "BODY_TOKEN"} {
 				if strings.Contains(text, secret) {
 					t.Errorf("leaked %q", secret)
@@ -255,9 +282,9 @@ func TestDocumentFilesVariablesAndBodyModes(t *testing.T) {
 		col := documentOne(req)
 		col.Variables = []model.KV{{Key: "variable", Value: "REAL_VAR_VALUE"}}
 		col.Notes = "REAL_VAR_VALUE should also be hidden when repeated"
-		for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+		for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 			p := documentMustBuild(t, col, DocumentOptions{Format: format, Language: i18n.En})
-			s := html.UnescapeString(string(p.Data))
+			s := documentPreviewText(t, p, format)
 			for _, secret := range []string{"/Users/private", "FORM_PASSWORD", "URLENCODED_SECRET", "RAW_AUTH_TOKEN", "MALFORMED_SECRET", "REAL_VAR_VALUE"} {
 				if strings.Contains(s, secret) {
 					t.Errorf("mode %s leaked %q", body.Mode, secret)
@@ -354,7 +381,7 @@ func TestDocumentHTMLAndMarkdownInjectionAndOfflineAssets(t *testing.T) {
 }
 
 func TestDocumentEmptyInvalidAndLoaderFailures(t *testing.T) {
-	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 		called := false
 		loader := func(string) (responseexample.Sample, bool, error) {
 			called = true
@@ -424,7 +451,7 @@ func TestDocumentLimitsBeforeCallbacksAndOutputLimits(t *testing.T) {
 			}
 		})
 	}
-	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 		// Modest input expands in HTML entities/Markdown escaping and duplicated
 		// body+cURL sections. The bounded writer must fail without partial data.
 		col := documentOne(model.Request{Method: model.MethodPost, URL: "https://example.invalid", Body: model.Body{Mode: model.BodyRaw, Text: strings.Repeat("<", documentMaxBody)}})
@@ -455,7 +482,7 @@ func TestDocumentDoesNotChangeLegacyShareBuild(t *testing.T) {
 		}
 		before[format] = p
 	}
-	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown} {
+	for _, format := range []DocumentFormat{DocumentHTML, DocumentMarkdown, DocumentWord} {
 		documentMustBuild(t, col, DocumentOptions{Format: format})
 	}
 	for _, format := range []Format{Native, Postman, Hurl, K6} {

@@ -35,7 +35,7 @@ type collectionDocumentJob struct {
 	data       []byte
 }
 
-var collectionDocumentFormats = [...]shareexport.DocumentFormat{shareexport.DocumentHTML, shareexport.DocumentMarkdown}
+var collectionDocumentFormats = [...]shareexport.DocumentFormat{shareexport.DocumentHTML, shareexport.DocumentMarkdown, shareexport.DocumentWord}
 
 func (a *App) collectionDocumentExportEntry(c ui.C, tab *Tab, exists bool) {
 	labels, theme := i18n.DocumentExportFor(a.S.Lang), c.Theme()
@@ -109,7 +109,11 @@ func (a *App) collectionDocumentExportDialog(c ui.C, tab *Tab, draft *collection
 				state.problem = labels.Empty
 			default:
 				state.preview = preview
-				state.fileView.set(string(preview.Data), nil)
+				text := string(preview.Data)
+				if state.format == shareexport.DocumentWord {
+					text = preview.Text
+				}
+				state.fileView.set(text, nil)
 			}
 		}
 	}
@@ -125,8 +129,11 @@ func (a *App) collectionDocumentExportDialog(c ui.C, tab *Tab, draft *collection
 			}
 			ui.Wrap(c, labels.Privacy).Muted().FontSize(c.Theme().Metrics.FontSizeS)
 			help := labels.HTMLHelp
-			if state.format == shareexport.DocumentMarkdown {
+			switch state.format {
+			case shareexport.DocumentMarkdown:
 				help = labels.MarkdownHelp
+			case shareexport.DocumentWord:
+				help = labels.WordHelp
 			}
 			ui.Wrap(c, help).Muted().FontSize(c.Theme().Metrics.FontSizeS)
 			if state.problem != "" {
@@ -137,8 +144,12 @@ func (a *App) collectionDocumentExportDialog(c ui.C, tab *Tab, draft *collection
 			}
 			if len(state.preview.Data) > 0 {
 				ui.Text(c, fmt.Sprintf(labels.Counts, state.preview.Requests, state.preview.Examples)).Bold()
-				ui.Text(c, labels.Preview).Bold().FontSize(c.Theme().Metrics.FontSizeS)
-				state.fileView.declare(c.Key("document-file"), labels.Preview, a.palette, false, nil)
+				previewLabel := labels.Preview
+				if state.format == shareexport.DocumentWord {
+					previewLabel = labels.WordPreview
+				}
+				ui.Text(c, previewLabel).Bold().FontSize(c.Theme().Metrics.FontSizeS)
+				state.fileView.declare(c.Key("document-file"), previewLabel, a.palette, false, nil)
 				ui.Checkbox(c, &state.confirmed, labels.Confirm).Disabled(busy)
 			}
 		})
@@ -156,10 +167,14 @@ func (a *App) collectionDocumentExportDialog(c ui.C, tab *Tab, draft *collection
 }
 
 func documentFormatLabel(labels i18n.DocumentExport, format shareexport.DocumentFormat) string {
-	if format == shareexport.DocumentMarkdown {
+	switch format {
+	case shareexport.DocumentMarkdown:
 		return labels.Markdown
+	case shareexport.DocumentWord:
+		return labels.Word
+	default:
+		return labels.HTML
 	}
-	return labels.HTML
 }
 
 func (a *App) saveCollectionDocumentExport(state *collectionDocumentExportState) {
