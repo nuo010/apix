@@ -118,12 +118,6 @@ func main() {
 		}
 		return a
 	}
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		if err := app.RunCanvas(newApp().Config(), &gfx.Canvas{}); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
 	if err := app.RunApplication(func(application *app.Application) error {
 		a := newApp()
 		a.ConfigureUpdates(application.Quit, updateFailed)

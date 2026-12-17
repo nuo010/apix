@@ -199,7 +199,6 @@ func (a *App) studioRailContextMenu(c ui.C, menu *ui.MenuItems) {
 }
 
 func (a *App) studioRail(c ui.C) {
-	theme := c.Theme()
 	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space3).
 		Gap(Space2).Items(ui.Center).FocusGroup(ui.FocusVertical).
 		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
@@ -226,7 +225,6 @@ func (a *App) studioRail(c ui.C) {
 		if a.showRailUpdateButton() {
 			a.studioRailUpdateButton(c.Key("update"))
 		}
-		ui.Row(c).Radius(themes.RadiusControl).Border(1, theme.Border.WithAlpha(0.5)).Children(func() { a.titlebarThemeButton(c) })
 	})
 	ui.ContextMenu(c, rail, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
 }

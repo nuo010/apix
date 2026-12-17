@@ -731,7 +731,7 @@ func TestCollectionsNewRequestMenuAndLanguages(t *testing.T) {
 			h.click(h.App.S.Collections.Add)
 			var menuItems []string
 			for _, hit := range h.D.Snapshot().Hits {
-				if hit.Role == gfx.RoleMenuItem {
+				if hit.Role == gfx.RoleMenuItem && hit.Bounds.Y >= TitlebarHeight {
 					menuItems = append(menuItems, hit.Label)
 				}
 			}

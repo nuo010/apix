@@ -99,7 +99,7 @@ func (h *harness) click(name string) {
 		if !strings.HasPrefix(hit.Label, name) {
 			continue
 		}
-		if !found || hit.Layer > best.Layer {
+		if !found || hit.Layer > best.Layer || hit.Layer == best.Layer && best.Role == gfx.RoleMenuItem && best.Expandable && !hit.Expandable {
 			best = hit
 			found = true
 		}

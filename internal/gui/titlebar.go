@@ -90,6 +90,7 @@ func (a *App) titlebarStrip(c ui.C) {
 		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
 		Children(func() {
 			a.titlebarBrand(c)
+			a.titlebarMenus(c.Key("menus"))
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)
 			a.declareSettingsEffects(c)
@@ -105,14 +106,4 @@ func (a *App) titlebarBrand(c ui.C) {
 		})
 		ui.Text(c, a.S.Common.AppName).Weight(themes.WeightSemibold).FontSize(themes.FontTitle)
 	})
-}
-
-func (a *App) titlebarThemeButton(c ui.C) {
-	label, icon := a.S.Titlebar.DarkTheme, icons.Moon
-	if a.Dark() {
-		label, icon = a.S.Titlebar.LightTheme, icons.Sun
-	}
-	if ui.Button(c, label).Icon(icon).IconOnly().Ghost().Tooltip(label).Clicked() {
-		c.After(a.toggleTheme)
-	}
 }

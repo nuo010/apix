@@ -117,7 +117,8 @@ func TestLegacyAppearanceLoadsInStudio(t *testing.T) {
 			t.Fatal("loading legacy settings did not preserve system appearance")
 		}
 	}
-	h.click(h.App.S.Titlebar.DarkTheme)
+	titlebarOpenMenu(t, h, h.App.S.Titlebar.Theme)
+	titlebarChooseMenu(t, h, h.App.S.Titlebar.DarkAppearance)
 	reloaded, err := store.Open(dir)
 	authMust(t, err)
 	svc.Settings = reloaded.Settings()

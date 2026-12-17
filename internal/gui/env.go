@@ -10,6 +10,7 @@ import (
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
 	"github.com/apix/apix/internal/vars"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -157,8 +158,20 @@ func (a *App) envSelector(c ui.C) {
 		ui.Text(c, name).FontSize(themes.FontAux).Ellipsis()
 		ui.Icon(c, icons.ChevronDown).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
 	})
+	trigger.DrawOver(func(d *ui.DrawContext) {
+		bar := &a.titlebar.bar
+		if bar.Open.IsZero() {
+			return
+		}
+		d.Canvas.PushLayer(bar.Layer)
+		d.Canvas.PushFocusScope(bar.Scope)
+		d.Canvas.HitWithOptions(d.Node.ID, d.Rect, d.Label, gfx.HitOptions{Role: gfx.RoleButton})
+		d.Canvas.PopFocusScope()
+		d.Canvas.PopLayer()
+	})
 	if trigger.Clicked() {
 		s.picker = !s.picker
+		a.titlebar.bar.Open = gfx.ID{}
 	}
 	ui.Menu(c, trigger, &s.picker, func(menu *ui.MenuItems) {
 		menu.WidthRange(Space6*6, Space6*10)

@@ -70,7 +70,7 @@ func collectionLayoutHit(t *testing.T, h *harness, text string) gfx.Hit {
 		if hit.Label != text || hit.Container {
 			continue
 		}
-		if !found || hit.Layer > best.Layer {
+		if !found || hit.Layer > best.Layer || hit.Layer == best.Layer && best.Role == gfx.RoleMenuItem && best.Expandable && !hit.Expandable {
 			best = hit
 			found = true
 		}

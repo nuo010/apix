@@ -540,26 +540,21 @@ func TestSettingsStartupUpdateShowsRailDownloadButtonWhenDisabled(t *testing.T) 
 	h.App.EnableStartupUpdateCheck()
 	settingsRepaint(t, h)
 
-	var railDownload, railTheme gfx.Rect
+	var railDownload gfx.Rect
 	h.waitFor("rail download button", func() bool {
-		railDownload, railTheme = gfx.Rect{}, gfx.Rect{}
+		railDownload = gfx.Rect{}
 		for _, hit := range h.D.Snapshot().Hits {
-			if hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
-				switch hit.Label {
-				case h.App.S.Settings.DownloadUpdate:
-					railDownload = hit.Bounds
-				case h.App.S.Titlebar.DarkTheme, h.App.S.Titlebar.LightTheme:
-					railTheme = hit.Bounds
-				}
+			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
+				railDownload = hit.Bounds
 			}
 		}
-		return railDownload.Width > 0 && railTheme.Width > 0
+		return railDownload.Width > 0
 	})
 	if h.App.settings.updateConfirm {
 		t.Fatal("update modal opened automatically when auto update is disabled")
 	}
-	if railDownload.Y+railDownload.Height > railTheme.Y {
-		t.Fatalf("rail download button %+v is not positioned above theme button %+v", railDownload, railTheme)
+	if railDownload.Y < float32(h.D.Snapshot().Height)/2 {
+		t.Fatalf("rail download button %+v is not positioned at the bottom", railDownload)
 	}
 	if err := h.D.Click(railDownload.X+railDownload.Width/2, railDownload.Y+railDownload.Height/2); err != nil {
 		t.Fatal(err)

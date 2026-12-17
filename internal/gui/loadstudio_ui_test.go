@@ -1307,6 +1307,9 @@ func TestLoadStudioResultsTableAlignment(t *testing.T) {
 
 	rowsByY := map[int][]float32{}
 	for _, l := range au.h.D.Snapshot().Labels {
+		if l.Bounds.Y < TitlebarHeight {
+			continue
+		}
 		y := (int(l.Bounds.Y) + 4) / 8 // a cell may sit 1px off its row baseline
 		rowsByY[y] = append(rowsByY[y], l.Bounds.X)
 	}

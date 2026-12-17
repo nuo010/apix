@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apix/apix/internal/auth"
 	"github.com/apix/apix/internal/model"
@@ -35,6 +36,53 @@ func TestNativeCollectionEnvironmentRoundTrip(t *testing.T) {
 	}
 	if result.Collection == nil || !reflect.DeepEqual(result.Collection.EnvironmentScope, scope) {
 		t.Fatal("native import lost a private environment or an explicit empty visibility list")
+	}
+}
+
+func TestNativeSavedResponseRoundTrip(t *testing.T) {
+	stamp := time.Date(2026, 12, 17, 12, 30, 0, 123456789, time.UTC)
+	req := model.NewRequest("example-id")
+	req.Name = "Saved example"
+	req.URL = "https://example.test/account"
+	req.Example = &model.Response{StatusCode: 200, Status: "200 OK", Proto: "HTTP/1.1", URL: req.URL,
+		Body: []byte{0, 1, 255, 'A'}, Size: 1 << 40, Duration: 123456789, StartedAt: stamp,
+		Conn: model.ConnFacts{CertNotAfter: stamp}, Cookies: []model.Cookie{{Name: "saved", Expires: stamp}},
+		Timeline: []model.Phase{{Kind: model.PhaseDNS, Duration: 123456789}},
+	}
+	col := model.Collection{Version: model.SchemaVersion, Name: "Saved responses", Items: []model.Item{{Type: model.ItemRequest, Name: req.Name, Request: &req}}}
+	data, err := json.Marshal(col)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse(string(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.Collection.Items[0].Request.Example, req.Example) {
+		t.Fatal("native import changed the saved response")
+	}
+	for _, tc := range []struct {
+		field string
+		value any
+	}{
+		{"body", "not valid base64!"}, {"body", []int{1, 2}}, {"startedAt", "not a timestamp"}, {"startedAt", nil},
+		{"size", 1.5}, {"duration", json.Number("9223372036854775808")},
+	} {
+		t.Run(tc.field+fmt.Sprint(tc.value), func(t *testing.T) {
+			var input map[string]any
+			if err := json.Unmarshal(data, &input); err != nil {
+				t.Fatal(err)
+			}
+			example := input["items"].([]any)[0].(map[string]any)["request"].(map[string]any)["example"].(map[string]any)
+			example[tc.field] = tc.value
+			bad, err := json.Marshal(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Parse(string(bad)); err == nil {
+				t.Fatal("invalid native response was accepted")
+			}
+		})
 	}
 }
 

@@ -1,9 +1,11 @@
 package importer
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
@@ -12,6 +14,18 @@ import (
 // Validate exact JSON field names and types before decoding: encoding/json alone
 // also accepts case-insensitive names and null scalar/struct fields.
 func nativeShape(v any, t reflect.Type, path string) {
+	if t == reflect.TypeOf(time.Time{}) {
+		if _, err := time.Parse(time.RFC3339Nano, text(v, path)); err != nil {
+			fail("invalid_structure", path)
+		}
+		return
+	}
+	if t == reflect.TypeOf([]byte{}) && v != nil {
+		if _, err := base64.StdEncoding.DecodeString(text(v, path)); err != nil {
+			fail("invalid_structure", path)
+		}
+		return
+	}
 	if t.Kind() == reflect.Pointer {
 		if v == nil {
 			return
@@ -62,7 +76,7 @@ func nativeShape(v any, t reflect.Type, path string) {
 		if _, ok := v.(bool); !ok {
 			fail("invalid_structure", path)
 		}
-	case reflect.Int:
+	case reflect.Int, reflect.Int64:
 		n, ok := v.(json.Number)
 		if !ok {
 			fail("invalid_structure", path)

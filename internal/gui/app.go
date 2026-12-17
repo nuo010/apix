@@ -193,6 +193,8 @@ type App struct {
 	env         envState
 	importer    importerState
 	settings    settingsState
+	titlebar    titlebarState
+	menuExport  menuExportState
 	tabBarState tabsState
 	session     sessionState
 	scripts     scriptsState
@@ -652,13 +654,9 @@ func (a *App) Page(c ui.C) {
 				a.workbench(c)
 			}
 		})
-		// Window buttons fill the whole titlebar, and their hover is painted after
-		// this page, so the rule sits on the first pixel below the strip.
-		// It runs the full width, including over the right rail, so that rail
-		// does not read as a column continuing up into the window controls.
-		ui.Slot(c).Absolute().Left(0).Top(TitlebarHeight).Right(0).Height(1).Background(c.Theme().Border)
 	})
 	a.dialogs(c)
+	a.menuExportDialog(c.Key("menu-export"))
 	a.searchPalette(c)
 	a.paintToasts(c.Key("toasts"))
 }

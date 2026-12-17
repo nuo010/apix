@@ -992,7 +992,7 @@ func TestTabsOverflowMenuActivatesChosenTab(t *testing.T) {
 	h.click(h.App.S.Tabs.AllTabs)
 	var rows int
 	for _, hit := range h.D.Snapshot().Hits {
-		if hit.Role != gfx.RoleMenuItem {
+		if hit.Role != gfx.RoleMenuItem || hit.Bounds.Y < TitlebarHeight {
 			continue
 		}
 		rows++

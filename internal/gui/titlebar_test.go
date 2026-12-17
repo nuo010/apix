@@ -74,7 +74,7 @@ func TestTitlebarPickersOnlyShowChoices(t *testing.T) {
 		titlebarClick(t, h, picker.label)
 		var got []string
 		for _, hit := range h.D.Snapshot().Hits {
-			if hit.Role == gfx.RoleMenuItem {
+			if hit.Role == gfx.RoleMenuItem && hit.Bounds.Y >= TitlebarHeight {
 				got = append(got, hit.Label)
 			}
 		}
@@ -148,15 +148,19 @@ func TestTitlebarWindowControlsFollowThemeAndLanguage(t *testing.T) {
 	}
 }
 
-func TestRailThemeToggleAndNewRequestAfterHistory(t *testing.T) {
+func TestRailOmitsThemeToggleAndNewRequestAfterHistory(t *testing.T) {
 	h := newHarness(t)
-	h.click(h.App.S.Titlebar.DarkTheme)
-	if !h.App.Dark() || h.Svc.Settings.Get().Theme != "dark" {
-		t.Fatal("theme button did not persist and apply dark mode")
-	}
-	h.click(h.App.S.Titlebar.LightTheme)
-	if h.App.Dark() || h.Svc.Settings.Get().Theme != "light" {
-		t.Fatal("theme button did not persist and apply light mode")
+	for _, mode := range []string{"light", "dark"} {
+		settings := h.Svc.Settings.Get()
+		settings.Theme = mode
+		h.App.ApplySettings(settings)
+		settingsRepaint(t, h)
+		for _, hit := range h.D.Snapshot().Hits {
+			if hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight &&
+				(hit.Label == h.App.S.Titlebar.DarkTheme || hit.Label == h.App.S.Titlebar.LightTheme) {
+				t.Fatal("theme toggle is still visible in the rail")
+			}
+		}
 	}
 	h.click(h.App.S.Shell.History)
 	h.click(h.App.S.Shell.APIs)

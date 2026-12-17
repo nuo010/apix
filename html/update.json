@@ -1,15 +1,26 @@
 {
-  "version": "1.0.20",
+  "version": "1.0.21",
   "date": "2026-12-17",
-  "title": "加快大 JSON 预览，简化请求编辑",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.20/",
+  "title": "新增标题栏菜单、批量导出与 Word 接口文档",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.21/",
   "releaseNotes": [
-    "大型 JSON 响应先显示原文片段，再在后台格式化。复制和下载仍保留完整的已接收正文。",
-    "请求体新增 JSON 快捷入口，点击后可直接输入。请求头明确显示自动添加的数量，折叠时保留自定义请求头。",
-    "地址解析失败时提示未定义的变量，可一键查看上次发送时缺失的变量名。",
-    "精简工作台分隔线并调整响应工具栏分组，窄窗口下多余的响应标签收进更多菜单。复制正文后在原处提示成功。"
+    "标题栏新增菜单，支持键盘导航，可直接切换语言和主题、打开各项设置、查看网络日志与更新记录。",
+    "从文件菜单可将全部已保存的集合或环境变量导出为 ZIP。导出前会提示文件包含凭据和变量值。",
+    "优化离线接口文档的阅读布局，支持按模板导出 Word 文档。",
+    "修复导入含响应示例的原生 JSON 文件时，时间、正文和整数可能被误判为格式错误的问题。"
   ],
   "history": [
+    {
+      "version": "1.0.20",
+      "date": "2026-12-17",
+      "title": "加快大 JSON 预览，简化请求编辑",
+      "releaseNotes": [
+        "大型 JSON 响应先显示原文片段，再在后台格式化。复制和下载仍保留完整的已接收正文。",
+        "请求体新增 JSON 快捷入口，点击后可直接输入。请求头明确显示自动添加的数量，折叠时保留自定义请求头。",
+        "地址解析失败时提示未定义的变量，可一键查看上次发送时缺失的变量名。",
+        "精简工作台分隔线并调整响应工具栏分组，窄窗口下多余的响应标签收进更多菜单。复制正文后在原处提示成功。"
+      ]
+    },
     {
       "version": "1.0.19",
       "date": "2026-12-16",
@@ -170,13 +181,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.20-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.20-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.20-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.20-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.20-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.20-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.20-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.20-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.21-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.21-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.21-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.21-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.21-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.21-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.21-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.21-linux-arm64.tar.gz"
   }
 }
