@@ -1,15 +1,26 @@
 {
-  "version": "1.0.19",
-  "date": "2026-12-16",
-  "title": "优化请求编辑与响应工作台",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.19/",
+  "version": "1.0.20",
+  "date": "2026-12-17",
+  "title": "加快大 JSON 预览，简化请求编辑",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.20/",
   "releaseNotes": [
-    "HTTP 方法与地址栏共用底色，临时标签优先显示接口路径。参数表格的空白行隐藏勾选框，批量编辑入口改为文字按钮。",
-    "修复工作台边框错位和分隔线拖拽区域重叠，统一请求与响应页签。拖动后会记住分栏比例，双击分隔线可恢复等分。",
-    "代码片段默认自动换行，宽屏下可拖动调整面板宽度。响应工具栏将写入示例和压缩 JSON 收入更多菜单，复制成功后显示对勾。",
-    "更新确认弹窗显示当前安装版本，并逐条列出新版说明。"
+    "大型 JSON 响应先显示原文片段，再在后台格式化。复制和下载仍保留完整的已接收正文。",
+    "请求体新增 JSON 快捷入口，点击后可直接输入。请求头明确显示自动添加的数量，折叠时保留自定义请求头。",
+    "地址解析失败时提示未定义的变量，可一键查看上次发送时缺失的变量名。",
+    "精简工作台分隔线并调整响应工具栏分组，窄窗口下多余的响应标签收进更多菜单。复制正文后在原处提示成功。"
   ],
   "history": [
+    {
+      "version": "1.0.19",
+      "date": "2026-12-16",
+      "title": "优化请求编辑与响应工作台",
+      "releaseNotes": [
+        "HTTP 方法与地址栏共用底色，临时标签优先显示接口路径。参数表格的空白行隐藏勾选框，批量编辑入口改为文字按钮。",
+        "修复工作台边框错位和分隔线拖拽区域重叠，统一请求与响应页签。拖动后会记住分栏比例，双击分隔线可恢复等分。",
+        "代码片段默认自动换行，宽屏下可拖动调整面板宽度。响应工具栏将写入示例和压缩 JSON 收入更多菜单，复制成功后显示对勾。",
+        "更新确认弹窗显示当前安装版本，并逐条列出新版说明。"
+      ]
+    },
     {
       "version": "1.0.18",
       "date": "2026-12-16",
@@ -159,13 +170,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.19-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.19-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.19-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.19-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.19-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.19-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.19-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.19-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.20-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.20-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.20-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.20-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.20-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.20-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.20-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.20-linux-arm64.tar.gz"
   }
 }

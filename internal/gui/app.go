@@ -20,6 +20,8 @@ package gui
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"runtime"
 	"slices"
@@ -34,6 +36,7 @@ import (
 	"github.com/apix/apix/internal/service"
 	"github.com/apix/apix/internal/service/request"
 	"github.com/apix/apix/internal/storage"
+	"github.com/apix/apix/internal/vars"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -56,9 +59,10 @@ type Tab struct {
 	Response *model.Response
 	// Err is the transport error of the last send, if any.
 	// ErrDetail keeps the original text when Err is a shorter summary.
-	Err       string
-	ErrDetail string
-	Sending   bool
+	Err            string
+	ErrDetail      string
+	missingURLVars []string
+	Sending        bool
 	// CollectionID is the collection the request was opened from or saved
 	// to; empty for an unsaved request.
 	CollectionID string
@@ -396,6 +400,7 @@ func (a *App) Send(t *Tab) {
 		certs:         p1.certs.List(),
 	}
 	t.Sending, t.Err, t.ErrDetail, t.Response, t.Tests = true, "", "", nil, nil
+	t.missingURLVars = nil
 	t.failedRedirects = nil
 	a.resetScripts(t)
 }
@@ -449,6 +454,17 @@ func (a *App) run(ctx context.Context, key sendKey) (sendResult, error) {
 		}
 	}
 	return sendResult{job: key.job, result: key.job.plan.Run(ctx, a.Svc.Requests)}, nil
+}
+
+// Inspect only the post-script URL that failed validation. A template in a
+// draft edited during the send must not change the diagnosis.
+func missingURLVariables(r execution.Result) []string {
+	if r.SentRequest == nil || r.Stage != execution.StageTransport || r.Err == nil || len(r.FailedRedirects) > 0 ||
+		errors.Is(r.Err, context.Canceled) || errors.Is(r.Err, context.DeadlineExceeded) ||
+		!strings.Contains(strings.ToLower(r.Err.Error()), "invalid url") {
+		return nil
+	}
+	return vars.Unresolved(r.SentRequest.URL, nil)
 }
 
 func friendlyRequestError(s *i18n.Strings, err error) string {
@@ -517,6 +533,15 @@ func (a *App) declareSends(c ui.C) {
 				t.ErrDetail = raw
 			} else {
 				t.ErrDetail = ""
+			}
+			if missing := missingURLVariables(r); len(missing) > 0 {
+				names := strings.Join(missing[:min(2, len(missing))], ", ")
+				if len(missing) > 2 {
+					names += fmt.Sprintf(" +%d", len(missing)-2)
+				}
+				t.Err = fmt.Sprintf(a.S.Request.MissingURLVars, names)
+				t.ErrDetail = "" // Raw parse errors may include resolved secrets.
+				t.missingURLVars = missing
 			}
 			if len(r.FailedRedirects) != 0 {
 				t.failedRedirects = &model.Response{Redirects: r.FailedRedirects}

@@ -10,6 +10,7 @@ import (
 )
 
 type requestJSONEditor struct {
+	focusOnOpen            bool
 	view                   components.CodeEditor
 	native                 app.TextInput
 	input                  ui.Handlers
@@ -116,6 +117,10 @@ func (editor *requestJSONEditor) declareWithSyntax(c ui.C, a *App, t *Tab, sourc
 		}).FillWidth().Grow(1).MinHeight(Space6 * 4)
 	editor.snapshot.ScrollbarID = editor.input.Parts().At(0)
 	editor.snapshot.HorizontalScrollbarID = editor.input.Parts().At(1)
+	if editor.focusOnOpen {
+		c.Canvas().RequestFocus(id)
+		editor.focusOnOpen = false
+	}
 	box.Draw(editor.paint)
 	return changed
 }

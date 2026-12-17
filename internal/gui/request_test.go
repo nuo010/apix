@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -956,19 +957,10 @@ func TestRequestCompactTableToolbar(t *testing.T) {
 					field := requestField(h, h.App.S.Common.Key, 0).Bounds
 					countLabel := "(2)"
 					if headers {
-						countLabel = "(2)" // only the two hidden automatic headers
+						countLabel = fmt.Sprintf(labels.HiddenHeaders, 2)
 					}
 					count := collectionLayoutText(t, h, countLabel, true)
-					greenCount := false
-					for _, label := range h.D.Snapshot().Labels {
-						if label.Value == countLabel && math.Abs(float64(label.Bounds.X-count.X)) <= 1 && label.Color == h.App.theme.Success {
-							greenCount = true
-						}
-					}
-					if !greenCount {
-						t.Fatal("table's effective count is not rendered in the success color")
-					}
-					if edit.Width <= edit.Height || edit.Width > Space6*5 || edit.X > field.X+Space6*8 || edit.Y >= field.Y || count.X+count.Width > edit.X {
+					if edit.Width <= edit.Height || edit.Width > Space6*5 || edit.X > field.X+Space6*13 || edit.Y >= field.Y || count.X+count.Width > edit.X {
 						t.Fatalf("table toolbar is not compact and left aligned: edit=%+v field=%+v count=%+v", edit, field, count)
 					}
 					if !h.shows(labels.BulkEdit) {
@@ -1242,10 +1234,10 @@ func TestRequestEnabledHeaderCount(t *testing.T) {
 	}
 	assertHeaderCount("Headers 4") // two custom headers and two automatic defaults
 	h.click("Headers")
-	collectionLayoutText(t, h, "(3)", true)
-	requestClickNth(h, h.App.S.Common.Key, 0) // X-Trace; Accept is folded.
+	collectionLayoutText(t, h, fmt.Sprintf(h.App.S.Request.HiddenHeaders, 2), true)
+	requestClickNth(h, h.App.S.Common.Key, 2) // Each enabled row has a checkbox and a field with this label.
 	assertHeaderCount("Headers 3")
-	collectionLayoutText(t, h, "(3)", true)
+	collectionLayoutText(t, h, fmt.Sprintf(h.App.S.Request.HiddenHeaders, 2), true)
 }
 
 func TestRequestEditorBothLanguagesAndThemes(t *testing.T) {
@@ -1532,16 +1524,19 @@ func TestRequestDefaultHeadersToggleAndPreview(t *testing.T) {
 				requestRepaint(h)
 				original := tab.Request.Clone()
 				labels := h.App.S.Request
-				count := collectionLayoutText(t, h, "(2)", true) // overridden User-Agent and automatic Accept-Encoding
+				count := collectionLayoutText(t, h, fmt.Sprintf(labels.HiddenHeaders, 2), true)
+				if !h.shows("custom-agent") || h.shows("application/json") {
+					t.Fatal("custom override should be visible, automatic headers hidden")
+				}
 				if count.Width == 0 {
 					t.Fatal("effective header count missing")
 				}
 				h.click(labels.ShowDefaultHeaders)
-				if !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/"+update.Current) || h.shows("(2)") {
+				if !h.shows("gzip") || !h.shows("custom-agent") || !h.shows("application/json") || h.shows("apix/"+update.Current) || !h.shows(fmt.Sprintf(labels.VisibleHeaders, 2)) {
 					t.Fatal("default-header eye ignored custom overrides or body defaults")
 				}
 				h.click(labels.HideDefaultHeaders)
-				if h.shows("gzip") || h.shows("custom-agent") || !h.shows("application/json") {
+				if h.shows("gzip") || !h.shows("custom-agent") || h.shows("application/json") {
 					t.Fatal("default-header eye left the default rows visible")
 				}
 				if !reflect.DeepEqual(tab.Request, original) || tab.Dirty {
@@ -1567,8 +1562,8 @@ func TestRequestFoldedHeadersStillSend(t *testing.T) {
 	tab.Request.Headers = []model.KV{{Key: "accept", Value: "application/json"}, {Key: "X-Trace", Value: "trace-value"}}
 	h.App.requestTab(tab).section = requestHeaders
 	requestRepaint(h)
-	if h.shows("application/json") || !h.shows("trace-value") {
-		t.Fatal("folding did not hide only the matching header")
+	if !h.shows("application/json") || !h.shows("trace-value") || h.shows("gzip") {
+		t.Fatal("folding should only hide automatic headers")
 	}
 	h.click(h.App.S.Request.Send)
 	h.waitFor("HTTP response", func() bool { return tab.Response != nil })
@@ -1670,5 +1665,54 @@ func BenchmarkRequestJSONBodyPaint(b *testing.B) {
 		if err := driver.Resize(1280, 800); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestDirectJSONEntryKeepsDraftAndHeader(t *testing.T) {
+	for _, width := range []int{960, 1440} {
+		h := newHarness(t)
+		tab := h.App.Active()
+		tab.Request.Body.Text = `{"x":1}`
+		tab.Request.Headers = []model.KV{{Key: "Content-Type", Value: "application/custom+json"}}
+		h.App.requestTab(tab).section = requestBody
+		studioResize(t, h, width, 700)
+		h.click("JSON")
+		if tab.Request.Body.Mode != model.BodyJSON || tab.Request.Body.Text != `{"x":1}` || !tab.Dirty || tab.Request.Headers[0].Value != "application/custom+json" {
+			t.Fatal("JSON shortcut changed draft or custom header")
+		}
+		if len(requestDefaultHeaders(&tab.Request)) != 2 {
+			t.Fatal("custom content type must override JSON default")
+		}
+		if err := h.D.Type(" "); err != nil {
+			t.Fatal(err)
+		}
+		if tab.Request.Body.Text != ` {"x":1}` {
+			t.Fatal("JSON shortcut did not focus editor")
+		}
+	}
+}
+
+func TestMissingURLVariablesAction(t *testing.T) {
+	svc := fake.New()
+	svc.Requests = request.New()
+	h := newHarness(t, svc)
+	tab := h.App.Active()
+	tab.Request.URL = "{{baseURL}}/orders?key={{unknown}}&token=DEMO_ONLY"
+	requestRepaint(h)
+	h.click(h.App.S.Request.Send)
+	h.waitFor("variable error", func() bool { return !tab.Sending })
+	if !strings.Contains(tab.Err, "baseURL") || !strings.Contains(tab.Err, "unknown") || tab.ErrDetail != "" || strings.Contains(tab.Err, "DEMO_ONLY") {
+		t.Fatalf("wrong diagnostic %q %q", tab.Err, tab.ErrDetail)
+	}
+	h.click(h.App.S.Request.CheckVariables)
+	if !h.App.varPanelOpen || !h.shows(h.App.S.Request.MissingAtSend) || !h.shows("{{unknown}}") {
+		t.Fatal("missing variable action did not open panel with names")
+	}
+	tab.Request.URL = "://"
+	h.App.Send(tab)
+	requestRepaint(h)
+	h.waitFor("invalid URL", func() bool { return !tab.Sending })
+	if len(tab.missingURLVars) > 0 || tab.Err != h.App.S.Request.URLRequired {
+		t.Fatalf("stale URL diagnostic %q", tab.Err)
 	}
 }

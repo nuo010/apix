@@ -331,7 +331,7 @@ func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
 		initial := mode
 		if a.bodyModeRadiosFit(c) {
 			rc := c.Key("modes")
-			ui.Row(rc).Gap(Space1).Items(ui.Center).Shrink(0).FocusGroup(ui.FocusHorizontal).Children(func() {
+			ui.Row(rc).Gap(Space2).Items(ui.Center).Shrink(0).FocusGroup(ui.FocusHorizontal).Children(func() {
 				for _, option := range requestBodyModes {
 					ui.Radio(rc.Key(string(option)), &mode, option, a.requestBodyModeLabel(option))
 				}
@@ -340,10 +340,17 @@ func (a *App) requestBodySection(c ui.C, t *Tab, s *requestTabState) {
 			ui.Select(c.Key("mode"), &mode, requestBodyModes, a.requestBodyModeLabel).
 				Label(a.S.Request.BodyMode).Small().Width(Space6 * 5).ListMaxWidth(Space6 * 7).ListMaxHeight(Space6 * 9).Shrink(0).Background(theme.Muted).Changed()
 		}
+		if initial != model.BodyRaw && mode == initial {
+			ui.Row(c).Width(Space1).Shrink(0)
+			if ui.Button(c.Key("quick-json"), "JSON").Icon(icons.Braces).Small().Ghost().Shrink(0).Clicked() {
+				mode = model.BodyRaw
+			}
+		}
 		if mode != initial {
 			b.Mode, t.Dirty = mode, true
 			if mode == model.BodyRaw {
 				b.Mode, b.ContentType = model.BodyJSON, ""
+				c.After(func() { s.jsonBody.focusOnOpen = true })
 			} else if b.ContentType == graphQLBodyTag {
 				b.ContentType = ""
 			}
@@ -774,7 +781,7 @@ func (a *App) paintMethodTrigger(d *ui.DrawContext, method model.Method, open bo
 	}
 	if open || d.State.Hovered || d.State.Pressed {
 		arrowColor = color
-		bounds := d.Rect.Inset(gfx.Insets{Top: Space1 / 2, Bottom: Space1 / 2, Right: Space1})
+		bounds := d.Rect.Inset(gfx.Insets{Top: Space1 / 2, Bottom: Space1 / 2, Left: Space1 / 2, Right: Space1 / 2})
 		d.Canvas.Rounded(bounds, theme.Metrics.RadiusControl-Space1/2, d.Fade(color.WithAlpha(0.10)))
 	}
 	icon := compactIconSize - 2
@@ -867,7 +874,7 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 			}
 		}).Children(func() {
 			methodID = a.requestMethodSelect(c, t, controlHeight)
-			ui.Divider(c).Vertical().Height(controlHeight - Space3)
+			ui.Divider(c).Vertical().Height(controlHeight - Space4)
 			field := a.varTextField(c.Part("url"), t, &s.urlField, &t.Request.URL, labels.URL, "https://", varFieldStyle{
 				mono: true, placeholderColor: a.palette.Placeholder,
 				height:   controlHeight,
@@ -927,7 +934,6 @@ func (a *App) requestURLBar(c ui.C, t *Tab, s *requestTabState, pastedCurl bool)
 
 func (a *App) requestSectionTabs(c ui.C, t *Tab, s *requestTabState) {
 	ui.Row(c).FillWidth().Height(c.Theme().Metrics.ControlHeight + Space1).Shrink(0).Items(ui.Center).Children(func() {
-		ui.Slot(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(c.Theme().Border)
 		ui.Scroll(c).Grow(1).MinWidth(0).FillHeight().Sideways().Children(func() {
 			a.requestSectionTabList(c, t, s)
 		})
@@ -1068,6 +1074,9 @@ func requestDefaultHeaders(req *model.Request) []model.KV {
 }
 
 func (a *App) requestDefaultHeadersButton(c ui.C, state *kvTableState) {
+	if len(state.defaults) == 0 {
+		return
+	}
 	label, icon := a.S.Request.ShowDefaultHeaders, icons.Eye
 	if state.defaultOpen {
 		label, icon = a.S.Request.HideDefaultHeaders, icons.EyeOff

@@ -62,11 +62,17 @@ func (a *App) varPanelView(c ui.C, t *Tab) {
 			}
 		})
 		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Scrollbars().Children(func() {
-			if len(s.sections) == 0 {
+			if len(s.sections) == 0 && len(t.missingURLVars) == 0 {
 				ui.Text(c, l.EmptyUsed).Muted().FontSize(theme.Metrics.FontSizeS)
 				return
 			}
 			ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+				if len(t.missingURLVars) > 0 {
+					ui.Text(c, a.S.Request.MissingAtSend).Bold().Color(theme.Danger).FontSize(theme.Metrics.FontSizeS)
+					for i, name := range t.missingURLVars {
+						ui.Wrap(c.Key("missing-url").KeyInt(i), "{{"+name+"}}").FillWidth()
+					}
+				}
 				for i, sec := range s.sections {
 					section := sec
 					kc := c.KeyInt(i)

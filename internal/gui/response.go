@@ -80,7 +80,8 @@ const (
 // responseView keeps each request tab's selection and most recent immutable
 // response. Repainting, switching sections or visiting another tab reuses it.
 type responseView struct {
-	moreOpen, copied                bool
+	preparing                       *ui.EffectState[jsonPreview, jsonPreviewKey]
+	tabsOpen, moreOpen, copied      bool
 	sectionArrival                  panelArrival[responseSection]
 	metricsArrival                  panelArrival[*model.Response]
 	section                         responseSection
@@ -144,6 +145,7 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 	v.hexText, v.b64Text = "", ""
 	v.langReady, v.langTokens = false, nil
 	v.completeJSON = false
+	v.preparing = nil
 	v.compact, v.compactTokens, v.compactLimited = "", nil, false
 	v.sortLimited = len(r.Body) > responseSortLimit
 	v.sortedReady, v.sortedLimited = false, false
@@ -167,14 +169,16 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 	v.duration, v.size = format.Duration(r.Duration), format.ByteSize(r.Size)
 	switch {
 	case v.json:
-		if pretty, err := format.PrettyJSON(r.Body, strings.Repeat(" ", indent)); err == nil {
+		v.rawTokens, v.prettyTokens = nil, nil
+		if len(r.Body) > 512*1024 {
+			v.preparing = ui.NewEffectKeyed(buildJSONPreview).Sequential()
+			v.pretty, _ = responseDisplayText(v.raw, 8*1024)
+		} else if pretty, err := format.PrettyJSON(r.Body, strings.Repeat(" ", indent)); err == nil {
 			v.completeJSON = !r.Truncated
 			v.pretty, v.prettyLimited = responseDisplayText(pretty, limit)
-		}
-		v.rawTokens = format.TokenizeJSON(v.raw)
-		v.prettyTokens = v.rawTokens
-		if v.pretty != v.raw {
-			v.prettyTokens = format.TokenizeJSON(v.pretty)
+			if !v.prettyLimited {
+				v.prettyTokens = format.TokenizeJSONDraft(v.pretty)
+			}
 		}
 	case v.xml:
 		if pretty, err := format.PrettyXML(r.Body); err == nil {
@@ -402,6 +406,14 @@ func (a *App) responsePending(c ui.C, t *Tab) {
 						message = i18n.ResponseRedirectsFor(a.S.Lang).RequestFailed
 					}
 					ui.Paragraph(c, message, 0).FillWidth().Color(theme.Danger)
+					if len(t.missingURLVars) > 0 {
+						if ui.Button(c.Key("open-variables"), a.S.Request.CheckVariables).Icon(icons.Variable).Small().Outline().Clicked() {
+							a.varPanelOpen, a.snippetsOpen = true, false
+							a.varPanel.scope = "used"
+							a.varPanel.refreshSeq++
+							a.closeRequestInspector(c)
+						}
+					}
 					if t.ErrDetail != "" && t.ErrDetail != message {
 						ui.Paragraph(c, t.ErrDetail, 0).FillWidth().Color(theme.Danger).FontSize(theme.Metrics.FontSizeS)
 					}
@@ -457,6 +469,13 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 			kb = settings.ResponseDisplayKB
 		}
 		v.prepare(t.Response, responseDisplayKB(kb)*1024, settings.JSONIndentWidth())
+		if v.preparing != nil {
+			key := jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}
+			ui.Effect(c.Key("json-preview"), v.preparing, key)
+			if preview, err, done := v.preparing.Take(); done {
+				v.installPreview(preview, err)
+			}
+		}
 	}
 	if v.testsPattern != a.S.Response.TestsCount || v.testsCount != len(t.Tests) {
 		v.testsPattern, v.testsCount = a.S.Response.TestsCount, len(t.Tests)
@@ -466,15 +485,7 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 	labels := &a.S.Response
 	ui.Row(c).FillWidth().Height(TabBarHeight).Shrink(0).PadX(Space3).Gap(Space2).Items(ui.Center).
 		Background(theme.Card).Children(func() {
-		// The labels stay inset. The rule meets the center of each resize gutter.
-		right := -Space1
-		if a.snippetsOpen && a.workbenchPanelsFit(c) {
-			right -= Space1
-		}
-		ui.Slot(c).Absolute().Left(-Space2).Right(right).Bottom(0).Height(1).Background(theme.Border)
-		ui.Scroll(c.Key("response-tabs-scroll")).Grow(1).MinWidth(0).FillHeight().Sideways().Scrollbars().Children(func() {
-			a.responseTabs(c, v, sections, ready)
-		})
+		a.responseTabs(c, v, sections, ready)
 		metrics := ui.Row(c).MaxWidth(responseMetricsWidth).Shrink(0).Justify(ui.End).Gap(Space2).Items(ui.Center)
 		v.metricsArrival.paint(c.Key("response-metrics-arrival"), metrics, t.Response)
 		metrics.Children(func() {
@@ -797,13 +808,52 @@ func (a *App) responseSectionTabLabel(section responseSection) string {
 
 func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, ready bool) {
 	theme, canvas := c.Theme(), c.Canvas()
+	// Reserve the metrics area even while sending, so status changes do not
+	// move the active tab. Keep complete captions and expose the rest in a menu.
+	available := a.editorWidth(c) - responseMetricsWidth - Space2
+	var widths [responseExample + 1]float32
+	var captions [responseExample + 1]string
+	total := float32(0)
+	for _, section := range sections {
+		label := a.responseSectionTabLabel(section)
+		streaming := len(sections) > 0 && sections[0] == responseEvents
+		if streaming && section == responseTests {
+			label = a.S.Response.SSETests
+		}
+		captions[section] = label
+		tabWidth := canvas.TextWidthWeight(label, theme.Metrics.FontSizeM, gfx.WeightBold) + 2*Space1
+		if section == responseHeaders || section == responseTests || section == responseCookies {
+			tabWidth += 2*Space1 + canvas.TextWidth("00", theme.Metrics.FontSizeS)
+		}
+		widths[section] = tabWidth
+		total += tabWidth + Space1/2
+	}
+	overflow := total > available
+	if !overflow {
+		v.tabsOpen = false
+	}
+	var overflowItems [responseExample + 1]responseSection
+	hidden := overflowItems[:0]
+	if overflow {
+		available -= Space6 + Space2 + widths[v.section] + Space1/2
+		for _, section := range sections {
+			if section == v.section {
+				continue
+			}
+			cost := widths[section] + Space1/2
+			if cost > available || len(hidden) > 0 {
+				hidden = append(hidden, section)
+			} else {
+				available -= cost
+			}
+		}
+	}
 	ui.Row(c).Grow(1).MinWidth(0).FillHeight().Items(ui.Center).Gap(Space1 / 2).FocusGroup(ui.FocusHorizontal).Children(func() {
 		for _, section := range sections {
-			label := a.responseSectionTabLabel(section)
-			streaming := len(sections) > 0 && sections[0] == responseEvents
-			if streaming && section == responseTests {
-				label = a.S.Response.SSETests
+			if slices.Contains(hidden, section) {
+				continue
 			}
+			label, tabWidth := captions[section], widths[section]
 			accessibleLabel := label
 			if section == responseTests && v.testsCount > 0 {
 				accessibleLabel = v.testsLabel
@@ -817,10 +867,6 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 			fg := theme.MutedForeground
 			if v.section == section {
 				fg = theme.AccentForeground
-			}
-			tabWidth := canvas.TextWidthWeight(label, theme.Metrics.FontSizeM, gfx.WeightBold) + 2*Space1
-			if section == responseHeaders || section == responseTests || section == responseCookies {
-				tabWidth += 2*Space1 + canvas.TextWidth("00", theme.Metrics.FontSizeS)
 			}
 			tab := ui.TabBase(c.KeyInt(int(section)), &v.section, section, accessibleLabel).
 				Width(tabWidth).Shrink(0).Height(TabBarHeight).Items(ui.Center).Justify(ui.Center).Gap(Space1)
@@ -839,6 +885,19 @@ func (a *App) responseTabs(c ui.C, v *responseView, sections []responseSection, 
 				}
 			})
 		}
+		if len(hidden) > 0 {
+			more := responseToolButton(c.Key("response-tabs-more"), a.S.Response.MoreTabs, icons.Ellipsis)
+			if more.Clicked() {
+				v.tabsOpen = !v.tabsOpen
+			}
+			ui.Menu(c, more, &v.tabsOpen, func(menu *ui.MenuItems) {
+				for _, option := range hidden {
+					if menu.Item(captions[option]).Clicked() {
+						v.section = option
+					}
+				}
+			})
+		}
 	})
 }
 
@@ -853,6 +912,7 @@ func (a *App) copyWithFeedback(c ui.C, body string, copied *bool) {
 		}
 		if copied != nil {
 			*copied = true
+			return
 		}
 		a.Toast(a.S.Response.Netlog.Copied, "", ui.ToastSuccess)
 	})
@@ -934,7 +994,12 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 		if v.code.json {
 			v.code.structure.update(body)
 		}
-		ui.Spacer(c)
+		copied := successPulse(c.Key("response-copy"), &v.copied)
+		if copied {
+			ui.Text(c, labels.Netlog.Copied).FontSize(theme.Metrics.FontSizeS).Color(theme.Success).Grow(1).MinWidth(0).Ellipsis()
+		} else {
+			ui.Spacer(c)
+		}
 		if len(v.previewImage.Pix) > 0 {
 			imageBg := theme.Card.WithAlpha(0)
 			if v.showImage {
@@ -959,6 +1024,22 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				}
 			}
 		}
+		if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
+			v.find = !v.find
+		}
+		wrapBg := theme.Card.WithAlpha(0)
+		if v.wrap {
+			wrapBg = theme.Secondary
+		}
+		if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
+			v.wrap = !v.wrap
+		}
+		if v.code.json {
+			a.codeFoldButton(c.Key("fold"), &v.code.structure, func() { v.code.editor.MoveTo(0, false) })
+		}
+		if (v.json && v.mode == responseJSON) || v.completeJSON {
+			ui.Row(c).Width(Space2).Shrink(0)
+		}
 		if v.json && v.mode == responseJSON && !v.jsonCompact {
 			label := a.S.Response.SortKeys
 			if v.sortLimited {
@@ -978,22 +1059,6 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 					v.code.structure = jsonCodeState{}
 				}
 			}
-		}
-		if v.json || v.previewHTML || len(v.previewImage.Pix) > 0 {
-			ui.Divider(c).Vertical().Height(Space4)
-		}
-		if responseToolButton(c.Key("find"), labels.Search, icons.Search).Clicked() {
-			v.find = !v.find
-		}
-		if v.code.json {
-			a.codeFoldButton(c.Key("fold"), &v.code.structure, func() { v.code.editor.MoveTo(0, false) })
-		}
-		wrapBg := theme.Card.WithAlpha(0)
-		if v.wrap {
-			wrapBg = theme.Secondary
-		}
-		if responseToolButton(c.Key("wrap"), labels.Wrap, icons.WrapText).Background(wrapBg).Clicked() {
-			v.wrap = !v.wrap
 		}
 		if v.completeJSON {
 			if responseToolButton(c.Key("format-json"), labels.FormatJSON, icons.Braces).Clicked() {
@@ -1019,9 +1084,9 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 				v.mode, v.jsonCompact = responseJSON, true
 			}
 		})
-		ui.Divider(c).Vertical().Height(Space4)
+		ui.Row(c).Width(Space2).Shrink(0)
 		copyIcon := icons.Copy
-		if successPulse(c.Key("response-copy"), &v.copied) {
+		if copied {
 			copyIcon = icons.Check
 		}
 		if responseToolButton(c.Key("copy"), labels.Copy, copyIcon).Clicked() {
@@ -1049,7 +1114,9 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 		})
 		return
 	}
-	if limited {
+	if v.preparing != nil && v.mode == responseJSON {
+		ui.Text(c, a.S.Response.PreparingJSON).Pad(Space2).Muted()
+	} else if limited {
 		ui.Paragraph(c, a.S.Response.DisplayLimit, 0).Pad(Space2).Muted()
 	}
 	v.updateSearch(body)

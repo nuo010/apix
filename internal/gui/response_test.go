@@ -1124,10 +1124,18 @@ func TestResponseTruncationAndDisplayLimit(t *testing.T) {
 	}
 	// Indentation itself can push an otherwise small body over the limit.
 	v.prepare(&model.Response{Body: []byte("[" + strings.Repeat("0,", 500000) + "0]")}, responseDisplayLimit, 2)
+	if v.preparing == nil {
+		t.Fatal("large JSON did not schedule background formatting")
+	}
+	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}))
 	if v.rawLimited || !v.prettyLimited || len(v.pretty) > responseDisplayLimit {
 		t.Fatal("formatted expansion did not obey the display cap")
 	}
 	v.prepare(&model.Response{Body: []byte("[" + strings.Repeat("0,", responseDisplayLimit/2) + "0]")}, responseDisplayLimit, 2)
+	if v.preparing == nil {
+		t.Fatal("large JSON did not schedule background formatting")
+	}
+	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}))
 	if !v.rawLimited || !v.prettyLimited || !strings.HasPrefix(v.pretty, "[\n  0,") {
 		t.Fatal("large JSON did not retain Pretty formatting within the cap")
 	}
@@ -1350,5 +1358,61 @@ func benchmarkResponse5000Lines(b *testing.B, paneOnly bool) {
 		if err := driver.Pump(); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestJSONPreviewMatchesIndent(t *testing.T) {
+	for _, input := range []string{`{ "a":[ {},[true,false,null], [],-1.01e+5],"a": "中\"文\\", "k": { "x" : 2} }`, " \r\n [1, 2,3]\t ", `"{{,}}"`, `{"\u0041":"[]", "n":9007199254740993}`} {
+		for _, indent := range []int{0, 2, 4} {
+			want, err := format.PrettyJSON([]byte(input), strings.Repeat(" ", indent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for n := 0; n <= len(want)+2; n++ {
+				prefix, limited := responseDisplayText(want, n)
+				got, short := indentedPrefix([]byte(input), indent, n)
+				if got != prefix || limited != short {
+					t.Fatalf("limit %d got %q (%t), want %q (%t)", n, got, short, prefix, limited)
+				}
+			}
+		}
+	}
+}
+
+func TestResponsePreviewDropsReplacedBody(t *testing.T) {
+	h := newHarness(t)
+	tab := h.App.Active()
+	set := func(id string) {
+		body := []byte(`{"id":"` + id + `","payload":"` + strings.Repeat("x", 600*1024) + `"}`)
+		tab.Response = &model.Response{Body: body, Headers: []model.KV{{Key: "Content-Type", Value: "application/json"}}}
+		tab.Request.Options.ResponseDisplayKB = 4
+		requestRepaint(h)
+	}
+	set("old")
+	set("current")
+	v := h.App.response.views[tab.ID]
+	h.waitFor("background preview", func() bool { return v.preparing == nil })
+	if !v.prettyLimited || !v.completeJSON || !strings.Contains(v.pretty, "current") || v.code.snapshot.Value != v.pretty || len(v.pretty) > 4096 {
+		t.Fatal("wrong preview or display limit")
+	}
+	h.click(h.App.S.Response.Copy)
+	if h.D.Clipboard() != string(tab.Response.Body) || len(h.App.toasts) > 0 {
+		t.Fatal("copy should preserve all bytes and only confirm inline")
+	}
+}
+
+func TestResponseOverflowNavigation(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: []byte("ok")}, nil)
+	studioResize(t, h, 960, 600)
+	labels := h.App.S.Response
+	h.click(labels.MoreTabs)
+	h.click(labels.Timeline)
+	h.pump()
+	if h.App.response.views[h.App.Active().ID].section != responseTimeline || !h.shows(labels.Timeline) {
+		t.Fatal("overflow selection not visible")
+	}
+	studioResize(t, h, 1440, 900)
+	if slices.Contains(h.hitLabels(), labels.MoreTabs) || !h.shows(labels.Timeline) {
+		t.Fatal("wide response navigation lost active tab")
 	}
 }

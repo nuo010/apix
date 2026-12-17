@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,14 +38,6 @@ type kvTableState struct {
 	zebra                    bool
 	onCommit                 func()
 	focusCell, lastFocusCell int
-}
-
-func isFoldedHeaderName(key string) bool {
-	switch strings.ToLower(strings.TrimSpace(key)) {
-	case "user-agent", "accept", "accept-encoding", "connection":
-		return true
-	}
-	return false
 }
 
 // matchText is the shared substring/whole-word matcher of the table and
@@ -299,27 +292,22 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				for _, tool := range tools {
 					tool(c)
 				}
-				count := 0
 				if s.foldDefaultHeaders {
-					for _, row := range s.defaults {
-						if isFoldedHeaderName(row.Key) {
-							count++
+					if n := len(s.defaults); n > 0 {
+						label := labels.HiddenHeaders
+						if s.defaultOpen {
+							label = labels.VisibleHeaders
 						}
-					}
-					for _, row := range *rows {
-						if isFoldedHeaderName(row.Key) {
-							count++
-						}
+						ui.Text(c, fmt.Sprintf(label, n)).Muted().FontSize(theme.Metrics.FontSizeS).Shrink(0)
 					}
 				} else {
+					count := 0
 					for _, row := range *rows {
 						if row.Key != "" && !row.Disabled {
 							count++
 						}
 					}
-				}
-				if !s.foldDefaultHeaders || !s.defaultOpen && count > 0 {
-					ui.Text(c, "("+strconv.Itoa(count)+")").Color(theme.Success).Shrink(0)
+					ui.Text(c, "("+strconv.Itoa(count)+")").Muted().Shrink(0)
 				}
 			}
 			bulk := ui.Button(c, toggle).Ghost().Height(rowHeight).Tooltip(toggle).Shrink(0)
@@ -361,11 +349,8 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				ui.Row(c).Width(rowHeight).Shrink(0)
 			})
 			shown := 0
-			if s.foldDefaultHeaders {
+			if s.foldDefaultHeaders && s.defaultOpen {
 				for _, header := range s.defaults {
-					if !s.defaultOpen && isFoldedHeaderName(header.Key) {
-						continue
-					}
 					divider(false)
 					defaultRow := ui.Row(c.Key(header.Key)).FillWidth().Height(rowHeight).Items(ui.Center)
 					defaultRow.Background(theme.Muted.WithAlpha(0.5))
@@ -386,7 +371,7 @@ func (a *App) kvTableWithLabels(c ui.C, s *kvTableState, rows *[]model.KV, title
 				if i < len(*rows) {
 					r = &(*rows)[i]
 				}
-				if s.foldDefaultHeaders && !s.defaultOpen && isFoldedHeaderName(r.Key) || s.searchable && !s.rowMatches(*r) {
+				if s.searchable && !s.rowMatches(*r) {
 					continue
 				}
 				shown++

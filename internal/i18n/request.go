@@ -4,7 +4,7 @@ package i18n
 type Request struct {
 	Saved, EnterParam, Sending                                                                                         string
 	Bearer, AuthInherit, AuthMissingContext, AuthParentNone                                                            string
-	URLRequired, ConnectFailed                                                                                         string
+	URLRequired, ConnectFailed, MissingURLVars, MissingAtSend, CheckVariables, HiddenHeaders, VisibleHeaders           string
 	AuthFromCollection, AuthFromFolder, AuthError, AuthInvalid                                                         string
 	CURLFailed, AuthUnsupported                                                                                        string
 	AuthDescInherit, AuthDescNone, AuthDescAPIKey, AuthDescBasic, AuthDescBearer, AuthDescDigest                       string
@@ -51,6 +51,7 @@ var requestZh = Request{
 	Details: "接口信息", HideDetails: "隐藏接口信息面板", QueryParameters: "查询参数",
 	Bearer: "Bearer", AuthInherit: "继承父级认证", AuthMissingContext: "无法继承认证：所属请求组或请求项已不存在，请重新打开请求或选择独立认证。",
 	AuthParentNone: "父级已禁用认证，不会自动添加凭据。", AuthFromCollection: "%s · 来自请求组「%s」", AuthFromFolder: "%s · 来自文件夹「%s」",
+	MissingAtSend: "上次发送时未解析的变量", CheckVariables: "查看请求变量", MissingURLVars: "地址中的变量未定义（%s）。请检查当前环境或补充变量后重试。", HiddenHeaders: "已隐藏 %d 个默认头", VisibleHeaders: "已显示 %d 个默认头",
 	URLRequired: "请输入完整 URL，包括 http:// 或 https://。", ConnectFailed: "无法连接服务器。请检查地址、端口和网络后重试。",
 	AuthError: "认证错误", AuthInvalid: "认证配置无效，请检查认证类型、密钥位置及请求头名称和值。", CURLFailed: "无法生成 cURL，请检查 URL 查询参数。",
 	AuthUnsupported: "不支持的认证类型",
@@ -87,7 +88,7 @@ var requestZh = Request{
 	Description: "描述", AddParam: "添加参数", AddHeader: "添加请求头", BulkEdit: "批量编辑", TableEdit: "表格编辑",
 	BulkContent: "批量参数", BulkHelp: "每行 Key: Value 或 Key=Value；忽略空行、# 和 // 注释。禁用行与描述保留在表格中。", BulkApply: "确定",
 	Compact: "压缩 JSON", ContentTypeConflict: "显式 Content-Type: %s 与正文格式不一致；发送仍使用该请求头。", ContentTypeUse: "改为 %s",
-	ShowDefaultHeaders: "显示默认请求头", HideDefaultHeaders: "隐藏默认请求头", DefaultHeaderCount: "默认请求头（%d）", DefaultHeadersHelp: "自动添加；同名的已启用自定义请求头优先。",
+	ShowDefaultHeaders: "显示默认请求头", HideDefaultHeaders: "隐藏默认请求头", DefaultHeaderCount: "默认请求头（%d）", DefaultHeadersHelp: "自动添加",
 	VarValue: "当前值", VarRawValue: "原始模板", VarEmptyValue: "（空值）",
 	VarScopeEnv: "环境 · %s", VarScopeCollection: "请求组 · %s", VarScopeGlobal: "全局变量",
 	VarScopeDynamic: "动态变量", VarScopeUnresolved: "未定义",
@@ -106,6 +107,7 @@ var requestEn = Request{
 	Details: "Request details", HideDetails: "Hide request details panel", QueryParameters: "Query parameters",
 	Bearer: "Bearer", AuthInherit: "Inherit", AuthMissingContext: "Cannot inherit authentication: the request group or request item is missing. Reopen the request or select its own authentication.",
 	AuthParentNone: "Authentication is disabled by the parent; no credentials will be generated.", AuthFromCollection: "%s · From request group “%s”", AuthFromFolder: "%s · From folder “%s”",
+	MissingAtSend: "Unresolved at last send", CheckVariables: "View request variables", MissingURLVars: "Undefined URL variables (%s). Check the active environment or define them and retry.", HiddenHeaders: "Hidden defaults (%d)", VisibleHeaders: "Visible defaults (%d)",
 	URLRequired: "Enter a full URL, including http:// or https://.", ConnectFailed: "Cannot connect to the server. Check the address, port, and network, then retry.",
 	AuthError: "Authentication error", AuthInvalid: "Invalid authentication configuration. Check the scheme, API key placement, and header name and value.", CURLFailed: "Cannot generate cURL. Check the URL query parameters.",
 	AuthUnsupported: "Unsupported authentication",
@@ -142,7 +144,7 @@ var requestEn = Request{
 	Description: "Description", AddParam: "Add parameter", AddHeader: "Add header", BulkEdit: "Bulk edit", TableEdit: "Table edit",
 	BulkContent: "Bulk parameters", BulkHelp: "One Key: Value or Key=Value per line; blank lines, # and // comments are ignored. Disabled rows and descriptions stay in the table.", BulkApply: "Apply",
 	Compact: "Compact JSON", ContentTypeConflict: "Explicit Content-Type: %s conflicts with the body format; sending still uses this header.", ContentTypeUse: "Use %s",
-	ShowDefaultHeaders: "Show default headers", HideDefaultHeaders: "Hide default headers", DefaultHeaderCount: "Default headers (%d)", DefaultHeadersHelp: "Added automatically; enabled custom headers with the same name take precedence.",
+	ShowDefaultHeaders: "Show default headers", HideDefaultHeaders: "Hide default headers", DefaultHeaderCount: "Default headers (%d)", DefaultHeadersHelp: "Added automatically",
 	VarValue: "Value", VarRawValue: "Raw template", VarEmptyValue: "(empty)",
 	VarScopeEnv: "Env · %s", VarScopeCollection: "Request group · %s", VarScopeGlobal: "Global",
 	VarScopeDynamic: "Dynamic", VarScopeUnresolved: "Unresolved",

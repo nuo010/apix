@@ -43,7 +43,7 @@ type Response struct {
 	Download                              string
 	CopyError                             string
 	CompactJSON, FormatJSON, CompactView  string
-	DisplayLimit                          string
+	MoreTabs, DisplayLimit, PreparingJSON string
 	HeaderName                            string
 	HeaderValue                           string
 	NoHeaders                             string
@@ -168,8 +168,10 @@ var responseZh = Response{
 	UnfoldJSONObject: "展开当前对象",
 	CompactJSON:      "压缩 JSON", FormatJSON: "格式化 JSON", CompactView: "压缩",
 	SortKeys: "JSON Key 排序", SortKeysLimit: "响应正文超过 500 KiB，无法排序 JSON Key；仅影响美化视图。",
-	DisplayLimit: "正文已达到显示上限；复制按钮可复制完整的已接收正文。",
-	HeaderName:   "名称", HeaderValue: "值", NoHeaders: "没有响应头。",
+	MoreTabs:      "更多响应标签",
+	PreparingJSON: "正在格式化 JSON，暂时显示原文片段…",
+	DisplayLimit:  "正文已达到显示上限；复制按钮可复制完整的已接收正文。",
+	HeaderName:    "名称", HeaderValue: "值", NoHeaders: "没有响应头。",
 	Cookies: "Cookie", Timeline: "时间线", Events: "事件", Preview: "预览", Wrap: "自动换行", CodeBody: "响应正文",
 	Search: "查找正文", SearchHint: "查找…", NextMatch: "下一个匹配", PreviousMatch: "上一个匹配", CloseSearch: "关闭查找", MatchCount: "%d / %d", NoMatches: "没有匹配项",
 	NoCookies: "没有响应 Cookie。", CookieDomain: "域名", CookiePath: "路径", CookieExpires: "过期时间", CookieHTTPOnly: "HttpOnly", CookieSecure: "Secure",
@@ -239,8 +241,10 @@ var responseEn = Response{
 	UnfoldJSONObject: "Expand current object",
 	CompactJSON:      "Compact JSON", FormatJSON: "Format JSON", CompactView: "Compact",
 	SortKeys: "Sort JSON keys", SortKeysLimit: "Response bodies over 500 KiB cannot be sorted; sorting only affects Pretty view.",
-	DisplayLimit: "Body display limit reached; Copy copies the full received body.",
-	HeaderName:   "Name", HeaderValue: "Value", NoHeaders: "No response headers.",
+	MoreTabs:      "More response tabs",
+	PreparingJSON: "Formatting JSON… Showing a raw preview.",
+	DisplayLimit:  "Body display limit reached; Copy copies the full received body.",
+	HeaderName:    "Name", HeaderValue: "Value", NoHeaders: "No response headers.",
 	Cookies: "Cookies", Timeline: "Timeline", Events: "Events", Preview: "Preview", Wrap: "Word wrap", CodeBody: "Response body",
 	Search: "Find in body", SearchHint: "Find…", NextMatch: "Next match", PreviousMatch: "Previous match", CloseSearch: "Close find", MatchCount: "%d / %d", NoMatches: "No matches",
 	NoCookies: "No response cookies.", CookieDomain: "Domain", CookiePath: "Path", CookieExpires: "Expires", CookieHTTPOnly: "HttpOnly", CookieSecure: "Secure",
