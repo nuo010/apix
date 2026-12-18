@@ -1079,7 +1079,7 @@ func TestSettingsPageBothLanguagesAndThemes(t *testing.T) {
 				}
 				settingsAssertLayout(t, h)
 				h.click(h.App.S.Settings.About)
-				for _, label := range []string{h.App.S.Settings.About, h.App.S.Common.AppName, settingsVersion} {
+				for _, label := range []string{h.App.S.Settings.About, h.App.S.Settings.BuildInfo, settingsVersion} {
 					if !h.shows(label) {
 						t.Errorf("scrolling settings does not show %q", label)
 					}

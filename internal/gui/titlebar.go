@@ -104,6 +104,5 @@ func (a *App) titlebarBrand(c ui.C) {
 			Center().Children(func() {
 			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
 		})
-		ui.Text(c, a.S.Common.AppName).Weight(themes.WeightSemibold).FontSize(themes.FontTitle)
 	})
 }

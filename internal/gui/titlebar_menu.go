@@ -123,79 +123,67 @@ func (a *App) titlebarMenus(c ui.C) {
 			item(s.AboutApp, func() { a.openSettingsSection(studioAbout) })
 		}
 	}
-	ui.Row(c).Width(width).Height(TitlebarHeight - Space1).Shrink(0).Draw(func(d *ui.DrawContext) {
-		x := d.Rect.X + Space1
-		for index, label := range labels {
-			bounds := gfx.Rect{
-				X: x, Y: d.Rect.Y + Space1,
-				Width:  max(Space6+Space4, d.Canvas.TextWidthWeight(label, d.Theme.Metrics.FontSizeM, gfx.WeightMedium)+Space4),
-				Height: d.Rect.Height - 2*Space1,
+	bar.View(c, s.Title).Width(width).Height(TitlebarHeight - Space1).Shrink(0).DrawOver(func(d *ui.DrawContext) {
+		canvas, theme := d.Canvas, d.Theme
+		fill := a.palette.Sidebar.Mix(theme.Foreground, 0.02)
+		border := a.palette.Sidebar.Mix(theme.Border, 0.65)
+		rectangles := canvas.Rectangles()
+		inner := d.Rect.Inset(gfx.All(1))
+		for index, rectangle := range rectangles {
+			if rectangle.Layer != 0 {
+				continue
 			}
-			fill := a.palette.Sidebar.Mix(d.Theme.Foreground, 0.02)
-			border := a.palette.Sidebar.Mix(d.Theme.Border, 0.65)
-			switch id := triggerIDs[index]; {
-			case bar.Open == id:
-				fill, border = a.palette.Sidebar.Mix(d.Theme.Primary, 0.08), d.Theme.Primary.WithAlpha(0.45)
-			case d.Canvas.Pressed() == id:
-				fill = fill.Mix(d.Theme.Primary, 0.08)
-			case d.Canvas.Hovered() == id:
-				fill = fill.Mix(d.Theme.Primary, 0.04)
+			if rectangle.Bounds == d.Rect {
+				rectangles[index].Color = border
+			} else if rectangle.Bounds == inner {
+				rectangles[index].Color = fill
 			}
-			d.Canvas.RoundedBorder(bounds, d.Theme.Metrics.RadiusControl, 1, border, fill)
-			x = bounds.Right() + Space1
 		}
-	}).Children(func() {
-		bar.View(c, s.Title).Fill().DrawOver(func(d *ui.DrawContext) {
-			// Keep the menubar's keyboard routing, but replace its shared surface with individual controls.
-			canvas, theme := d.Canvas, d.Theme
-			rectangles := canvas.Rectangles()
-			inner := gfx.Rect{X: d.Rect.X + 1, Y: d.Rect.Y + 1, Width: d.Rect.Width - 2, Height: d.Rect.Height - 2}
+		shadows := canvas.Shadows()
+		for index, shadow := range shadows {
+			if shadow.Layer == 0 && shadow.Bounds == d.Rect {
+				shadows[index].Color.Alpha = 0
+			}
+		}
+		hits := canvas.Hits()
+		for _, hit := range hits {
+			if hit.Role != gfx.RoleMenuItem || hit.Bounds.Y < d.Rect.Y || hit.Bounds.Bottom() > d.Rect.Bottom() {
+				continue
+			}
+			open := bar.Open == hit.ID
+			ink, feedback := theme.Foreground, fill
+			switch {
+			case open:
+				ink, feedback = theme.Primary, a.palette.Sidebar.Mix(theme.Primary, 0.08)
+			case canvas.Pressed() == hit.ID:
+				feedback = fill.Mix(theme.Primary, 0.08)
+			case canvas.Hovered() == hit.ID:
+				feedback = fill.Mix(theme.Primary, 0.04)
+			}
 			for index, rectangle := range rectangles {
-				if rectangle.Layer == 0 && (rectangle.Bounds == d.Rect || rectangle.Bounds == inner) {
-					rectangles[index].Color.Alpha = 0
+				if rectangle.Layer == 0 && rectangle.Bounds == hit.Bounds && rectangle.Color == theme.Muted {
+					rectangles[index].Color, rectangles[index].Radius = feedback, theme.Metrics.RadiusControl
 				}
 			}
-			shadows := canvas.Shadows()
-			for index, shadow := range shadows {
-				if shadow.Layer == 0 && shadow.Bounds == d.Rect {
-					shadows[index].Color.Alpha = 0
+			if canvas.FocusVisible() == hit.ID {
+				canvas.RoundedOutline(hit.Bounds, theme.Metrics.RadiusControl, 1, theme.Ring.WithAlpha(0.65))
+			}
+			texts := canvas.Texts()
+			for index, text := range texts {
+				if text.Layer == 0 && text.Value == hit.Label && text.Bounds.Y >= hit.Bounds.Y && text.Bounds.Bottom() <= hit.Bounds.Bottom() {
+					texts[index].Style.Color, texts[index].Style.Size = ink, themes.FontAux
+					texts[index].Bounds.X = canvas.LabelOrigin(hit.Label, hit.Bounds, texts[index].Style, gfx.AlignCenter)
 				}
 			}
-			hits := canvas.Hits()
-			for _, hit := range hits {
-				if hit.Role != gfx.RoleMenuItem || hit.Bounds.Y < d.Rect.Y || hit.Bounds.Bottom() > d.Rect.Bottom() {
-					continue
-				}
-				open := bar.Open == hit.ID
-				ink := theme.Foreground
-				if open {
-					ink = theme.Primary
-				}
-				for index, rectangle := range rectangles {
-					if rectangle.Layer == 0 && rectangle.Bounds == hit.Bounds && rectangle.Color == theme.Muted {
-						rectangles[index].Color.Alpha = 0
-					}
-				}
-				if canvas.FocusVisible() == hit.ID {
-					canvas.RoundedOutline(hit.Bounds, theme.Metrics.RadiusControl, 1, theme.Ring.WithAlpha(0.65))
-				}
-				texts := canvas.Texts()
-				for index, text := range texts {
-					if text.Layer == 0 && text.Value == hit.Label && text.Bounds.Y >= hit.Bounds.Y && text.Bounds.Bottom() <= hit.Bounds.Bottom() {
-						texts[index].Style.Color, texts[index].Style.Size = ink, themes.FontAux
-						texts[index].Bounds.X = canvas.LabelOrigin(hit.Label, hit.Bounds, texts[index].Style, gfx.AlignCenter)
-					}
-				}
-				if !bar.Open.IsZero() {
-					// The popup's focus trap must also admit its sibling triggers.
-					canvas.PushLayer(bar.Layer)
-					canvas.PushFocusScope(bar.Scope)
-					canvas.HitWithOptions(hit.ID, hit.Bounds, hit.Label, gfx.HitOptions{Role: hit.Role, Selected: open, Expanded: open, Expandable: true})
-					canvas.PopFocusScope()
-					canvas.PopLayer()
-				}
+			if !bar.Open.IsZero() {
+				// The popup's focus trap must also admit its sibling triggers.
+				canvas.PushLayer(bar.Layer)
+				canvas.PushFocusScope(bar.Scope)
+				canvas.HitWithOptions(hit.ID, hit.Bounds, hit.Label, gfx.HitOptions{Role: hit.Role, Selected: open, Expanded: open, Expandable: true})
+				canvas.PopFocusScope()
+				canvas.PopLayer()
 			}
-		})
+		}
 	})
 	if !bar.Open.IsZero() {
 		a.env.picker = false

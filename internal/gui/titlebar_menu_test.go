@@ -72,24 +72,20 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 							t.Fatalf("environment and menu triggers are not aligned: env=%+v menu=%+v", env, first)
 						}
 						root := gfx.Rect{X: first.X - Space1, Y: first.Y - Space1, Width: last - first.X + 2*Space1, Height: TitlebarHeight - Space1}
-						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Help, s.About} {
-							var bounds gfx.Rect
-							for _, hit := range h.D.Snapshot().Hits {
-								if hit.Label == label && hit.Bounds.Y < TitlebarHeight {
-									bounds = hit.Bounds
-									break
-								}
+						border, fill := false, false
+						for _, p := range h.D.Snapshot().Primitives {
+							if p.Kind != app.RectanglePrimitive || p.Layer != 0 {
+								continue
 							}
-							border, fill := false, false
-							for _, p := range h.D.Snapshot().Primitives {
-								if p.Kind != app.RectanglePrimitive || p.Layer != 0 {
-									continue
-								}
-								border = border || p.Bounds == bounds && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Border, 0.65)
-								fill = fill || p.Bounds == bounds.Inset(gfx.All(1)) && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02)
-							}
-							if !border || !fill {
-								t.Fatalf("menu %s does not match the environment control: border=%t fill=%t", label, border, fill)
+							border = border || p.Bounds == root && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Border, 0.65)
+							fill = fill || p.Bounds == root.Inset(gfx.All(1)) && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02)
+						}
+						if !border || !fill {
+							t.Fatalf("menu surface does not match the environment control: border=%t fill=%t", border, fill)
+						}
+						for _, painted := range h.D.Snapshot().Labels {
+							if painted.Value == h.App.S.Common.AppName && painted.Bounds.Y < TitlebarHeight {
+								t.Fatal("app name remains visible in the titlebar")
 							}
 						}
 						if h.shows("插件") || h.shows("Plugins") {
@@ -109,14 +105,21 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 								t.Fatalf("menu %s should have one readable label, got %d", label, count)
 							}
 						}
+						var surface gfx.Color
 						for _, p := range h.D.Snapshot().Primitives {
-							if p.Layer == 0 && (p.Bounds == root || p.Bounds == root.Inset(gfx.All(1))) && p.Color.Alpha > 0 {
-								t.Fatal("a shared menu frame or shadow remains visible")
+							if p.Layer == 0 && p.Bounds == root && p.Kind == app.ShadowPrimitive && p.Color.Alpha > 0 {
+								t.Fatal("menu surface still has a shadow")
+							}
+							if p.Kind == app.RectanglePrimitive && p.Layer == 0 && p.Color.Alpha > 0 && p.Bounds.X <= first.X+first.Width/2 && p.Bounds.Right() >= first.X+first.Width/2 && p.Bounds.Y <= first.Y+Space1 && p.Bounds.Bottom() >= first.Y+Space1 {
+								surface = p.Color
 							}
 							b := p.Bounds
 							if p.Color == h.App.theme.Border && b.Y == TitlebarHeight && b.Height == 1 && (b.X == 0 || b.X+b.Width == float32(width)) {
 								t.Fatalf("titlebar divider still crosses rail: %+v", b)
 							}
+						}
+						if surface != h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02) {
+							t.Fatalf("menu background is covered by another surface: %+v", surface)
 						}
 					})
 				}
@@ -172,7 +175,7 @@ func TestTitlebarMenuHoverAndOpenKeepPopupReadable(t *testing.T) {
 			assertFill := func(color gfx.Color) {
 				t.Helper()
 				for _, p := range h.D.Snapshot().Primitives {
-					if p.Kind == app.RectanglePrimitive && p.Bounds == trigger.Bounds.Inset(gfx.All(1)) && p.Color == color && p.Radius == h.App.theme.Metrics.RadiusControl-1 {
+					if p.Kind == app.RectanglePrimitive && p.Bounds == trigger.Bounds && p.Color == color && p.Radius == h.App.theme.Metrics.RadiusControl {
 						return
 					}
 				}
