@@ -1,14 +1,24 @@
 {
-  "version": "1.0.22",
+  "version": "1.0.23",
   "date": "2026-12-18",
-  "title": "记住集合折叠状态，优化标题栏与环境选择",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.22/",
+  "title": "精简集合树，统一标题栏菜单样式",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.23/",
   "releaseNotes": [
-    "集合树采用更紧凑的行距。恢复会话时，即使上次没有打开请求标签，也能还原集合与多级文件夹的折叠状态。筛选请求不会覆盖原有折叠设置。",
-    "调整标题栏菜单的悬停、展开和键盘焦点样式，打开菜单后可直接切换到相邻菜单。",
-    "精简环境选择器，展开时箭头随状态切换，环境名称提示不再遮挡选项。"
+    "缩小集合树的行高和文字尺寸，同一窗口可显示更多文件夹和请求。",
+    "标题栏菜单与环境选择器采用一致的边框和底色，悬停、按下和展开时的反馈更加清晰。",
+    "移除尚未开放的插件入口。"
   ],
   "history": [
+    {
+      "version": "1.0.22",
+      "date": "2026-12-18",
+      "title": "记住集合折叠状态，优化标题栏与环境选择",
+      "releaseNotes": [
+        "集合树采用更紧凑的行距。恢复会话时，即使上次没有打开请求标签，也能还原集合与多级文件夹的折叠状态。筛选请求不会覆盖原有折叠设置。",
+        "调整标题栏菜单的悬停、展开和键盘焦点样式，打开菜单后可直接切换到相邻菜单。",
+        "精简环境选择器，展开时箭头随状态切换，环境名称提示不再遮挡选项。"
+      ]
+    },
     {
       "version": "1.0.21",
       "date": "2026-12-17",
@@ -191,13 +201,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.22-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.22-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.22-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.22-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.22-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.22-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.22-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.22-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.23-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.23-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.23-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.23-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.23-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.23-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.23-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.23-linux-arm64.tar.gz"
   }
 }
