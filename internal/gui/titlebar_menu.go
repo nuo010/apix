@@ -127,20 +127,59 @@ func (a *App) titlebarMenus(c ui.C) {
 		}
 	}
 	bar.View(c, s.Title).Width(width).Height(TitlebarHeight - Space1).Shrink(0).DrawOver(func(d *ui.DrawContext) {
-		if bar.Open.IsZero() {
-			return
-		}
-		// The popup's focus trap must also admit its sibling menu triggers.
-		hits := d.Canvas.Hits()
-		d.Canvas.PushLayer(bar.Layer)
-		d.Canvas.PushFocusScope(bar.Scope)
-		for _, hit := range hits {
-			if hit.Role == gfx.RoleMenuItem && hit.Bounds.Y >= d.Rect.Y && hit.Bounds.Y+hit.Bounds.Height <= d.Rect.Y+d.Rect.Height {
-				d.Canvas.HitWithOptions(hit.ID, hit.Bounds, hit.Label, gfx.HitOptions{Role: hit.Role, Selected: hit.Selected, Expanded: hit.Expanded, Expandable: true})
+		// Restyle the retained root paints without duplicating text or changing the popup theme.
+		canvas, theme := d.Canvas, d.Theme
+		rectangles := canvas.Rectangles()
+		inner := gfx.Rect{X: d.Rect.X + 1, Y: d.Rect.Y + 1, Width: d.Rect.Width - 2, Height: d.Rect.Height - 2}
+		for index, rectangle := range rectangles {
+			if rectangle.Layer == 0 && (rectangle.Bounds == d.Rect || rectangle.Bounds == inner) {
+				rectangles[index].Color, rectangles[index].Radius = a.palette.Sidebar, 0
 			}
 		}
-		d.Canvas.PopFocusScope()
-		d.Canvas.PopLayer()
+		shadows := canvas.Shadows()
+		for index, shadow := range shadows {
+			if shadow.Layer == 0 && shadow.Bounds == d.Rect {
+				shadows[index].Color.Alpha = 0
+			}
+		}
+		hits := canvas.Hits()
+		for _, hit := range hits {
+			if hit.Role != gfx.RoleMenuItem || hit.Bounds.Y < d.Rect.Y || hit.Bounds.Bottom() > d.Rect.Bottom() {
+				continue
+			}
+			open := bar.Open == hit.ID
+			ink, fill := theme.Foreground, gfx.Color{}
+			switch {
+			case open:
+				fill, ink = a.palette.Sidebar.Mix(theme.Primary, 0.12), theme.Primary
+			case canvas.Pressed() == hit.ID:
+				fill = a.palette.Sidebar.Mix(theme.Foreground, 0.10)
+			case canvas.Hovered() == hit.ID:
+				fill = a.palette.Sidebar.Mix(theme.Foreground, 0.06)
+			}
+			for index, rectangle := range rectangles {
+				if rectangle.Layer == 0 && rectangle.Bounds == hit.Bounds {
+					rectangles[index].Color, rectangles[index].Radius = fill, theme.Metrics.RadiusControl
+				}
+			}
+			if canvas.FocusVisible() == hit.ID {
+				canvas.RoundedOutline(hit.Bounds, theme.Metrics.RadiusControl, 1, theme.Ring.WithAlpha(0.65))
+			}
+			texts := canvas.Texts()
+			for index, text := range texts {
+				if text.Layer == 0 && text.Value == hit.Label && text.Bounds.Y >= hit.Bounds.Y && text.Bounds.Bottom() <= hit.Bounds.Bottom() {
+					texts[index].Style.Color = ink
+				}
+			}
+			if !bar.Open.IsZero() {
+				// The popup's focus trap must also admit its sibling triggers.
+				canvas.PushLayer(bar.Layer)
+				canvas.PushFocusScope(bar.Scope)
+				canvas.HitWithOptions(hit.ID, hit.Bounds, hit.Label, gfx.HitOptions{Role: hit.Role, Selected: open, Expanded: open, Expandable: true})
+				canvas.PopFocusScope()
+				canvas.PopLayer()
+			}
+		}
 	})
 	if !bar.Open.IsZero() {
 		a.env.picker = false

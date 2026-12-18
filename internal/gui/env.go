@@ -145,19 +145,30 @@ func (a *App) envSelector(c ui.C) {
 	if hasActive {
 		name = active.Name
 	}
-	trigger := ui.ButtonBase(c, a.S.Env.SelectEnvironment).Height(Space4*2).MaxWidth(Space6*7).
-		PadX(Space3).Gap(Space1).Radius(theme.Metrics.RadiusControl).
-		Border(1, theme.Border.WithAlpha(0.65)).Background(theme.Card).Shadow(themes.ShadowControl).
-		Tooltip(name).Hover(ui.Look{}.Background(theme.Hover)).Pressed(ui.Look{}.Background(theme.Secondary)).
-		Focus(ui.Look{}.Ring(Space1/2, theme.Ring)).Transition().Children(func() {
+	fill, border := a.palette.Sidebar.Mix(theme.Foreground, 0.02), a.palette.Sidebar.Mix(theme.Border, 0.65)
+	arrow, arrowColor := icons.ChevronDown, theme.MutedForeground
+	if s.picker {
+		fill, border = a.palette.Sidebar.Mix(theme.Primary, 0.08), theme.Primary.WithAlpha(0.45)
+		arrow, arrowColor = icons.ChevronUp, theme.Primary
+	}
+	trigger := ui.ButtonBase(c, a.S.Env.SelectEnvironment).Height(TitlebarHeight-3*Space1).
+		MinWidth(Space6*4).MaxWidth(Space6*7).Shrink(0).
+		PadX(Space2).Gap(Space2).Justify(ui.Start).Radius(theme.Metrics.RadiusControl).
+		Border(1, border).Background(fill).
+		Hover(ui.Look{}.Background(fill.Mix(theme.Primary, 0.04))).
+		Pressed(ui.Look{}.Background(fill.Mix(theme.Primary, 0.08))).
+		Focus(ui.Look{}.Ring(Space1/4, theme.Ring)).Transition().Children(func() {
 		if hasActive {
 			statusDot(c, theme.Success)
 		} else {
-			ui.Icon(c, icons.Globe).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
+			ui.Icon(c, icons.Globe).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground).Shrink(0)
 		}
-		ui.Text(c, name).FontSize(themes.FontAux).Ellipsis()
-		ui.Icon(c, icons.ChevronDown).Size(compactIconSize, compactIconSize).Color(theme.MutedForeground)
+		ui.Text(c, name).FontSize(themes.FontAux).Grow(1).MinWidth(0).Ellipsis()
+		ui.Icon(c, arrow).Size(compactIconSize, compactIconSize).Color(arrowColor).Shrink(0)
 	})
+	if !s.picker {
+		trigger.Tooltip(name)
+	}
 	trigger.DrawOver(func(d *ui.DrawContext) {
 		bar := &a.titlebar.bar
 		if bar.Open.IsZero() {

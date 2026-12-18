@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apix/apix/internal/service/fake"
 	"github.com/apix/apix/internal/update"
+	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -44,6 +46,7 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 						s := &h.App.S.Titlebar
 						leading, trailing := h.App.titlebarInsets()
 						last := leading
+						var first gfx.Rect
 						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Plugins, s.Help, s.About} {
 							var hit gfx.Hit
 							for _, candidate := range h.D.Snapshot().Hits {
@@ -53,6 +56,9 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 								}
 							}
 							b := hit.Bounds
+							if first.Width == 0 {
+								first = b
+							}
 							if b.X < last || b.Y < 0 || b.Height <= 0 || b.Y+b.Height > TitlebarHeight || b.Width < Space6 || b.X+b.Width > float32(width)-trailing {
 								t.Fatalf("menu %s overlaps or clips: %+v", label, b)
 							}
@@ -62,7 +68,34 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 						if env.X < last+Space4 || env.X+env.Width > float32(width)-trailing {
 							t.Fatalf("environment selector crowds menus: %+v after %g", env, last)
 						}
+						if env.Height != first.Height || env.Y != first.Y {
+							t.Fatalf("environment and menu triggers are not aligned: env=%+v menu=%+v", env, first)
+						}
+						root := gfx.Rect{X: first.X - Space1, Y: first.Y - Space1, Width: last - first.X + 2*Space1, Height: TitlebarHeight - Space1}
+						surface := false
 						for _, p := range h.D.Snapshot().Primitives {
+							if p.Kind == app.RectanglePrimitive && p.Bounds == root && p.Radius == 0 && p.Color == h.App.palette.Sidebar && p.Layer == 0 {
+								surface = true
+							}
+						}
+						if !surface {
+							t.Fatal("menu root does not match the titlebar surface")
+						}
+						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Plugins, s.Help, s.About} {
+							count := 0
+							for _, painted := range h.D.Snapshot().Labels {
+								if painted.Value == label && painted.Bounds.Y < TitlebarHeight && painted.Color == h.App.theme.Foreground {
+									count++
+								}
+							}
+							if count != 1 {
+								t.Fatalf("menu %s should have one readable label, got %d", label, count)
+							}
+						}
+						for _, p := range h.D.Snapshot().Primitives {
+							if p.Layer == 0 && p.Bounds == root && p.Color.Alpha > 0 && p.Radius > 0 {
+								t.Fatal("a shared menu frame or shadow remains visible")
+							}
 							b := p.Bounds
 							if p.Color == h.App.theme.Border && b.Y == TitlebarHeight && b.Height == 1 && (b.X == 0 || b.X+b.Width == float32(width)) {
 								t.Fatalf("titlebar divider still crosses rail: %+v", b)
@@ -106,6 +139,51 @@ func TestTitlebarMenusSwitchCloseAndKeepEnvironmentExclusive(t *testing.T) {
 	titlebarOpenMenu(t, h, s.Theme)
 	if !h.App.titlebar.bar.Open.IsZero() {
 		t.Fatal("clicking active trigger did not close menu")
+	}
+}
+
+func TestTitlebarMenuHoverAndOpenKeepPopupReadable(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHarness(t)
+			settings := h.Svc.Settings.Get()
+			settings.Theme = mode
+			h.App.ApplySettings(settings)
+			h.pump()
+			trigger := collectionLayoutHit(t, h, h.App.S.Titlebar.Theme)
+			authMust(t, h.D.Move(trigger.Bounds.X+trigger.Bounds.Width/2, trigger.Bounds.Y+trigger.Bounds.Height/2))
+			assertFill := func(color gfx.Color) {
+				t.Helper()
+				for _, p := range h.D.Snapshot().Primitives {
+					if p.Kind == app.RectanglePrimitive && p.Bounds == trigger.Bounds && p.Color == color && p.Radius == h.App.theme.Metrics.RadiusControl {
+						return
+					}
+				}
+				t.Fatalf("menu feedback is missing: %+v", color)
+			}
+			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.06))
+			titlebarOpenMenu(t, h, h.App.S.Titlebar.Theme)
+			authMust(t, h.D.Advance(time.Second))
+			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Primary, 0.12))
+			hit := collectionLayoutHit(t, h, h.App.S.Titlebar.DarkAppearance)
+			if hit.Layer == 0 || hit.Bounds.Y < TitlebarHeight {
+				t.Fatalf("menu popup lost its layer: %+v", hit)
+			}
+			readable, surface := false, false
+			for _, label := range h.D.Snapshot().Labels {
+				if label.Value == hit.Label && label.Layer == hit.Layer && label.Color == h.App.theme.Foreground {
+					readable = true
+				}
+			}
+			for _, p := range h.D.Snapshot().Primitives {
+				if p.Kind == app.RectanglePrimitive && p.Layer == hit.Layer && p.Color.Alpha > 0 && p.Bounds.X <= hit.Bounds.X+hit.Bounds.Width/2 && p.Bounds.Right() >= hit.Bounds.X+hit.Bounds.Width/2 && p.Bounds.Y <= hit.Bounds.Y+hit.Bounds.Height/2 && p.Bounds.Bottom() >= hit.Bounds.Y+hit.Bounds.Height/2 {
+					surface = true
+				}
+			}
+			if !readable || !surface {
+				t.Fatalf("menu popup lost its text or surface: readable=%t surface=%t", readable, surface)
+			}
+		})
 	}
 }
 

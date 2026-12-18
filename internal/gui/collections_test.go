@@ -263,6 +263,51 @@ func TestCollectionsSaveNeedsOnlyNameAtNamespaceRoot(t *testing.T) {
 	}
 }
 
+func TestCollectionsTreeUsesCompactContiguousRows(t *testing.T) {
+	for _, lang := range []string{"zh", "en"} {
+		for _, mode := range []string{"light", "dark"} {
+			for _, font := range []string{"small", "medium", "large"} {
+				t.Run(lang+"/"+mode+"/"+font, func(t *testing.T) {
+					svc := fake.New()
+					col, err := svc.Collections.Create("Collection")
+					authMust(t, err)
+					folder, err := svc.Collections.AddFolder(col.ID, "", "Folder")
+					authMust(t, err)
+					for _, name := range []string{"First", "Second"} {
+						r := model.NewRequest(name)
+						r.Name = name
+						_, err := svc.Collections.SaveRequest(col.ID, folder.ID, r)
+						authMust(t, err)
+					}
+					h := newHarness(t, svc)
+					settings := svc.Settings.Get()
+					settings.Language, settings.Theme, settings.FontSize = lang, mode, font
+					h.App.ApplySettings(settings)
+					requestRepaint(h)
+					lastBottom := float32(0)
+					for i := range h.App.collections.visible {
+						found := false
+						for _, hit := range h.D.Snapshot().Hits {
+							if hit.ID != h.App.collections.tree.RowID(i) {
+								continue
+							}
+							if hit.Bounds.Height != 28 || i > 0 && hit.Bounds.Y != lastBottom {
+								t.Fatalf("row %d is not compact and contiguous: %+v after %g", i, hit.Bounds, lastBottom)
+							}
+							lastBottom = hit.Bounds.Y + hit.Bounds.Height
+							found = true
+							break
+						}
+						if !found {
+							t.Fatalf("row %d has no accessible hit", i)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestCollectionsTreeOpensRequestAndTogglesFolders(t *testing.T) {
 	svc := fake.New()
 	col, _ := svc.Collections.Create("Payments")

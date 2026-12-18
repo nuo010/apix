@@ -191,7 +191,10 @@ func (s *collectionsState) flattenVisible() {
 func (a *App) refreshCollections() {
 	s := &a.collections
 	if !s.ready {
-		s.closed, s.keys = make(map[string]bool), make(map[string]int)
+		if s.closed == nil {
+			s.closed = make(map[string]bool)
+		}
+		s.keys = make(map[string]int)
 		s.tree.Node, s.tree.Key, s.label = s.node, s.rowKey, s.rowLabel
 		s.tree.RowHeight = collectionRowHeight
 		s.tree.Indent = collectionIndent
@@ -210,6 +213,17 @@ func (a *App) refreshCollections() {
 		http, ws, grpc := collectionRequestCounts(col.Items)
 		s.appendNode(collectionNode{collectionID: col.ID, name: col.Name, branch: true, requests: http + ws + grpc})
 		s.appendItems(col.ID, "", col.Items, 1)
+	}
+	branches := make(map[string]bool)
+	for _, n := range s.all {
+		if n.branch {
+			branches[s.nodeKey(n)] = true
+		}
+	}
+	for key := range s.closed {
+		if !branches[key] {
+			delete(s.closed, key)
+		}
 	}
 	// Deletion and external imports can invalidate the creation menu's target.
 	selected := collectionNode{}
@@ -232,7 +246,7 @@ func (a *App) collectionsPane(c ui.C) {
 	if s.activeSettings {
 		s.activeRequest = a.Active().TargetID
 	}
-	ui.Column(c).Fill().Pad(Space3).Gap(Space3).Children(func() {
+	ui.Column(c).Fill().Pad(Space3).Gap(Space2).Children(func() {
 		a.studioSidebarHeader(c, icons.Send, a.S.Shell.APIs, func() {
 			add := ui.Button(c, text.Add).Icon(icons.FilePlus).IconOnly().Tooltip(text.Add)
 			if add.Clicked() {
@@ -338,7 +352,13 @@ func (a *App) collectionsPane(c ui.C) {
 		}).FillWidth().Grow(1).Scrollbars()
 		if i, ok := s.tree.Toggled(); ok {
 			n := s.visible[i]
-			c.After(func() { s.selected = n; k := s.nodeKey(n); s.closed[k] = !s.closed[k]; s.flattenVisible() })
+			c.After(func() {
+				s.selected = n
+				k := s.nodeKey(n)
+				s.closed[k] = !s.closed[k]
+				s.flattenVisible()
+				a.persistSession()
+			})
 		}
 		if i, ok := s.tree.Chosen(); ok {
 			n := s.visible[i]

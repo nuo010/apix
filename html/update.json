@@ -1,15 +1,25 @@
 {
-  "version": "1.0.21",
-  "date": "2026-12-17",
-  "title": "新增标题栏菜单、批量导出与 Word 接口文档",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.21/",
+  "version": "1.0.22",
+  "date": "2026-12-18",
+  "title": "记住集合折叠状态，优化标题栏与环境选择",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.22/",
   "releaseNotes": [
-    "标题栏新增菜单，支持键盘导航，可直接切换语言和主题、打开各项设置、查看网络日志与更新记录。",
-    "从文件菜单可将全部已保存的集合或环境变量导出为 ZIP。导出前会提示文件包含凭据和变量值。",
-    "优化离线接口文档的阅读布局，支持按模板导出 Word 文档。",
-    "修复导入含响应示例的原生 JSON 文件时，时间、正文和整数可能被误判为格式错误的问题。"
+    "集合树采用更紧凑的行距。恢复会话时，即使上次没有打开请求标签，也能还原集合与多级文件夹的折叠状态。筛选请求不会覆盖原有折叠设置。",
+    "调整标题栏菜单的悬停、展开和键盘焦点样式，打开菜单后可直接切换到相邻菜单。",
+    "精简环境选择器，展开时箭头随状态切换，环境名称提示不再遮挡选项。"
   ],
   "history": [
+    {
+      "version": "1.0.21",
+      "date": "2026-12-17",
+      "title": "新增标题栏菜单、批量导出与 Word 接口文档",
+      "releaseNotes": [
+        "标题栏新增菜单，支持键盘导航，可直接切换语言和主题、打开各项设置、查看网络日志与更新记录。",
+        "从文件菜单可将全部已保存的集合或环境变量导出为 ZIP。导出前会提示文件包含凭据和变量值。",
+        "优化离线接口文档的阅读布局，支持按模板导出 Word 文档。",
+        "修复导入含响应示例的原生 JSON 文件时，时间、正文和整数可能被误判为格式错误的问题。"
+      ]
+    },
     {
       "version": "1.0.20",
       "date": "2026-12-17",
@@ -181,13 +191,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.21-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.21-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.21-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.21-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.21-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.21-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.21-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.21-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.22-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.22-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.22-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.22-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.22-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.22-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.22-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.22-linux-arm64.tar.gz"
   }
 }

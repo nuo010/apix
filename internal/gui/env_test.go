@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,6 +297,123 @@ func TestEnvironmentUnresolvedVarsAndTooltip(t *testing.T) {
 		}
 	}
 	t.Fatal("warning badge cannot be hovered")
+}
+
+func TestEnvironmentSelectorKeepsLightweightGeometryAndIndicators(t *testing.T) {
+	for _, language := range []string{"zh", "en"} {
+		for _, mode := range []string{"light", "dark"} {
+			for index, name := range []string{"", "Dev", strings.Repeat("很长的环境名称 Long environment ", 8)} {
+				t.Run(fmt.Sprintf("%s/%s/%d", language, mode, index), func(t *testing.T) {
+					h := newHarness(t)
+					settings := h.Svc.Settings.Get()
+					settings.Language, settings.Theme, settings.FontSize = language, mode, "large"
+					if name != "" {
+						authMust(t, h.Svc.Environments.Save(model.Environment{ID: "visual-env", Name: name}))
+						settings.ActiveEnvID = "visual-env"
+					}
+					authMust(t, h.Svc.Environments.Save(model.Environment{ID: "other-env", Name: "Other"}))
+					authMust(t, h.Svc.Settings.Save(settings))
+					h.App.ApplySettings(settings)
+					for _, width := range []int{960, 1440} {
+						authMust(t, h.D.Resize(width, 600))
+						for _, open := range []bool{false, true} {
+							if open {
+								titlebarClick(t, h, h.App.S.Env.SelectEnvironment)
+								authMust(t, h.D.Move(0, TitlebarHeight+Space6))
+								authMust(t, h.D.Advance(time.Second))
+							}
+							b := collectionLayoutHit(t, h, h.App.S.Env.SelectEnvironment).Bounds
+							if b.Height != TitlebarHeight-3*Space1 || b.Width < Space6*4 || b.Width > Space6*7 || b.Y < 0 || b.Bottom() > TitlebarHeight {
+								t.Fatalf("selector geometry is not compact: %+v", b)
+							}
+							arrowX := b.Right() - Space2 - compactIconSize
+							textFound, arrowFound, statusFound, surfaceFound := false, false, false, false
+							fill := h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02)
+							arrowColor := h.App.theme.MutedForeground
+							if open {
+								fill = h.App.palette.Sidebar.Mix(h.App.theme.Primary, 0.08)
+								arrowColor = h.App.theme.Primary
+							}
+							for _, label := range h.D.Snapshot().Labels {
+								if label.Bounds.Y < b.Y || label.Bounds.Bottom() > b.Bottom() || label.Bounds.X < b.X || label.Bounds.X >= b.Right() {
+									continue
+								}
+								textFound = true
+								if label.Bounds.Right() > arrowX-Space2+1 || label.Bounds.Width <= 0 || label.Color != h.App.theme.Foreground {
+									t.Fatalf("environment name crowds the arrow or loses contrast: %+v", label)
+								}
+							}
+							insideIcon := func(p app.Primitive, left float32) bool {
+								if p.Kind != app.TrianglePrimitive || p.Layer != 0 {
+									return false
+								}
+								for _, point := range p.Points {
+									if point.X < left || point.X > left+compactIconSize || point.Y < b.Y || point.Y > b.Bottom() {
+										return false
+									}
+								}
+								return true
+							}
+							for _, p := range h.D.Snapshot().Primitives {
+								if p.Kind == app.ShadowPrimitive && p.Bounds == b {
+									t.Fatal("environment selector still casts a card shadow")
+								}
+								if p.Kind == app.RectanglePrimitive && p.Bounds.X >= b.X && p.Bounds.Right() <= b.Right() && p.Bounds.Y >= b.Y && p.Bounds.Bottom() <= b.Bottom() && p.Color == fill {
+									surfaceFound = true
+								}
+								if p.Color == arrowColor && insideIcon(p, arrowX) {
+									arrowFound = true
+								}
+								if name != "" && p.Kind == app.RectanglePrimitive && p.Color == h.App.theme.Success && p.Bounds.Width == Space2+1 && p.Bounds.Height == Space2+1 && p.Bounds.X >= b.X+Space2 && p.Bounds.Right() < arrowX {
+									statusFound = true
+								}
+								if name == "" && p.Color == h.App.theme.MutedForeground && insideIcon(p, b.X+Space2) {
+									statusFound = true
+								}
+							}
+							if !textFound || !arrowFound || !statusFound || !surfaceFound || h.App.env.picker != open {
+								t.Fatalf("selector lost an element: text=%t arrow=%t status=%t surface=%t open=%t", textFound, arrowFound, statusFound, surfaceFound, h.App.env.picker)
+							}
+							if open {
+								choice := collectionLayoutHit(t, h, "Other")
+								if choice.Layer == 0 || choice.Bounds.Y < TitlebarHeight || choice.Bounds.Width < Space6*6-2*Space1 {
+									t.Fatalf("environment popup is not readable: %+v", choice)
+								}
+								authMust(t, h.D.Key(gfx.KeyEscape, 0))
+								authMust(t, h.D.Advance(time.Second))
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestEnvironmentPickerDoesNotCoverChoicesWithTooltip(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHarness(t)
+			settings := h.Svc.Settings.Get()
+			settings.Theme = mode
+			h.App.ApplySettings(settings)
+			authMust(t, h.Svc.Environments.Save(model.Environment{ID: "dev", Name: "Dev"}))
+			h.pump()
+			titlebarClick(t, h, h.App.S.Env.SelectEnvironment)
+			b := collectionLayoutHit(t, h, h.App.S.Env.SelectEnvironment).Bounds
+			authMust(t, h.D.Move(b.X+b.Width/2, b.Y+b.Height/2))
+			authMust(t, h.D.Advance(time.Second))
+			count := 0
+			for _, label := range h.D.Snapshot().Labels {
+				if label.Value == h.App.S.Env.NoEnvironment {
+					count++
+				}
+			}
+			if !h.App.env.picker || count != 1 || !h.shows("Dev") {
+				t.Fatalf("picker is covered by a tooltip: open=%t labels=%d", h.App.env.picker, count)
+			}
+		})
+	}
 }
 
 func TestEnvironmentSidebarRenameDuplicateDeleteAndSetActive(t *testing.T) {

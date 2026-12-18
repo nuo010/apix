@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/service"
 	"github.com/apix/apix/internal/service/fake"
+	"github.com/apix/apix/internal/storage"
 )
 
 func seedSavedRequest(t *testing.T, svc service.Services, name, url string) (model.Collection, model.Request) {
@@ -150,6 +152,115 @@ func TestSessionSkipsDeletedSavedRequest(t *testing.T) {
 	restored.EnableSessionRestore()
 	if tabs := restored.Tabs(); len(tabs) != 1 || tabs[0].Request.URL != "" || tabs[0].Dirty {
 		t.Fatalf("deleted tab was restored: %#v", tabs)
+	}
+}
+
+func sessionToggleTreeNode(t *testing.T, h *harness, collectionID, itemID string) {
+	t.Helper()
+	for i, node := range h.App.collections.visible {
+		if node.collectionID != collectionID || node.id != itemID {
+			continue
+		}
+		for _, hit := range h.D.Snapshot().Hits {
+			if hit.ID == h.App.collections.tree.DisclosureID(i) {
+				b := hit.Bounds
+				authMust(t, h.D.Click(b.X+b.Width/2, b.Y+b.Height/2))
+				requestRepaint(h)
+				return
+			}
+		}
+	}
+	t.Fatal("tree disclosure not found")
+}
+
+func TestSessionRestoresNestedTreeStateWithoutTabs(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	svc := fake.New()
+	col, err := svc.Collections.Create("Tree")
+	authMust(t, err)
+	parent, err := svc.Collections.AddFolder(col.ID, "", "Parent")
+	authMust(t, err)
+	child, err := svc.Collections.AddFolder(col.ID, parent.ID, "Child")
+	authMust(t, err)
+	r := model.NewRequest("nested")
+	r.Name = "Nested request"
+	_, err = svc.Collections.SaveRequest(col.ID, child.ID, r)
+	authMust(t, err)
+	h := newHarness(t, svc)
+	h.App.EnableSessionRestore()
+	sessionToggleTreeNode(t, h, col.ID, child.ID)
+	sessionToggleTreeNode(t, h, col.ID, "")
+	path, err := sessionFilePath()
+	authMust(t, err)
+	var saved sessionFile
+	authMust(t, storage.ReadJSON(path, &saved))
+	if len(saved.Tabs) != 0 || !slices.Equal(saved.ClosedTree, []string{col.ID + "/", col.ID + "/" + child.ID}) {
+		t.Fatal("tree state without request tabs was not persisted")
+	}
+	cold := New(svc)
+	cold.EnableSessionRestore()
+	cold.refreshCollections()
+	if len(cold.collections.visible) != 1 || !cold.collections.closed[col.ID+"/"] || !cold.collections.closed[col.ID+"/"+child.ID] {
+		t.Fatal("first tree initialization discarded restored branches")
+	}
+	reopened := newHarness(t, svc)
+	reopened.App.EnableSessionRestore()
+	requestRepaint(reopened)
+	if len(reopened.App.collections.visible) != 1 {
+		t.Fatal("relaunch automatically expanded the collection")
+	}
+	sessionToggleTreeNode(t, reopened, col.ID, "")
+	if !collectionsTreeHasItem(reopened, child.ID) || collectionsTreeHasItem(reopened, r.ID) {
+		t.Fatal("opening parent lost the nested folder's collapsed state")
+	}
+	sessionToggleTreeNode(t, reopened, col.ID, child.ID)
+	if !collectionsTreeHasItem(reopened, r.ID) {
+		t.Fatal("nested request cannot be shown after reopening folder")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("fully expanded tree with no tabs retained a redundant session")
+	}
+}
+
+func TestSessionTreeFilterDoesNotOverwriteCollapsedState(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	svc := fake.New()
+	col, req := seedSavedRequest(t, svc, "Filter match", "https://example.test")
+	h := newHarness(t, svc)
+	h.App.EnableSessionRestore()
+	h.App.OpenRequest(req, col.ID)
+	requestRepaint(h)
+	sessionToggleTreeNode(t, h, col.ID, "")
+	h.typeInto(h.App.S.Collections.WorkspaceFilter, "Filter match")
+	requestRepaint(h)
+	if !collectionsTreeHasItem(h, req.ID) {
+		t.Fatal("search did not reveal the request in a collapsed collection")
+	}
+	reopened := newHarness(t, svc)
+	reopened.App.EnableSessionRestore()
+	requestRepaint(reopened)
+	if collectionsTreeHasItem(reopened, req.ID) || reopened.App.Active().Request.ID != req.ID {
+		t.Fatal("search or active tab automatically expanded the restored collection")
+	}
+}
+
+func TestSessionPrunesDeletedTreeBranches(t *testing.T) {
+	t.Setenv("APIX_HOME", t.TempDir())
+	svc := fake.New()
+	col, err := svc.Collections.Create("Tree")
+	authMust(t, err)
+	folder, err := svc.Collections.AddFolder(col.ID, "", "Removed")
+	authMust(t, err)
+	h := newHarness(t, svc)
+	h.App.EnableSessionRestore()
+	sessionToggleTreeNode(t, h, col.ID, folder.ID)
+	col, _ = svc.Collections.Get(col.ID)
+	col.Items = nil
+	authMust(t, svc.Collections.Save(col))
+	requestRepaint(h)
+	requestRepaint(h)
+	if _, exists := h.App.collections.closed[col.ID+"/"+folder.ID]; exists || len(h.App.sessionSnapshot().ClosedTree) != 0 {
+		t.Fatal("deleted branch remains in the saved tree state")
 	}
 }
 

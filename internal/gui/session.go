@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/storage"
@@ -38,6 +39,7 @@ type sessionResponseRef struct {
 
 type sessionFile struct {
 	SplitRatio float32      `json:"splitRatio,omitempty"`
+	ClosedTree []string     `json:"closedTree,omitempty"`
 	Version    int          `json:"version"`
 	Active     int          `json:"active"`
 	Tabs       []sessionTab `json:"tabs"`
@@ -77,6 +79,11 @@ func (a *App) restoreSession() {
 	if err := storage.ReadJSON(path, &f); err != nil || f.Version != sessionVersion {
 		return
 	}
+	a.collections.closed = make(map[string]bool, len(f.ClosedTree))
+	for _, key := range f.ClosedTree {
+		a.collections.closed[key] = true
+	}
+	a.collections.flattenVisible()
 	if f.SplitRatio > 0 && f.SplitRatio < 1 {
 		a.mainSplit.Ratio = f.SplitRatio
 	}
@@ -204,6 +211,12 @@ func (a *App) saveSessionResponses(path string) {
 
 func (a *App) sessionSnapshot() sessionFile {
 	f := sessionFile{Version: sessionVersion, Active: -1, SplitRatio: a.mainSplit.Ratio}
+	for key, closed := range a.collections.closed {
+		if closed {
+			f.ClosedTree = append(f.ClosedTree, key)
+		}
+	}
+	slices.Sort(f.ClosedTree)
 	activeID := a.Active().ID
 	for _, t := range a.Tabs() {
 		if t.Kind != requestTabKind {
@@ -236,7 +249,7 @@ func (a *App) sessionSnapshot() sessionFile {
 }
 
 func writeSession(path string, f sessionFile) error {
-	if len(f.Tabs) == 0 && (f.SplitRatio == 0 || f.SplitRatio == 0.5) {
+	if len(f.Tabs) == 0 && len(f.ClosedTree) == 0 && (f.SplitRatio == 0 || f.SplitRatio == 0.5) {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
