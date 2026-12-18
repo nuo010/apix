@@ -50,8 +50,22 @@ func TestTitlebarKeepsPlatformInsetsClear(t *testing.T) {
 							environmentRight = r.X + r.Width
 						}
 					}
-					if environmentRight != float32(width)-trailing-Space4 {
-						t.Errorf("environment selector ends at %g", environmentRight)
+					var brand gfx.Rect
+					for _, p := range h.D.Snapshot().Primitives {
+						if p.Kind == app.RectanglePrimitive && p.Color == h.App.palette.Brand && p.Bounds.Y < TitlebarHeight {
+							brand = p.Bounds
+							break
+						}
+					}
+					if brand.Width != Space6+Space1 || brand.Right() != float32(width)-trailing-Space1 {
+						t.Fatalf("brand is not at the right edge: %+v", brand)
+					}
+					if environmentRight != brand.X-Space2 {
+						t.Errorf("environment selector does not sit beside the brand: ends at %g, brand %+v", environmentRight, brand)
+					}
+					file := collectionLayoutHit(t, h, h.App.S.Titlebar.File).Bounds
+					if file.X != leading+2*Space1 {
+						t.Errorf("menus still leave space for a leading brand: %+v", file)
 					}
 					searchOpen(t, h)
 				})

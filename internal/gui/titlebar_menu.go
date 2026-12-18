@@ -127,21 +127,25 @@ func (a *App) titlebarMenus(c ui.C) {
 		canvas, theme := d.Canvas, d.Theme
 		fill := a.palette.Sidebar.Mix(theme.Foreground, 0.02)
 		border := a.palette.Sidebar.Mix(theme.Border, 0.65)
+		// Display scaling snaps painted edges independently of logical layout bounds.
+		within := func(paint, bounds gfx.Rect) bool {
+			return paint.X >= bounds.X-Space1/4 && paint.Y >= bounds.Y-Space1/4 &&
+				paint.Right() <= bounds.Right()+Space1/4 && paint.Bottom() <= bounds.Bottom()+Space1/4
+		}
 		rectangles := canvas.Rectangles()
-		inner := d.Rect.Inset(gfx.All(1))
 		for index, rectangle := range rectangles {
-			if rectangle.Layer != 0 {
+			if rectangle.Layer != 0 || !within(rectangle.Bounds, d.Rect) {
 				continue
 			}
-			if rectangle.Bounds == d.Rect {
+			if rectangle.Color == theme.Border {
 				rectangles[index].Color = border
-			} else if rectangle.Bounds == inner {
+			} else if rectangle.Color == theme.Background {
 				rectangles[index].Color = fill
 			}
 		}
 		shadows := canvas.Shadows()
 		for index, shadow := range shadows {
-			if shadow.Layer == 0 && shadow.Bounds == d.Rect {
+			if shadow.Layer == 0 && within(shadow.Bounds, d.Rect) {
 				shadows[index].Color.Alpha = 0
 			}
 		}
@@ -161,7 +165,7 @@ func (a *App) titlebarMenus(c ui.C) {
 				feedback = fill.Mix(theme.Primary, 0.04)
 			}
 			for index, rectangle := range rectangles {
-				if rectangle.Layer == 0 && rectangle.Bounds == hit.Bounds && rectangle.Color == theme.Muted {
+				if rectangle.Layer == 0 && within(rectangle.Bounds, hit.Bounds) && rectangle.Color == theme.Muted {
 					rectangles[index].Color, rectangles[index].Radius = feedback, theme.Metrics.RadiusControl
 				}
 			}

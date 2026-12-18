@@ -87,22 +87,20 @@ func (a *App) titlebarInsets() (leading, trailing float32) {
 func (a *App) titlebarStrip(c ui.C) {
 	leading, trailing := a.titlebarInsets()
 	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(a.palette.Sidebar).
-		PadLeft(leading + Space4).PadRight(trailing + Space4).Gap(Space3).Items(ui.Center).
+		PadLeft(leading + Space1).PadRight(trailing + Space1).Gap(Space2).Items(ui.Center).
 		Children(func() {
-			a.titlebarBrand(c)
 			a.titlebarMenus(c.Key("menus"))
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)
+			a.titlebarBrand(c.Key("brand"))
 			a.declareSettingsEffects(c)
 		})
 }
 
 func (a *App) titlebarBrand(c ui.C) {
-	ui.Row(c).Gap(Space2).Items(ui.Center).Shrink(0).Children(func() {
-		ui.Row(c).Size(Space6+Space1, Space6+Space1).Radius(themes.RadiusSurface).
-			Background(a.palette.Brand).Shadow(themes.ShadowControl).
-			Center().Children(func() {
-			ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
-		})
+	ui.Row(c).Size(Space6+Space1, Space6+Space1).Shrink(0).Radius(themes.RadiusSurface).
+		Background(a.palette.Brand).Shadow(themes.ShadowControl).
+		Center().Children(func() {
+		ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
 	})
 }

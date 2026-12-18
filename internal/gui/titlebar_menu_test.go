@@ -12,6 +12,8 @@ import (
 	"github.com/apix/apix/internal/update"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/headless"
+	"github.com/vivaui/viva/ui"
 )
 
 func titlebarOpenMenu(t *testing.T, h *harness, label string) {
@@ -124,6 +126,117 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 					})
 				}
 			}
+		}
+	}
+}
+
+func TestTitlebarMenuSurfaceMatchesEnvironmentAtDisplayScales(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
+			t.Run(fmt.Sprintf("%s/%g", mode, scale), func(t *testing.T) {
+				svc := fake.New()
+				settings := svc.Settings.Get()
+				settings.Theme = mode
+				authMust(t, svc.Settings.Save(settings))
+				a := New(svc)
+				canvas := &gfx.Canvas{}
+				canvas.SetPixelScale(scale)
+				page := ui.NewPage(ui.PageConfig{View: a.Page, Theme: &a.theme})
+				d, err := app.NewDriver(ui.Configure(page, app.Config{Width: 1280, Height: 800}), canvas)
+				authMust(t, err)
+				t.Cleanup(d.Close)
+				snapshot := d.Snapshot()
+				for _, label := range []string{a.S.Titlebar.File, a.S.Env.SelectEnvironment} {
+					var bounds gfx.Rect
+					for _, hit := range snapshot.Hits {
+						if hit.Label == label && hit.Bounds.Y < TitlebarHeight {
+							bounds = hit.Bounds
+							break
+						}
+					}
+					if bounds.Width == 0 {
+						t.Fatalf("missing titlebar control %s", label)
+					}
+					x, y := bounds.X+Space1, bounds.Y+bounds.Height/2
+					var surface gfx.Color
+					for _, p := range snapshot.Primitives {
+						if p.Kind == app.RectanglePrimitive && p.Layer == 0 && p.Color.Alpha > 0 && p.Bounds.X <= x && p.Bounds.Right() >= x && p.Bounds.Y <= y && p.Bounds.Bottom() >= y {
+							surface = p.Color
+						}
+					}
+					if surface != a.palette.Sidebar.Mix(a.theme.Foreground, 0.02) {
+						t.Fatalf("%s has the wrong background at scale %g: %+v", label, scale, surface)
+					}
+				}
+				h := &harness{t: t, App: a, Svc: svc, D: d}
+				trigger := collectionLayoutHit(t, h, a.S.Titlebar.Theme)
+				x, y := trigger.Bounds.X+Space1, trigger.Bounds.Y+trigger.Bounds.Height/2
+				assertFeedback := func(want gfx.Color) {
+					t.Helper()
+					var surface gfx.Color
+					for _, p := range d.Snapshot().Primitives {
+						if p.Kind == app.RectanglePrimitive && p.Layer == 0 && p.Color.Alpha > 0 && p.Bounds.X <= x && p.Bounds.Right() >= x && p.Bounds.Y <= y && p.Bounds.Bottom() >= y {
+							surface = p.Color
+						}
+					}
+					if surface != want {
+						t.Fatalf("menu feedback differs at scale %g: got %+v, want %+v", scale, surface, want)
+					}
+				}
+				authMust(t, d.Move(trigger.Bounds.X+trigger.Bounds.Width/2, y))
+				assertFeedback(a.palette.Sidebar.Mix(a.theme.Foreground, 0.02).Mix(a.theme.Primary, 0.04))
+				titlebarOpenMenu(t, h, a.S.Titlebar.Theme)
+				authMust(t, d.Advance(time.Second))
+				assertFeedback(a.palette.Sidebar.Mix(a.theme.Primary, 0.08))
+				if hit := collectionLayoutHit(t, h, a.S.Titlebar.DarkAppearance); hit.Layer == 0 || hit.Bounds.Y < TitlebarHeight {
+					t.Fatalf("popup lost its layer at scale %g: %+v", scale, hit)
+				}
+				authMust(t, d.Key(gfx.KeyEscape, 0))
+				if !a.titlebar.bar.Open.IsZero() {
+					t.Fatalf("Escape left the scaled menu open at scale %g", scale)
+				}
+			})
+		}
+	}
+}
+
+func TestTitlebarMenuPixelsMatchEnvironmentAtDisplayScales(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		for _, scale := range []float64{1, 1.25, 1.5, 1.75, 2} {
+			t.Run(fmt.Sprintf("%s/%g", mode, scale), func(t *testing.T) {
+				svc := fake.New()
+				settings := svc.Settings.Get()
+				settings.Theme = mode
+				authMust(t, svc.Settings.Save(settings))
+				a := New(svc)
+				session, err := headless.Open(a.Config(), nil, headless.Options{Scale: scale})
+				authMust(t, err)
+				t.Cleanup(session.Close)
+				picture, err := session.Image()
+				if errors.Is(err, headless.ErrNoRenderer) {
+					t.Skip("pixel rendering requires vivahead on macOS")
+				}
+				authMust(t, err)
+				var colors [2][4]uint32
+				for index, label := range []string{a.S.Titlebar.File, a.S.Env.SelectEnvironment} {
+					var bounds gfx.Rect
+					for _, hit := range session.Driver().Snapshot().Hits {
+						if hit.Label == label && hit.Bounds.Y < TitlebarHeight {
+							bounds = hit.Bounds
+							break
+						}
+					}
+					if bounds.Width == 0 {
+						t.Fatalf("missing titlebar control %s", label)
+					}
+					x, y := int(float64(bounds.X+Space1)*scale), int(float64(bounds.Y+bounds.Height/2)*scale)
+					r, g, b, alpha := picture.At(x, y).RGBA()
+					colors[index] = [4]uint32{r, g, b, alpha}
+				}
+				if colors[0] != colors[1] {
+					t.Fatalf("rendered menu and environment colors differ: %v versus %v", colors[0], colors[1])
+				}
+			})
 		}
 	}
 }
