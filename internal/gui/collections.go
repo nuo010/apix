@@ -324,7 +324,7 @@ func (a *App) collectionsPane(c ui.C) {
 				} else {
 					a.MethodBadge(rc, n.method)
 				}
-				label := ui.Text(rc, n.name).Grow(1).Ellipsis()
+				label := ui.Text(rc, n.name).FontSize(themes.FontCaption).Grow(1).Ellipsis()
 				if selected {
 					label.Bold()
 				}

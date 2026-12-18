@@ -27,7 +27,7 @@ const (
 	requestTabHeight    float32 = 2 * Space4
 	requestStripHeight          = requestTabHeight + 2*Space1
 	compactIconSize     float32 = 16
-	collectionRowHeight float32 = Space6 + Space1
+	collectionRowHeight float32 = Space6
 	collectionIndent    float32 = 16
 	railButtonSize      float32 = 40
 )

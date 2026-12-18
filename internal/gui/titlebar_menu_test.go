@@ -47,7 +47,7 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 						leading, trailing := h.App.titlebarInsets()
 						last := leading
 						var first gfx.Rect
-						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Plugins, s.Help, s.About} {
+						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Help, s.About} {
 							var hit gfx.Hit
 							for _, candidate := range h.D.Snapshot().Hits {
 								if candidate.Label == label && candidate.Bounds.Y < TitlebarHeight {
@@ -72,19 +72,36 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 							t.Fatalf("environment and menu triggers are not aligned: env=%+v menu=%+v", env, first)
 						}
 						root := gfx.Rect{X: first.X - Space1, Y: first.Y - Space1, Width: last - first.X + 2*Space1, Height: TitlebarHeight - Space1}
-						surface := false
-						for _, p := range h.D.Snapshot().Primitives {
-							if p.Kind == app.RectanglePrimitive && p.Bounds == root && p.Radius == 0 && p.Color == h.App.palette.Sidebar && p.Layer == 0 {
-								surface = true
+						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Help, s.About} {
+							var bounds gfx.Rect
+							for _, hit := range h.D.Snapshot().Hits {
+								if hit.Label == label && hit.Bounds.Y < TitlebarHeight {
+									bounds = hit.Bounds
+									break
+								}
+							}
+							border, fill := false, false
+							for _, p := range h.D.Snapshot().Primitives {
+								if p.Kind != app.RectanglePrimitive || p.Layer != 0 {
+									continue
+								}
+								border = border || p.Bounds == bounds && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Border, 0.65)
+								fill = fill || p.Bounds == bounds.Inset(gfx.All(1)) && p.Color == h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02)
+							}
+							if !border || !fill {
+								t.Fatalf("menu %s does not match the environment control: border=%t fill=%t", label, border, fill)
 							}
 						}
-						if !surface {
-							t.Fatal("menu root does not match the titlebar surface")
+						if h.shows("插件") || h.shows("Plugins") {
+							t.Fatal("plugins entry remains visible")
 						}
-						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Plugins, s.Help, s.About} {
+						for _, label := range []string{s.File, s.Language, s.Theme, s.Settings, s.Help, s.About} {
 							count := 0
 							for _, painted := range h.D.Snapshot().Labels {
 								if painted.Value == label && painted.Bounds.Y < TitlebarHeight && painted.Color == h.App.theme.Foreground {
+									if painted.FontSize != 13 {
+										t.Fatalf("menu %s has oversized text: %g", label, painted.FontSize)
+									}
 									count++
 								}
 							}
@@ -93,7 +110,7 @@ func TestTitlebarMenusKeepCompactGeometryAndRemoveRule(t *testing.T) {
 							}
 						}
 						for _, p := range h.D.Snapshot().Primitives {
-							if p.Layer == 0 && p.Bounds == root && p.Color.Alpha > 0 && p.Radius > 0 {
+							if p.Layer == 0 && (p.Bounds == root || p.Bounds == root.Inset(gfx.All(1))) && p.Color.Alpha > 0 {
 								t.Fatal("a shared menu frame or shadow remains visible")
 							}
 							b := p.Bounds
@@ -155,16 +172,16 @@ func TestTitlebarMenuHoverAndOpenKeepPopupReadable(t *testing.T) {
 			assertFill := func(color gfx.Color) {
 				t.Helper()
 				for _, p := range h.D.Snapshot().Primitives {
-					if p.Kind == app.RectanglePrimitive && p.Bounds == trigger.Bounds && p.Color == color && p.Radius == h.App.theme.Metrics.RadiusControl {
+					if p.Kind == app.RectanglePrimitive && p.Bounds == trigger.Bounds.Inset(gfx.All(1)) && p.Color == color && p.Radius == h.App.theme.Metrics.RadiusControl-1 {
 						return
 					}
 				}
 				t.Fatalf("menu feedback is missing: %+v", color)
 			}
-			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.06))
+			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Foreground, 0.02).Mix(h.App.theme.Primary, 0.04))
 			titlebarOpenMenu(t, h, h.App.S.Titlebar.Theme)
 			authMust(t, h.D.Advance(time.Second))
-			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Primary, 0.12))
+			assertFill(h.App.palette.Sidebar.Mix(h.App.theme.Primary, 0.08))
 			hit := collectionLayoutHit(t, h, h.App.S.Titlebar.DarkAppearance)
 			if hit.Layer == 0 || hit.Bounds.Y < TitlebarHeight {
 				t.Fatalf("menu popup lost its layer: %+v", hit)
@@ -300,7 +317,7 @@ func TestTitlebarQuitUsesApplicationCallbackAndKeyboard(t *testing.T) {
 	}
 }
 
-func TestTitlebarEmptyExportsAndPluginsAreExplicitlyDisabled(t *testing.T) {
+func TestTitlebarEmptyExportsAreExplicitlyDisabled(t *testing.T) {
 	h := newHarness(t)
 	titlebarOpenMenu(t, h, h.App.S.Titlebar.File)
 	for _, label := range []string{h.App.S.Titlebar.ExportAllCollections, h.App.S.Titlebar.ExportAllEnvironments, h.App.S.Titlebar.Quit} {
@@ -308,11 +325,6 @@ func TestTitlebarEmptyExportsAndPluginsAreExplicitlyDisabled(t *testing.T) {
 		if !hit.Disabled {
 			t.Fatalf("%s should be disabled", label)
 		}
-	}
-	authMust(t, h.D.Key(gfx.KeyEscape, 0))
-	titlebarOpenMenu(t, h, h.App.S.Titlebar.Plugins)
-	if !collectionLayoutHit(t, h, h.App.S.Titlebar.PluginsUnavailable).Disabled {
-		t.Fatal("unsupported plugins look actionable")
 	}
 }
 

@@ -291,7 +291,7 @@ func TestCollectionsTreeUsesCompactContiguousRows(t *testing.T) {
 							if hit.ID != h.App.collections.tree.RowID(i) {
 								continue
 							}
-							if hit.Bounds.Height != 28 || i > 0 && hit.Bounds.Y != lastBottom {
+							if hit.Bounds.Height != 24 || i > 0 && hit.Bounds.Y != lastBottom {
 								t.Fatalf("row %d is not compact and contiguous: %+v after %g", i, hit.Bounds, lastBottom)
 							}
 							lastBottom = hit.Bounds.Y + hit.Bounds.Height
@@ -300,6 +300,19 @@ func TestCollectionsTreeUsesCompactContiguousRows(t *testing.T) {
 						}
 						if !found {
 							t.Fatalf("row %d has no accessible hit", i)
+						}
+						name := h.App.collections.visible[i].name
+						labelFound := false
+						for _, label := range h.D.Snapshot().Labels {
+							if label.Value == name {
+								labelFound = true
+								if label.FontSize != 12 || label.Bounds.Height > 24 {
+									t.Fatalf("tree label %s is not compact: %+v", name, label)
+								}
+							}
+						}
+						if !labelFound {
+							t.Fatalf("row %d has no name", i)
 						}
 					}
 				})
