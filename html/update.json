@@ -1,14 +1,23 @@
 {
-  "version": "1.0.23",
+  "version": "1.0.24",
   "date": "2026-12-18",
-  "title": "精简集合树，统一标题栏菜单样式",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.23/",
+  "title": "精简标题栏，统一菜单与环境选择器底色",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.24/",
   "releaseNotes": [
-    "缩小集合树的行高和文字尺寸，同一窗口可显示更多文件夹和请求。",
-    "标题栏菜单与环境选择器采用一致的边框和底色，悬停、按下和展开时的反馈更加清晰。",
-    "移除尚未开放的插件入口。"
+    "隐藏标题栏中的 apix 名称，为菜单和窗口拖动留出更多空间。",
+    "标题栏菜单改用统一的背景和边框，与环境选择器的配色保持一致。"
   ],
   "history": [
+    {
+      "version": "1.0.23",
+      "date": "2026-12-18",
+      "title": "精简集合树，统一标题栏菜单样式",
+      "releaseNotes": [
+        "缩小集合树的行高和文字尺寸，同一窗口可显示更多文件夹和请求。",
+        "标题栏菜单与环境选择器采用一致的边框和底色，悬停、按下和展开时的反馈更加清晰。",
+        "移除尚未开放的插件入口。"
+      ]
+    },
     {
       "version": "1.0.22",
       "date": "2026-12-18",
@@ -201,13 +210,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.23-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.23-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.23-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.23-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.23-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.23-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.23-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.23-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.24-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.24-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.24-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.24-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.24-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.24-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.24-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.24-linux-arm64.tar.gz"
   }
 }
