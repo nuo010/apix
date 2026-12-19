@@ -184,10 +184,6 @@ func (a *App) canInstallUpdate() bool {
 	return a.settings.quit != nil
 }
 
-func (a *App) showRailUpdateButton() bool {
-	return a.hasAvailableUpdate()
-}
-
 func (a *App) openUpdateDialog() {
 	a.settings.updateConfirm = true
 	a.settings.installError = nil

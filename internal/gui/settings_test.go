@@ -502,9 +502,9 @@ func TestSettingsStartupUpdateAutoPromptsWhenEnabled(t *testing.T) {
 	h.App.EnableStartupUpdateCheck()
 	settingsRepaint(t, h)
 
-	h.waitFor("rail download button", func() bool {
+	h.waitFor("titlebar download button", func() bool {
 		for _, hit := range h.D.Snapshot().Hits {
-			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
+			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Role == gfx.RoleButton && hit.Bounds.Y < TitlebarHeight {
 				return true
 			}
 		}
@@ -515,7 +515,7 @@ func TestSettingsStartupUpdateAutoPromptsWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestSettingsStartupUpdateShowsRailDownloadButtonWhenDisabled(t *testing.T) {
+func TestSettingsStartupUpdateShowsTitlebarDownloadButtonWhenDisabled(t *testing.T) {
 	t.Setenv(storage.EnvHome, t.TempDir())
 	svc := fake.New()
 	settings := svc.Settings.Get()
@@ -540,30 +540,30 @@ func TestSettingsStartupUpdateShowsRailDownloadButtonWhenDisabled(t *testing.T) 
 	h.App.EnableStartupUpdateCheck()
 	settingsRepaint(t, h)
 
-	var railDownload gfx.Rect
-	h.waitFor("rail download button", func() bool {
-		railDownload = gfx.Rect{}
+	var titlebarDownload gfx.Rect
+	h.waitFor("titlebar download button", func() bool {
+		titlebarDownload = gfx.Rect{}
 		for _, hit := range h.D.Snapshot().Hits {
-			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Bounds.X < RailWidth && hit.Bounds.Y >= TitlebarHeight {
-				railDownload = hit.Bounds
+			if hit.Label == h.App.S.Settings.DownloadUpdate && hit.Role == gfx.RoleButton && hit.Bounds.Y < TitlebarHeight {
+				titlebarDownload = hit.Bounds
 			}
 		}
-		return railDownload.Width > 0
+		return titlebarDownload.Width > 0
 	})
 	if h.App.settings.updateConfirm {
 		t.Fatal("update modal opened automatically when auto update is disabled")
 	}
-	if railDownload.Y < float32(h.D.Snapshot().Height)/2 {
-		t.Fatalf("rail download button %+v is not positioned at the bottom", railDownload)
+	if titlebarDownload.Width != Space6+Space1 || titlebarDownload.Height != Space6+Space1 {
+		t.Fatalf("titlebar download button is not compact: %+v", titlebarDownload)
 	}
-	if err := h.D.Click(railDownload.X+railDownload.Width/2, railDownload.Y+railDownload.Height/2); err != nil {
+	if err := h.D.Click(titlebarDownload.X+titlebarDownload.Width/2, titlebarDownload.Y+titlebarDownload.Height/2); err != nil {
 		t.Fatal(err)
 	}
 	if !h.App.settings.updateConfirm || !settingsShowsWrapped(h, h.App.S.Settings.RestartWarning) {
-		t.Fatal("clicking rail download button did not open the in-app update confirmation")
+		t.Fatal("clicking titlebar download button did not open the in-app update confirmation")
 	}
 	if opened, ok := h.D.LastOpenedURL(); ok {
-		t.Fatalf("rail update button opened a browser: %q", opened)
+		t.Fatalf("titlebar update button opened a browser: %q", opened)
 	}
 }
 

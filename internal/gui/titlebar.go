@@ -90,17 +90,32 @@ func (a *App) titlebarStrip(c ui.C) {
 	ui.Row(c).FillWidth().Height(TitlebarHeight).Shrink(0).Background(a.palette.Sidebar).
 		PadLeft(leading + Space1).PadRight(trailing + Space1).Gap(Space2).Items(ui.Center).
 		Children(func() {
+			a.declareSettingsEffects(c)
 			a.titlebarMenus(c.Key("menus"))
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)
-			a.titlebarBrand(c.Key("brand"))
+			if a.hasAvailableUpdate() {
+				a.titlebarUpdateButton(c.Key("update"))
+			}
 			a.titlebarSettingsButton(c.Key("settings"))
-			a.declareSettingsEffects(c)
 		})
 }
 
-func (a *App) titlebarBrand(c ui.C) {
-	ui.Icon(c, icons.Apix).Size(Space4, Space4).Shrink(0).Color(a.palette.Brand)
+func (a *App) titlebarUpdateButton(c ui.C) {
+	theme := c.Theme()
+	label := a.S.Settings.DownloadUpdate
+	tooltip := a.S.Settings.UpdateAvailable + " v" + a.settings.latest.Version
+	button := ui.Row(c).Size(Space6+Space1, Space6+Space1).Shrink(0).Center().Radius(themes.RadiusControl).
+		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton}).Tooltip(tooltip).
+		Hover(ui.Look{}.Background(a.palette.Sidebar.Mix(theme.Success, 0.08))).
+		Pressed(ui.Look{}.Background(a.palette.Sidebar.Mix(theme.Success, 0.14))).
+		Focus(ui.Look{}.Ring(2, theme.Ring))
+	button.Children(func() {
+		ui.Icon(c, icons.Download).Size(Space4, Space4).Color(theme.Success)
+	})
+	if button.Clicked() {
+		c.After(a.openUpdateDialog)
+	}
 }
 
 func (a *App) titlebarSettingsButton(c ui.C) {

@@ -221,32 +221,8 @@ func (a *App) studioRail(c ui.C) {
 			c.After(a.openSettings)
 		}
 		ui.Spacer(c)
-		if a.showRailUpdateButton() {
-			a.studioRailUpdateButton(c.Key("update"))
-		}
 	})
 	ui.ContextMenu(c, rail, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
-}
-
-func (a *App) studioRailUpdateButton(c ui.C) {
-	theme := c.Theme()
-	label := a.S.Settings.DownloadUpdate
-	tooltip := label
-	if version := a.settings.latest.Version; version != "" {
-		tooltip = a.S.Settings.UpdateAvailable + " v" + version
-	}
-	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
-		Background(theme.Success.WithAlpha(0.18)).Border(1, theme.Success.WithAlpha(0.55)).
-		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton}).Tooltip(tooltip).
-		Hover(ui.Look{}.Background(theme.Success.WithAlpha(0.28)).Border(theme.Success)).
-		Pressed(ui.Look{}.Background(theme.Success.WithAlpha(0.36))).
-		Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
-	button.Children(func() {
-		ui.Icon(c, icons.Download).Size(compactIconSize, compactIconSize).Color(theme.Success)
-	})
-	if button.Clicked() {
-		c.After(a.openUpdateDialog)
-	}
 }
 
 func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, selected, experimental bool, action func()) {

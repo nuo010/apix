@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/apix/apix/internal/service/fake"
+	"github.com/apix/apix/internal/update"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -59,39 +60,88 @@ func TestTitlebarKeepsPlatformInsetsClear(t *testing.T) {
 					if settingsBounds.Width != Space6+Space1 || settingsBounds.Right() != float32(width)-trailing-Space1 {
 						t.Fatalf("settings is not at the right edge: %+v", settingsBounds)
 					}
-					if environmentRight != settingsBounds.X-2*Space2-Space4 {
-						t.Errorf("environment selector does not sit beside the compact icons: ends at %g, settings %+v", environmentRight, settingsBounds)
-					}
-					brand := gfx.Rect{X: environmentRight + Space2, Y: (TitlebarHeight - Space4) / 2, Width: Space4, Height: Space4}
-					painted := false
-					for _, p := range h.D.Snapshot().Primitives {
-						if p.Layer != 0 || p.Color != h.App.palette.Brand {
-							continue
-						}
-						if p.Kind != app.TrianglePrimitive {
-							if p.Bounds.Y < TitlebarHeight {
-								t.Fatal("brand still has a background block or shadow")
-							}
-							continue
-						}
-						if p.Points[0].Y >= TitlebarHeight {
-							continue
-						}
-						for _, point := range p.Points {
-							if point.X < brand.X || point.Y < brand.Y || point.X > brand.Right() || point.Y > brand.Bottom() {
-								t.Fatalf("brand exceeds its compact bounds: %+v", point)
-							}
-						}
-						painted = true
-					}
-					if !painted {
-						t.Fatal("compact brand icon is missing")
+					if environmentRight != settingsBounds.X-Space2 {
+						t.Errorf("environment selector does not sit beside settings: ends at %g, settings %+v", environmentRight, settingsBounds)
 					}
 					file := collectionLayoutHit(t, h, h.App.S.Titlebar.File).Bounds
 					if file.X != leading+2*Space1 {
 						t.Errorf("menus still leave space for a leading brand: %+v", file)
 					}
 					searchOpen(t, h)
+				})
+			}
+		}
+	}
+}
+
+func TestTitlebarUpdateButtonIsCompactAndOnlyShownForNewRelease(t *testing.T) {
+	for _, platform := range []string{"darwin", "windows", "linux"} {
+		for _, mode := range []string{"light", "dark"} {
+			for _, width := range []int{960, 1440} {
+				t.Run(fmt.Sprintf("%s/%s/%d", platform, mode, width), func(t *testing.T) {
+					h := newHarness(t)
+					h.App.Platform = platform
+					settings := h.Svc.Settings.Get()
+					settings.Theme = mode
+					h.App.ApplySettings(settings)
+					authMust(t, h.D.Resize(width, 600))
+					for _, p := range h.D.Snapshot().Primitives {
+						if p.Layer == 0 && p.Color == h.App.palette.Brand && (p.Kind == app.TrianglePrimitive && p.Points[0].Y < TitlebarHeight || p.Kind == app.RectanglePrimitive && p.Bounds.Y < TitlebarHeight) {
+							t.Fatal("brand remains in the titlebar")
+						}
+					}
+					for _, release := range []update.Release{{}, {Version: settingsVersion}, {Version: "99999.0.0"}} {
+						h.App.settings.checked, h.App.settings.latest = true, release
+						settingsRepaint(t, h)
+						var button, settingsBounds gfx.Rect
+						for _, hit := range h.D.Snapshot().Hits {
+							if hit.Label == h.App.S.Settings.DownloadUpdate {
+								if hit.Bounds.Y >= TitlebarHeight {
+									t.Fatal("update button remains in the rail")
+								}
+								button = hit.Bounds
+							}
+							if hit.Label == h.App.S.Settings.Title && hit.Role == gfx.RoleButton && hit.Bounds.Y < TitlebarHeight {
+								settingsBounds = hit.Bounds
+							}
+						}
+						if release.Version != "99999.0.0" {
+							if button.Width != 0 {
+								t.Fatal("update button shown without a newer release")
+							}
+							continue
+						}
+						if button.Width != Space6+Space1 || button.Height != Space6+Space1 || button.Right()+Space2 != settingsBounds.X || button.Y != settingsBounds.Y {
+							t.Fatalf("update button is not compact beside settings: %+v, settings %+v", button, settingsBounds)
+						}
+						glyph := button.Inset(gfx.All((button.Width - Space4) / 2))
+						painted := false
+						for _, p := range h.D.Snapshot().Primitives {
+							if p.Layer != 0 || p.Color != h.App.theme.Success {
+								continue
+							}
+							if p.Kind != app.TrianglePrimitive || p.Points[0].Y >= TitlebarHeight {
+								continue
+							}
+							for _, point := range p.Points {
+								if point.X < glyph.X || point.X > glyph.Right() || point.Y < glyph.Y || point.Y > glyph.Bottom() {
+									t.Fatalf("update icon exceeds 16 pixels: %+v", point)
+								}
+							}
+							painted = true
+						}
+						if !painted {
+							t.Fatal("small green update icon is missing")
+						}
+						titlebarClick(t, h, h.App.S.Settings.DownloadUpdate)
+						if !h.App.settings.updateConfirm {
+							t.Fatal("update button did not open update confirmation")
+						}
+						authMust(t, h.D.Key(gfx.KeyEscape, 0))
+						if h.App.settings.updateConfirm {
+							t.Fatal("Escape did not close update confirmation")
+						}
+					}
 				})
 			}
 		}
