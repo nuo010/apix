@@ -303,8 +303,11 @@ func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 			if railShowsItem(h, h.App.S.Shell.History) {
 				t.Fatal("hidden History rail item is still shown in the rail")
 			}
-			if !railShowsItem(h, h.App.S.Shell.APIs) || !railShowsItem(h, h.App.S.Settings.Title) {
-				t.Fatal("APIs and Settings rail items must remain visible")
+			if !railShowsItem(h, h.App.S.Shell.APIs) {
+				t.Fatal("APIs rail item must remain visible")
+			}
+			if railShowsItem(h, h.App.S.Settings.Title) {
+				t.Fatal("Settings button remains in the rail")
 			}
 			saved := svc.Settings.Get().HiddenRail
 			if !saved.ShowMockServer || !saved.ShowFunctional || !saved.History {
@@ -422,8 +425,16 @@ func railSelected(h *harness, label string) bool {
 	return false
 }
 
-func TestSettingsDialogKeepsSingleRailSelection(t *testing.T) {
+func TestSettingsDialogKeepsNavigationSelectionConsistent(t *testing.T) {
 	h := studioFixture(t, "zh", "light")
+	settingsSelected := func() bool {
+		for _, hit := range h.D.Snapshot().Hits {
+			if hit.Label == h.App.S.Settings.Title && hit.Role == gfx.RoleButton && hit.Bounds.Y < TitlebarHeight {
+				return hit.Selected
+			}
+		}
+		return false
+	}
 	h.click(h.App.S.Shell.History)
 	h.pump()
 	if !railSelected(h, h.App.S.Shell.History) {
@@ -436,8 +447,11 @@ func TestSettingsDialogKeepsSingleRailSelection(t *testing.T) {
 	if railSelected(h, h.App.S.Shell.History) {
 		t.Fatal("history rail item stays selected while settings dialog is open")
 	}
-	if !railSelected(h, h.App.S.Settings.Title) {
-		t.Fatal("settings rail item is not selected while settings dialog is open")
+	if railShowsItem(h, h.App.S.Settings.Title) {
+		t.Fatal("settings button remains in the rail")
+	}
+	if !settingsSelected() {
+		t.Fatal("titlebar settings button is not selected while its dialog is open")
 	}
 
 	h.App.settings.open = false
@@ -446,8 +460,8 @@ func TestSettingsDialogKeepsSingleRailSelection(t *testing.T) {
 	if !railSelected(h, h.App.S.Shell.History) {
 		t.Fatal("history rail item is not selected after closing settings")
 	}
-	if railSelected(h, h.App.S.Settings.Title) {
-		t.Fatal("settings rail item stays selected after closing settings")
+	if settingsSelected() {
+		t.Fatal("titlebar settings button stays selected after closing settings")
 	}
 }
 

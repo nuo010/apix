@@ -50,18 +50,42 @@ func TestTitlebarKeepsPlatformInsetsClear(t *testing.T) {
 							environmentRight = r.X + r.Width
 						}
 					}
-					var brand gfx.Rect
-					for _, p := range h.D.Snapshot().Primitives {
-						if p.Kind == app.RectanglePrimitive && p.Color == h.App.palette.Brand && p.Bounds.Y < TitlebarHeight {
-							brand = p.Bounds
-							break
+					var settingsBounds gfx.Rect
+					for _, hit := range h.D.Snapshot().Hits {
+						if hit.Label == h.App.S.Settings.Title && hit.Role == gfx.RoleButton && hit.Bounds.Y < TitlebarHeight {
+							settingsBounds = hit.Bounds
 						}
 					}
-					if brand.Width != Space6+Space1 || brand.Right() != float32(width)-trailing-Space1 {
-						t.Fatalf("brand is not at the right edge: %+v", brand)
+					if settingsBounds.Width != Space6+Space1 || settingsBounds.Right() != float32(width)-trailing-Space1 {
+						t.Fatalf("settings is not at the right edge: %+v", settingsBounds)
 					}
-					if environmentRight != brand.X-Space2 {
-						t.Errorf("environment selector does not sit beside the brand: ends at %g, brand %+v", environmentRight, brand)
+					if environmentRight != settingsBounds.X-2*Space2-Space4 {
+						t.Errorf("environment selector does not sit beside the compact icons: ends at %g, settings %+v", environmentRight, settingsBounds)
+					}
+					brand := gfx.Rect{X: environmentRight + Space2, Y: (TitlebarHeight - Space4) / 2, Width: Space4, Height: Space4}
+					painted := false
+					for _, p := range h.D.Snapshot().Primitives {
+						if p.Layer != 0 || p.Color != h.App.palette.Brand {
+							continue
+						}
+						if p.Kind != app.TrianglePrimitive {
+							if p.Bounds.Y < TitlebarHeight {
+								t.Fatal("brand still has a background block or shadow")
+							}
+							continue
+						}
+						if p.Points[0].Y >= TitlebarHeight {
+							continue
+						}
+						for _, point := range p.Points {
+							if point.X < brand.X || point.Y < brand.Y || point.X > brand.Right() || point.Y > brand.Bottom() {
+								t.Fatalf("brand exceeds its compact bounds: %+v", point)
+							}
+						}
+						painted = true
+					}
+					if !painted {
+						t.Fatal("compact brand icon is missing")
 					}
 					file := collectionLayoutHit(t, h, h.App.S.Titlebar.File).Bounds
 					if file.X != leading+2*Space1 {

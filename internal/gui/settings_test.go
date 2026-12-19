@@ -1213,7 +1213,7 @@ func TestSettingsBuildInfoLayoutLongValuesAcrossSizesAndFonts(t *testing.T) {
 	}
 }
 
-func TestSettingsRailOpensSettings(t *testing.T) {
+func TestSettingsTitlebarButtonOpensSettings(t *testing.T) {
 	for _, lang := range []string{"zh", "en"} {
 		t.Run(lang, func(t *testing.T) {
 			svc := fake.New()
@@ -1223,19 +1223,31 @@ func TestSettingsRailOpensSettings(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := newHarness(t, svc)
+			if railShowsItem(h, h.App.S.Settings.Title) {
+				t.Fatal("Settings button remains in the rail")
+			}
 			for _, hit := range h.D.Snapshot().Hits {
 				bounds := hit.Bounds
-				if hit.Label == h.App.S.Shell.Settings && bounds.X < RailWidth && bounds.Y >= TitlebarHeight {
+				if hit.Label == h.App.S.Settings.Title && hit.Role == gfx.RoleButton && bounds.Y < TitlebarHeight {
 					if err := h.D.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
 						t.Fatal(err)
 					}
 					if !h.App.settings.open || h.App.Main != PageWorkbench || !h.shows(h.App.S.Settings.Appearance) {
-						t.Fatal("Settings rail item did not open the settings dialog")
+						t.Fatal("Settings titlebar button did not open the settings dialog")
+					}
+					authMust(t, h.D.Key(gfx.KeyEscape, 0))
+					if h.App.settings.open {
+						t.Fatal("Escape did not close settings")
+					}
+					_, err := h.D.Shortcut(',')
+					authMust(t, err)
+					if !h.App.settings.open {
+						t.Fatal("Settings shortcut did not open the dialog")
 					}
 					return
 				}
 			}
-			t.Fatal("Settings rail item is missing")
+			t.Fatal("Settings titlebar button is missing")
 		})
 	}
 }

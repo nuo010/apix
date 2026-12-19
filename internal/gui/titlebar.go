@@ -12,6 +12,7 @@ import (
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/gui/themes"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -93,14 +94,33 @@ func (a *App) titlebarStrip(c ui.C) {
 			ui.Row(c).Grow(1).MinWidth(Space4).FillHeight().MovesWindow()
 			a.envSelector(c)
 			a.titlebarBrand(c.Key("brand"))
+			a.titlebarSettingsButton(c.Key("settings"))
 			a.declareSettingsEffects(c)
 		})
 }
 
 func (a *App) titlebarBrand(c ui.C) {
-	ui.Row(c).Size(Space6+Space1, Space6+Space1).Shrink(0).Radius(themes.RadiusSurface).
-		Background(a.palette.Brand).Shadow(themes.ShadowControl).
-		Center().Children(func() {
-		ui.Icon(c, icons.Apix).Size(Space4, Space4).Color(a.palette.BrandForeground)
+	ui.Icon(c, icons.Apix).Size(Space4, Space4).Shrink(0).Color(a.palette.Brand)
+}
+
+func (a *App) titlebarSettingsButton(c ui.C) {
+	theme := c.Theme()
+	color := theme.MutedForeground
+	button := ui.Row(c).Size(Space6+Space1, Space6+Space1).Shrink(0).Center().Radius(themes.RadiusControl).
+		HitWith(ui.ID(c), a.S.Settings.Title, gfx.HitOptions{Role: gfx.RoleButton, Selected: a.settings.open}).Tooltip(a.S.Settings.Title).
+		Hover(ui.Look{}.Background(a.palette.Sidebar.Mix(theme.Foreground, 0.08))).
+		Pressed(ui.Look{}.Background(a.palette.Sidebar.Mix(theme.Foreground, 0.14))).
+		Focus(ui.Look{}.Ring(2, theme.Ring))
+	if a.settings.open {
+		color = theme.Primary
+	}
+	button.Children(func() {
+		ui.Icon(c, icons.Settings).Size(Space4, Space4).Color(color)
 	})
+	if button.Clicked() {
+		c.After(func() {
+			a.commitVariableEditor()
+			a.openSettings()
+		})
+	}
 }

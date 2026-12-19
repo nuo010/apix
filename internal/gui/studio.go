@@ -217,7 +217,6 @@ func (a *App) studioRail(c ui.C) {
 			}
 			a.studioRailButton(c.Key(itemID.key()), label, tooltip, itemID.icon(), itemID.selected(a), experimental, func() { itemID.open(a) })
 		}
-		a.studioRailButton(c.Key("settings"), a.S.Settings.Title, a.S.Settings.Title, icons.Settings, a.settings.open, false, a.openSettings)
 		if ui.Shortcut(c, ui.Primary, ",") {
 			c.After(a.openSettings)
 		}
