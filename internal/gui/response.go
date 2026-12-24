@@ -91,6 +91,19 @@ var responseImageModes = []responseImageMode{
 	imageFit, imageFill, imageStretch, imageTile, imageOriginal,
 }
 
+var responseEncodings = []format.BodyEncoding{
+	format.EncodingAuto,
+	format.EncodingUTF8,
+	format.EncodingGBK,
+	format.EncodingGB18030,
+	format.EncodingBig5,
+	format.EncodingISO88591,
+	format.EncodingShiftJIS,
+	format.EncodingEUCKR,
+	format.EncodingUTF16LE,
+	format.EncodingUTF16BE,
+}
+
 // responseView keeps each request tab's selection and most recent immutable
 // response. Repainting, switching sections or visiting another tab reuses it.
 type responseView struct {
@@ -100,10 +113,13 @@ type responseView struct {
 	metricsArrival                  panelArrival[*model.Response]
 	section                         responseSection
 	mode                            responseMode
+	encoding                        format.BodyEncoding
+	preparedEncoding                format.BodyEncoding
 	imageMode                       responseImageMode
 	jsonCompact                     bool
 	showImage, showHTML             bool
 	source                          *model.Response
+	decodedBody                     []byte
 	displayLimit, jsonIndent        int
 	raw, pretty, duration, size     string
 	rawLimited, prettyLimited       bool
@@ -150,36 +166,43 @@ type responseState struct {
 	views map[int]*responseView
 }
 
-// prepare runs only when the shell installs a new response pointer.
+// prepare runs when the shell installs a new response pointer or display settings/encoding change.
 func (v *responseView) prepare(r *model.Response, limit, indent int) {
-	if v.source == r && v.displayLimit == limit && v.jsonIndent == indent {
+	fresh := v.source != r
+	if fresh || v.encoding == "" {
+		v.encoding = format.EncodingAuto
+	}
+	if !fresh && v.displayLimit == limit && v.jsonIndent == indent && v.preparedEncoding == v.encoding {
 		return
 	}
-	fresh := v.source != r
 	v.source, v.displayLimit, v.jsonIndent = r, limit, indent
+	v.preparedEncoding = v.encoding
+	decoded := format.DecodeResponseBody(r.Body, r.Header("Content-Type"), r.Header("Content-Encoding"), v.encoding)
+	body := decoded.Body
+	v.decodedBody = body
 	v.hexText, v.b64Text = "", ""
 	v.langReady, v.langTokens = false, nil
 	v.completeJSON = false
 	v.preparing = nil
 	v.compact, v.compactTokens, v.compactLimited = "", nil, false
-	v.sortLimited = len(r.Body) > responseSortLimit
+	v.sortLimited = len(body) > responseSortLimit
 	v.sortedReady, v.sortedLimited = false, false
 	v.sorted, v.sortedTokens = "", nil
-	v.raw, v.rawLimited = responseDisplayText(string(r.Body), limit)
+	v.raw, v.rawLimited = responseDisplayText(string(body), limit)
 	v.pretty, v.prettyLimited = v.raw, v.rawLimited
 	// Format the received body before limiting its display, so a large valid
 	// JSON or XML response still shows an indented prefix in Pretty mode.
 	// Invalid or incomplete payloads fall back to the original text.
-	v.json = format.IsJSON(r.Header("Content-Type"), r.Body)
-	v.xml = !v.json && format.IsXML(r.Header("Content-Type"), r.Body)
+	v.json = format.IsJSON(r.Header("Content-Type"), body)
+	v.xml = !v.json && format.IsXML(r.Header("Content-Type"), body)
 	v.duration, v.size = format.Duration(r.Duration), format.ByteSize(r.Size)
 	switch {
 	case v.json:
 		v.rawTokens, v.prettyTokens = nil, nil
-		if len(r.Body) > 512*1024 {
+		if len(body) > 512*1024 {
 			v.preparing = ui.NewEffectKeyed(buildJSONPreview).Sequential()
 			v.pretty, _ = responseDisplayText(v.raw, 8*1024)
-		} else if pretty, err := format.PrettyJSON(r.Body, strings.Repeat(" ", indent)); err == nil {
+		} else if pretty, err := format.PrettyJSON(body, strings.Repeat(" ", indent)); err == nil {
 			v.completeJSON = !r.Truncated
 			v.pretty, v.prettyLimited = responseDisplayText(pretty, limit)
 			if !v.prettyLimited {
@@ -187,10 +210,10 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 			}
 		}
 	case v.xml:
-		if pretty, err := format.PrettyXML(r.Body); err == nil {
+		if pretty, err := format.PrettyXML(body); err == nil {
 			v.pretty, v.prettyLimited = responseDisplayText(pretty, limit)
 		}
-		if v.rawLimited && format.ValidXML(r.Body) {
+		if v.rawLimited && format.ValidXML(body) {
 			v.rawTokens = format.TokenizeXMLDraft(v.raw)
 		} else {
 			v.rawTokens = format.TokenizeXML(v.raw)
@@ -236,7 +259,7 @@ func (v *responseView) prepare(r *model.Response, limit, indent int) {
 	if v.previewHTML {
 		v.previewText = guiDisplayText(format.HTMLText(v.raw))
 	} else if strings.HasPrefix(contentType, "image/") {
-		v.previewImage = responseImage(r.Body)
+		v.previewImage = responseImage(decoded.Decompressed)
 		if fresh && len(v.previewImage.Pix) > 0 {
 			v.showImage = true
 		}
@@ -288,7 +311,7 @@ func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
 	if v.json && v.jsonCompact {
 		if v.compact == "" {
 			var buf bytes.Buffer
-			if err := json.Compact(&buf, v.source.Body); err != nil {
+			if err := json.Compact(&buf, v.decodedBody); err != nil {
 				return v.raw, v.rawTokens, v.rawLimited
 			}
 			v.compact, v.compactLimited = responseDisplayText(buf.String(), v.displayLimit)
@@ -305,7 +328,7 @@ func (v *responseView) displayedBody() (string, [][]format.Token, bool) {
 	if !v.sortedReady {
 		v.sortedReady = true
 		v.sorted, v.sortedTokens, v.sortedLimited = v.pretty, v.prettyTokens, v.prettyLimited
-		if sorted, err := format.SortedJSON(v.source.Body, strings.Repeat(" ", v.jsonIndent)); err == nil {
+		if sorted, err := format.SortedJSON(v.decodedBody, strings.Repeat(" ", v.jsonIndent)); err == nil {
 			v.sorted, v.sortedLimited = responseDisplayText(sorted, v.displayLimit)
 			v.sortedTokens = format.TokenizeJSON(v.sorted)
 		}
@@ -488,7 +511,7 @@ func (a *App) responsePane(c ui.C, t *Tab) {
 		}
 		v.prepare(t.Response, responseDisplayKB(kb)*1024, settings.JSONIndentWidth())
 		if v.preparing != nil {
-			key := jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}
+			key := jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent, v.encoding}
 			ui.Effect(c.Key("json-preview"), v.preparing, key)
 			if preview, err, done := v.preparing.Take(); done {
 				v.installPreview(preview, err)
@@ -1035,6 +1058,31 @@ func (a *App) responseImageModeLabel(mode responseImageMode) string {
 	}
 }
 
+func (a *App) responseEncodingLabel(enc format.BodyEncoding) string {
+	switch enc {
+	case format.EncodingUTF8:
+		return "UTF-8"
+	case format.EncodingGBK:
+		return "GBK"
+	case format.EncodingGB18030:
+		return "GB18030"
+	case format.EncodingBig5:
+		return "Big5"
+	case format.EncodingISO88591:
+		return "ISO-8859-1"
+	case format.EncodingShiftJIS:
+		return "Shift_JIS"
+	case format.EncodingEUCKR:
+		return "EUC-KR"
+	case format.EncodingUTF16LE:
+		return "UTF-16LE"
+	case format.EncodingUTF16BE:
+		return "UTF-16BE"
+	default:
+		return a.S.Response.EncodingAuto
+	}
+}
+
 func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 	theme := c.Theme()
 	body, tokens, limited := v.pretty, v.prettyTokens, v.prettyLimited
@@ -1049,6 +1097,11 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 		if showingImage {
 			ui.Select(c.Key("image-mode"), &v.imageMode, responseImageModes, a.responseImageModeLabel).
 				Label(labels.ImageMode).Small().Width(Space6 * 5).Shrink(0)
+		} else {
+			if ui.Select(c.Key("response-encoding"), &v.encoding, responseEncodings, a.responseEncodingLabel).
+				Label(labels.Encoding).Small().Width(Space6 * 5).Shrink(0).Changed() {
+				v.prepare(t.Response, v.displayLimit, v.jsonIndent)
+			}
 		}
 		body, tokens, limited = v.displayedBody()
 		if v.displayMode != v.mode || v.displayCompact != v.jsonCompact {
@@ -1180,7 +1233,11 @@ func (a *App) responseBodyContent(c ui.C, t *Tab, v *responseView) {
 			copyIcon = icons.Check
 		}
 		if responseToolButton(c.Key("copy"), labels.Copy, copyIcon).Clicked() {
-			a.copyWithFeedback(c, string(t.Response.Body), &v.copied)
+			copyBody := string(t.Response.Body)
+			if len(v.decodedBody) > 0 {
+				copyBody = string(v.decodedBody)
+			}
+			a.copyWithFeedback(c, copyBody, &v.copied)
 		}
 		if responseToolButton(c.Key("download"), labels.Download, icons.Download).Clicked() {
 			c.After(func() {

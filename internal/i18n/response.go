@@ -23,6 +23,7 @@ type Response struct {
 	Tests                                 string
 	TestsCount                            string
 	ViewMode                              string
+	Encoding, EncodingAuto                string
 	Pretty                                string
 	BodyJSON, BodyXML, BodyHTML, BodyYAML string
 	BodyJavaScript, BodyMarkdown          string
@@ -156,7 +157,7 @@ var responseZh = Response{
 	Sending: "正在发送请求…", Canceled: "请求已取消", ErrorTitle: "请求失败", Success: "请求成功", Received: "接口响应已返回",
 	Duration: "耗时", Size: "大小", Truncated: "响应内容已被截断。",
 	Body: "响应", Headers: "响应头", Tests: "测试", TestsCount: "测试 (%d)",
-	ViewMode: "正文视图", Pretty: "美化", Raw: "Raw", Copy: "复制正文", Download: "下载响应", CopyError: "无法复制正文",
+	ViewMode: "正文视图", Encoding: "编码方式", EncodingAuto: "自动", Pretty: "美化", Raw: "Raw", Copy: "复制正文", Download: "下载响应", CopyError: "无法复制正文",
 	LargeDownload: "下载大文件", LargeDownloadKnown: "文件大小为 %s，是否下载？确认后选择保存位置，文件将直接写入磁盘，不在正文中预览。",
 	LargeDownloadUnknown: "响应已超过 %s，服务器未提供总大小。是否继续下载到文件？",
 	DownloadConfirm:      "下载文件", DownloadChoosing: "正在选择保存位置…", DownloadProgress: "正在下载", DownloadComplete: "下载完成",
@@ -240,7 +241,7 @@ var responseEn = Response{
 	Sending: "Sending request…", Canceled: "Request canceled", ErrorTitle: "Request failed", Success: "Request succeeded", Received: "Response received",
 	Duration: "Time", Size: "Size", Truncated: "The response body was truncated.",
 	Body: "Response", Headers: "Headers", Tests: "Tests", TestsCount: "Tests (%d)",
-	ViewMode: "Body view", Pretty: "Pretty", Raw: "Raw", Copy: "Copy body", Download: "Download response", CopyError: "Could not copy body",
+	ViewMode: "Body view", Encoding: "Encoding", EncodingAuto: "Auto", Pretty: "Pretty", Raw: "Raw", Copy: "Copy body", Download: "Download response", CopyError: "Could not copy body",
 	LargeDownload: "Download large file", LargeDownloadKnown: "This file is %s. Download it? Choose a save location to stream it directly to disk without a body preview.",
 	LargeDownloadUnknown: "The response exceeds %s, but the server did not provide its total size. Continue downloading to a file?",
 	DownloadConfirm:      "Download file", DownloadChoosing: "Choosing save location…", DownloadProgress: "Downloading", DownloadComplete: "Download complete",

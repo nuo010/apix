@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 // A Pump applies only pending effect wakes. Resize explicitly repaints fixture
@@ -169,8 +172,8 @@ func TestResponseToolbarKeepsStatusAndActionsOnSeparateRows(t *testing.T) {
 			return ui.Rect{}
 		}
 		labels := h.App.S.Response
-		mode, search, download := hit(labels.ViewMode), hit(labels.Search), hit(labels.Download)
-		if hit(labels.Body).Y >= mode.Y || mode.X+mode.Width > search.X || search.X >= download.X || download.X+download.Width > float32(width) {
+		mode, enc, search, download := hit(labels.ViewMode), hit(labels.Encoding), hit(labels.Search), hit(labels.Download)
+		if hit(labels.Body).Y >= mode.Y || mode.X+mode.Width > enc.X || enc.X+enc.Width > search.X || search.X >= download.X || download.X+download.Width > float32(width) {
 			t.Fatalf("width %d: response toolbar is clipped or out of order", width)
 		}
 		statusFound := false
@@ -1249,7 +1252,7 @@ func TestResponseTruncationAndDisplayLimit(t *testing.T) {
 	if v.preparing == nil {
 		t.Fatal("large JSON did not schedule background formatting")
 	}
-	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}))
+	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent, v.encoding}))
 	if v.rawLimited || !v.prettyLimited || len(v.pretty) > responseDisplayLimit {
 		t.Fatal("formatted expansion did not obey the display cap")
 	}
@@ -1257,7 +1260,7 @@ func TestResponseTruncationAndDisplayLimit(t *testing.T) {
 	if v.preparing == nil {
 		t.Fatal("large JSON did not schedule background formatting")
 	}
-	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent}))
+	v.installPreview(buildJSONPreview(context.Background(), jsonPreviewKey{v.source, v.displayLimit, v.jsonIndent, v.encoding}))
 	if !v.rawLimited || !v.prettyLimited || !strings.HasPrefix(v.pretty, "[\n  0,") {
 		t.Fatal("large JSON did not retain Pretty formatting within the cap")
 	}
@@ -1536,5 +1539,98 @@ func TestResponseOverflowNavigation(t *testing.T) {
 	studioResize(t, h, 1440, 900)
 	if slices.Contains(h.hitLabels(), labels.MoreTabs) || !h.shows(labels.Timeline) {
 		t.Fatal("wide response navigation lost active tab")
+	}
+}
+
+func TestResponseGzipAutoDecompressAndHexRaw(t *testing.T) {
+	plain := `{"city":"深圳","wea":"晴"}`
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write([]byte(plain)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	compressed := buf.Bytes()
+
+	h := responseHarness(t, model.Response{
+		StatusCode: 200,
+		Status:     "200 OK",
+		Headers: []model.KV{
+			{Key: "Content-Type", Value: "application/json"},
+			{Key: "Content-Encoding", Value: "gzip"},
+		},
+		Body: compressed,
+		Size: int64(len(compressed)),
+	}, nil)
+
+	v := h.App.response.views[h.App.Active().ID]
+	if v.mode != responseJSON || !v.json || !strings.Contains(v.pretty, "深圳") {
+		t.Fatalf("expected gzip JSON to decompress and format, got mode=%v json=%v pretty=%q", v.mode, v.json, v.pretty)
+	}
+	if !bytes.Equal(v.source.Body, compressed) {
+		t.Fatal("decompression must not mutate original response bytes")
+	}
+
+	h.click(h.App.S.Response.Copy)
+	if h.D.Clipboard() != plain {
+		t.Fatalf("copy should copy decoded text %q, got %q", plain, h.D.Clipboard())
+	}
+
+	h.click(h.App.S.Response.ViewMode)
+	h.click(h.App.S.Response.BodyHex)
+	h.pump()
+	hexBody, _, _ := v.displayedBody()
+	if !strings.Contains(strings.ToLower(hexBody), "1f 8b") {
+		t.Fatalf("Hex view must show raw gzip bytes, got %q", hexBody)
+	}
+}
+
+func TestResponseEncodingSelectorSwitchesCharset(t *testing.T) {
+	want := `{"city":"广州","msg":"天气晴朗"}`
+	gbkBytes, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(want))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Declare utf-8 inaccurately so Auto follows the header, then verify switching to GBK fixes display.
+	h := responseHarness(t, model.Response{
+		StatusCode: 200,
+		Status:     "200 OK",
+		Headers:    []model.KV{{Key: "Content-Type", Value: "application/json; charset=utf-8"}},
+		Body:       gbkBytes,
+		Size:       int64(len(gbkBytes)),
+	}, nil)
+
+	v := h.App.response.views[h.App.Active().ID]
+	if strings.Contains(v.pretty, "广州") {
+		t.Fatalf("expected misdeclared charset=utf-8 to stay garbled before manual switch, got %q", v.pretty)
+	}
+
+	h.click(h.App.S.Response.Encoding)
+	h.click("GBK")
+	h.pump()
+	if v.encoding != format.EncodingGBK || !strings.Contains(v.pretty, "广州") || !strings.Contains(v.pretty, "天气晴朗") {
+		t.Fatalf("switching encoding to GBK did not decode body: enc=%s pretty=%q", v.encoding, v.pretty)
+	}
+	if !v.completeJSON || !strings.Contains(v.pretty, "\n") {
+		t.Fatalf("decoded GBK JSON should be pretty-formatted, got %q", v.pretty)
+	}
+
+	h.click(h.App.S.Response.Copy)
+	if h.D.Clipboard() != want {
+		t.Fatalf("copy after switching to GBK got %q, want %q", h.D.Clipboard(), want)
+	}
+
+	// Installing a new response resets encoding back to Auto.
+	h.App.Active().Response = &model.Response{
+		StatusCode: 200,
+		Status:     "200 OK",
+		Headers:    []model.KV{{Key: "Content-Type", Value: "application/json"}},
+		Body:       []byte(`{"ok":"中文"}`),
+	}
+	responsePaint(h)
+	if v.encoding != format.EncodingAuto || !strings.Contains(v.pretty, "中文") {
+		t.Fatalf("new response did not reset encoding to Auto: enc=%s pretty=%q", v.encoding, v.pretty)
 	}
 }

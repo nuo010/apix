@@ -14,6 +14,7 @@ import (
 type jsonPreviewKey struct {
 	source        *model.Response
 	limit, indent int
+	encoding      format.BodyEncoding
 }
 
 type jsonPreview struct {
@@ -30,10 +31,16 @@ func buildJSONPreview(ctx context.Context, key jsonPreviewKey) (jsonPreview, err
 	if err := ctx.Err(); err != nil {
 		return p, err
 	}
-	if !json.Valid(key.source.Body) {
+	decoded := format.DecodeResponseBody(
+		key.source.Body,
+		key.source.Header("Content-Type"),
+		key.source.Header("Content-Encoding"),
+		key.encoding,
+	)
+	if !json.Valid(decoded.Body) {
 		return p, errors.New("invalid JSON")
 	}
-	p.body, p.limited = indentedPrefix(key.source.Body, key.indent, key.limit)
+	p.body, p.limited = indentedPrefix(decoded.Body, key.indent, key.limit)
 	if err := ctx.Err(); err != nil {
 		return jsonPreview{}, err
 	}
