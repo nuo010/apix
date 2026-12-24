@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>apix</title>
+  <desc>apix icon: a white A between curly braces on a flat blue tile.</desc>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#1B50E6"/>
+  <g fill="none" stroke="#ffffff" stroke-width="60" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M396 312 H366 C322 312 300 336 300 380 V462 C300 494 282 512 250 512 C282 512 300 530 300 562 V644 C300 688 322 712 366 712 H396"/>
+    <path d="M628 312 H658 C702 312 724 336 724 380 V462 C724 494 742 512 774 512 C742 512 724 530 724 562 V644 C724 688 702 712 658 712 H628"/>
+  </g>
+  <path fill="#ffffff" fill-rule="evenodd" stroke="#ffffff" stroke-width="8" stroke-linejoin="round"
+        d="M489 362 H535 L649 664 H589 L566 603 H458 L435 664 H375 Z M512 460 L550.9 563 H473.1 Z"/>
+</svg>

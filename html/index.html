@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="apix，本地优先的原生 API 调试与测试工作台。无需账号，支持 HTTP、WebSocket、SSE、自动化测试、MCP 与加密备份，适用于 macOS、Windows 和 Linux。">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<title>apix · 原生、轻快，专注 API 调试</title>
+<script>document.documentElement.dataset.theme=(()=>{let t;try{t=localStorage.getItem('apix-site-theme')}catch{};if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.querySelector('meta[name="theme-color"]').content=t==='dark'?'#101216':'#ffffff';return t})();</script>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="home">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="brand" href="./" aria-label="apix 首页"><img src="icon.svg" alt="" width="32" height="32">apix<span class="brand-description">原生 API 工作台</span></a>
+    <nav aria-label="主导航">
+      <a class="nav-features" href="#features">功能</a>
+      <a href="changelog.html">更新日志</a>
+      <a class="nav-download" href="#download">下载 <span aria-hidden="true">↓</span></a>
+      <button class="theme-toggle" type="button" aria-label="切换到深色主题" hidden><svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg><svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="intro-title">
+    <div class="wrap hero-intro">
+      <h1 id="intro-title">原生、轻快，<br>专注每一次 <br class="hero-mobile-break"><span class="nowrap">API 调试。</span></h1>
+      <p class="hero-copy">不用登录，不必等待。打开，就是你的工作台。<br>从一条 HTTP 请求，到实时通信与自动化测试，都在本机完成。</p>
+      <div class="actions">
+        <a class="button" href="#download"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg>下载 apix</a>
+        <a class="button button-secondary" href="#preview">探索工作台 <span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="platforms">macOS / Windows / Linux<span>·</span>x64 &amp; ARM64<span>·</span>无需账号</p>
+      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.36</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
+    </div>
+    <div class="wrap preview-stage">
+      <figure class="preview" id="preview">
+        <figcaption class="preview-top">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="window-name">apix <span>/</span> 我的工作空间</span>
+          <span class="preview-note">交互示意 · 切换协议试试</span>
+        </figcaption>
+        <div class="preview-content">
+          <aside class="demo-sidebar" aria-label="示例接口">
+            <div class="sidebar-heading">接口 <span aria-hidden="true">＋</span></div>
+            <div class="collection-name"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11H3Z"/></svg>我的请求</div>
+            <div class="route active"><b>GET</b>服务状态</div>
+            <div class="route"><b class="method-post">POST</b>创建任务</div>
+            <div class="route"><b class="method-ws">WS</b>事件订阅</div>
+            <div class="sidebar-bottom"><span class="local-dot" aria-hidden="true"></span>数据保存在本机</div>
+          </aside>
+          <div class="demo-main" role="group" aria-label="切换协议示例">
+            <input type="radio" name="demo" id="demo-http" checked>
+            <input type="radio" name="demo" id="demo-ws">
+            <div class="demo-tabs"><label for="demo-http">HTTP 请求</label><label for="demo-ws">WebSocket</label><span class="demo-environment"><span class="local-dot" aria-hidden="true"></span>本地环境</span></div>
+            <section class="demo-panel demo-http" aria-label="HTTP 示例">
+              <div class="address"><b>GET</b><code>https://api.example.com/v1/status</code><span class="protocol-label">HTTPS</span></div>
+              <div class="request-tabs"><span class="selected">参数</span><span>请求头</span><span>请求体</span><span>认证</span><span>脚本</span></div>
+              <div class="param-table"><div><span>参数名</span><span>参数值</span><span>说明</span></div><div><code>environment</code><code class="variable">{{env}}</code><span>当前环境</span></div></div>
+              <div class="response-heading"><strong>响应正文</strong><div><span class="ok">200 OK</span><span>42 ms</span><span>86 B</span></div></div>
+              <div class="code-toolbar"><span>JSON</span><span>4 空格</span></div>
+              <pre><code><span class="code-line"><span class="line-number">1</span>{</span><span class="code-line"><span class="line-number">2</span>    <span class="key">"status"</span>: <span class="value">"ok"</span>,</span><span class="code-line"><span class="line-number">3</span>    <span class="key">"service"</span>: <span class="value">"api"</span>,</span><span class="code-line"><span class="line-number">4</span>    <span class="key">"environment"</span>: <span class="value">"local"</span></span><span class="code-line"><span class="line-number">5</span>}</span></code></pre>
+            </section>
+            <section class="demo-panel demo-ws" aria-label="WebSocket 示例">
+              <div class="address"><b class="method-ws">WS</b><code>wss://api.example.com/v1/events</code><span class="protocol-label">WSS</span></div>
+              <div class="response-heading"><strong>握手结果</strong><span class="ok">101 · 已连接</span></div>
+              <div class="code-toolbar"><span>发送内容</span><span>JSON</span></div>
+              <pre><code>{ <span class="key">"subscribe"</span>: <span class="value">"jobs"</span> }</code></pre>
+              <div class="response-heading"><strong>消息记录</strong><span>2 条消息</span></div>
+              <div class="msg"><span class="msg-direction">↑ 发送</span><code>{ "subscribe": "jobs" }</code><time>10:24:01</time></div>
+              <div class="msg"><span class="msg-direction received">↓ 接收</span><code>{ "event": "job.completed" }</code><time>10:24:02</time></div>
+            </section>
+            <div class="demo-bottom"><span>响应头 <b>6</b></span><span>Cookies</span><span>网络日志</span><span>时间线</span><span class="demo-saved">所有更改已保存</span></div>
+          </div>
+        </div>
+      </figure>
+      <p class="preview-caption">少一点工具切换，多一点专注。</p>
+    </div>
+  </section>
+  <div class="wrap protocols" aria-label="支持的协议"><span>HTTP(S)</span><span>WebSocket</span><span>SSE</span><span>GraphQL</span><span>gRPC Unary</span><span>SOAP</span></div>
+  <section class="wrap section" id="features" aria-labelledby="features-title">
+    <div class="section-heading"><p class="eyebrow">轻装上阵，不减能力</p><h2 id="features-title">该有的都有，多余的没有。</h2><p class="section-intro">把常用操作放在顺手的位置，把注意力留给接口本身。</p></div>
+    <div class="feature-grid">
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8z"/></svg></span><h3>真正的原生应用</h3><p>Go + Viva 原生自绘。不装 Electron，不嵌 WebView，一个原生应用就是完整工作台。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg></span><h3>不止于 HTTP</h3><p>WebSocket、SSE、GraphQL、gRPC Unary 与 SOAP，在同一个工作台处理不同协议。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Zm-4 9 3 3 5-6"/></svg></span><h3>你的数据，你做主</h3><p>请求、环境和草稿保存在本机，无需账号。远端加密备份按需配置，不强制上云。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11H3ZM9 11l-2 2 2 2m6-4 2 2-2 2"/></svg></span><h3>少配置，多复用</h3><p>文件夹层层嵌套，公共请求头、认证逐级继承。环境变量让本地与线上切换更省心。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 15h10"/></svg></span><h3>测试，不止点发送</h3><p>前置脚本、响应断言、一键「运行文件夹」，再到 Mock、功能测试和压测，按工作需要开启。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5M4 5h3m10 0h3"/></svg></span><h3>带上已有的接口</h3><p>导入 Postman、OpenAPI JSON、HAR 和 cURL。先审查再保存，不必从头整理。</p></article>
+    </div>
+    <p class="feature-footnote">还有：多标签草稿、查找替换与动态变量 <span>·</span> 导出格式与离线接口文档 <span>·</span> ⌘K 搜索与系统托盘 <span>·</span> 代理、Cookie 与 mTLS <span>·</span> 中文 / English <span>·</span> 深浅主题 <span>·</span> 响应统计与时间线 <span>·</span> 启动参数与退出码 <span>·</span> GitHub 开源</p>
+  </section>
+  <section class="showcases" aria-label="工作流介绍">
+    <div class="wrap showcase">
+      <div class="showcase-visual environment-visual" aria-label="环境变量配置示意">
+        <div class="mini-window"><div class="mini-title"><span class="mini-icon">{ }</span>环境变量<span class="mini-label">配置示意</span></div><div class="environment-tabs"><span>开发环境</span><span class="selected">生产环境</span></div><div class="variable-row variable-header"><span>变量名</span><span>变量值</span></div><div class="variable-row"><code>base_url</code><code>https://api.example.com</code></div><div class="variable-row"><code>api_key</code><span>••••••••••••</span></div><div class="variable-row"><code>version</code><code>v1</code></div><div class="resolved-url"><span>GET</span><code><b>{{base_url}}</b>/<b>{{version}}</b>/users</code></div><p class="visual-note"><span class="local-dot" aria-hidden="true"></span>一份请求，多套环境。</p></div>
+      </div>
+      <div class="showcase-copy"><p class="eyebrow">有序的接口，有条理的工作</p><h2>配置一次，<br>不必重复很多次。</h2><p>用文件夹整理项目，用子文件夹区分业务。公共请求头和认证向下继承，换一个环境，就能继续手头的工作。</p><ul class="check-list"><li>全局、文件夹、环境三级变量</li><li>每个文件夹记住自己的环境选择</li><li>多标签草稿保留，随时接着调试</li></ul></div>
+    </div>
+    <div class="wrap showcase showcase-reverse">
+      <div class="showcase-copy"><p class="eyebrow">实时通信，也能从容查看</p><h2>消息一直来，<br>思路不会断。</h2><p>WebSocket 收发与 SSE 事件流独立展示。停在底部时跟随新消息，向上翻阅时留在原处，不打断你排查问题。</p><ul class="check-list"><li>连接状态和消息记录放在一起</li><li>SSE 事件支持筛选、搜索与复制</li><li>响应美化、网络日志与时间线</li></ul><a class="inline-link" href="changelog.html">看看最近的改进 <span aria-hidden="true">→</span></a></div>
+      <div class="showcase-visual stream-visual" aria-label="实时消息记录示意">
+        <div class="mini-window"><div class="mini-title"><span class="live-dot" aria-hidden="true"></span>实时消息<span class="mini-label">消息示意</span></div><div class="stream-row stream-status"><span>连接</span><p>连接已建立</p><time>10:24:00</time></div><div class="stream-row"><span class="stream-direction">↑</span><div><small>发送 · subscribe</small><code>{ "channel": "jobs" }</code></div><time>10:24:01</time></div><div class="stream-row"><span class="stream-direction received">↓</span><div><small>接收 · job.created</small><code>{ "id": 1024, "status": "pending" }</code></div><time>10:24:02</time></div><div class="stream-row"><span class="stream-direction received">↓</span><div><small>接收 · job.completed</small><code>{ "id": 1024, "status": "done" }</code></div><time>10:24:03</time></div><div class="stream-footer"><span class="local-dot" aria-hidden="true"></span>已连接<span>跟随最新消息 ↓</span></div></div>
+      </div>
+    </div>
+    <div class="wrap showcase">
+      <div class="showcase-visual terminal-visual" aria-label="命令行运行文件夹示例">
+        <div class="terminal"><div class="terminal-heading"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span>apix-run · CLI 示例</span></div><pre><code><span class="terminal-comment"># 让接口测试成为工作流的一部分</span>
+<span class="terminal-prompt">$</span> apix-run \
+    --collection 0123456789abcdef \
+    --environment fedcba9876543210 \
+    --stop-on-failure \
+    --report-format junit</code></pre><div class="terminal-footer"><span>本地运行</span><span>JSON / JUnit 报告</span></div></div>
+      </div>
+      <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给「运行文件夹」，把自动化测试和 Mock 服务接入 CI。通过 MCP，让 AI 客户端使用已保存的文件夹与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动，JSON / JUnit 报告</li><li>独立 CLI 与无头 Mock / 压测 / 功能测试</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建；发布包和源码地址见页脚。</p></div>
+    </div>
+  </section>
+  <section class="wrap release-section" id="release" aria-labelledby="release-title">
+    <div class="release-card">
+      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.36</span></span><time data-release-date datetime="2026-12-24">2026.12.24</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
+      <div><h3 data-release-title>修复二进制响应的显示</h3><ul class="release-notes" data-release-notes><li>修复 Windows 上预览含空字节的响应时出现的文本渲染问题。</li><li>正文预览可显示包含无效 UTF-8 的响应，十六进制和 Base64 视图仍按原始字节生成。</li></ul></div>
+    </div>
+  </section>
+  <section class="wrap section faq-section" id="guide" aria-labelledby="guide-title">
+    <div class="section-heading"><p class="eyebrow">开始之前</p><h2 id="guide-title">一些你可能想知道的事。</h2></div>
+    <div class="guide-list">
+      <details><summary>需要注册账号或联网才能使用吗？</summary><p>不需要注册账号，打开即可整理本地文件夹、编辑请求与查看已有数据。发送请求需要能够连接到目标服务，目标可以是本机、内网或互联网；远端备份由你自行配置。</p></details>
+      <details><summary>数据放在哪里？本地凭据会加密吗？</summary><p>文件夹、环境、历史与草稿保存在本机，可通过 <code>APIX_HOME</code> 指定数据目录。本地请求凭据、同步密钥和备份密码以明文保存，apix 不是凭据保险库；上传到备份服务的备份内容会加密。支持 S3 兼容存储、WebDAV、GitHub / Gitee Gist。</p></details>
+      <details><summary>可以从其他 API 工具迁移吗？</summary><p>支持 apix 原生格式、Postman 集合与环境、Swagger / OpenAPI JSON、HAR 和单条 cURL。导入前展示审查结果；Apifox / ApiPost 可先导出 Postman 格式。暂不支持 OpenAPI YAML。</p></details>
+      <details><summary>各类协议与高级功能有哪些边界？</summary><p>gRPC 目前支持 Unary 与十六进制 Protobuf 消息，不支持流式调用或反射；SOAP 暂不支持 WSDL 导入。Mock、功能测试与压测导航可在设置中开启。CLI 与 MCP 工具需从源码单独构建。</p></details>
+      <details><summary>安装时遇到系统安全提示怎么办？</summary><p>当前安装包尚未进行代码签名，macOS Gatekeeper 或 Windows SmartScreen 可能提示风险。请先确认下载来源，核实安装包后再通过系统提供的选项允许运行，不要全局关闭系统安全保护。</p></details>
+      <details><summary>如何获取新版本？</summary><p>macOS / Windows 可在「设置 → 关于」检查更新，安装前会校验 SHA-256。Linux 请下载新包手动更新；更新前请保存正在编辑的请求。每个版本的改动都可以在<a href="changelog.html">更新日志</a>中查看。</p></details>
+    </div>
+  </section>
+  <section class="download section" id="download" aria-labelledby="download-title">
+    <div class="wrap">
+      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.36</span></strong> · 无需账号，安装即用。</p></div>
+      <div class="download-grid">
+        <article class="download-card" id="download-macos">
+          <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><div><h3>macOS</h3><p>原生桌面应用 · DMG</p></div></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="download-card" id="download-windows">
+          <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z"/></svg><div><h3>Windows</h3><p>便携版 · 解压即用 · ZIP</p></div></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
+        </article>
+        <article class="download-card" id="download-linux">
+          <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><div><h3>Linux</h3><p>原生二进制 · TAR.GZ</p></div></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.36/apix-1.0.36-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+        </article>
+      </div>
+      <p class="download-note">安装包尚未进行代码签名，首次运行可能出现系统安全提示。请确认下载来源后再安装。</p>
+    </div>
+  </section>
+</main>
+<footer class="site-footer"><div class="wrap footer-main"><div><a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">apix</a><p>一个原生、轻快的 API 工作台。<br>专注调试，本地优先。</p></div><nav aria-label="产品链接"><h2>产品</h2><a href="#features">功能介绍</a><a href="#download">下载 apix</a><a href="changelog.html">更新日志</a></nav><nav aria-label="了解更多"><h2>了解更多</h2><a href="#guide">常见问题</a><a href="#preview">工作台预览</a><a class="github-link" href="https://github.com/nuo010/apix" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.69c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.36 1.09 2.94.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg><span>GitHub 源码</span><span aria-hidden="true">↗</span></a><a href="#top">回到顶部 ↑</a></nav></div><div class="wrap footer-bottom"><span>© 2026 apix</span><span>Made with Go + Viva. No WebView.</span></div></footer>
+</body>
+</html>

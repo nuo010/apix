@@ -1,0 +1,16 @@
+{
+  "name": "apix-site",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test site.test.cjs",
+    "check": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

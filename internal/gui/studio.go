@@ -1,0 +1,397 @@
+package gui
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/apix/apix/internal/gui/icons"
+	"github.com/apix/apix/internal/gui/themes"
+	"github.com/apix/apix/internal/i18n"
+	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+type railItemID int
+
+const (
+	railItemEnvironments railItemID = iota
+	railItemHistory
+	railItemMockServer
+	railItemFunctional
+	railItemLoadStudio
+	railItemGlobalParameters
+	railItemCount
+)
+
+func (id railItemID) key() string {
+	switch id {
+	case railItemEnvironments:
+		return "environments"
+	case railItemHistory:
+		return "history"
+	case railItemMockServer:
+		return "mockserver"
+	case railItemFunctional:
+		return "functional"
+	case railItemLoadStudio:
+		return "loadstudio"
+	case railItemGlobalParameters:
+		return "global-parameters"
+	default:
+		return ""
+	}
+}
+
+func (id railItemID) label(s *i18n.Strings) string {
+	switch id {
+	case railItemEnvironments:
+		return s.Shell.Environments
+	case railItemHistory:
+		return s.Shell.History
+	case railItemMockServer:
+		return s.MockServer.Title
+	case railItemFunctional:
+		return s.Functional.Title
+	case railItemLoadStudio:
+		return s.LoadTestPro.Title
+	case railItemGlobalParameters:
+		return s.GlobalParameters.Title
+	default:
+		return ""
+	}
+}
+
+func (id railItemID) icon() gfx.Icon {
+	switch id {
+	case railItemEnvironments:
+		return icons.Layers
+	case railItemHistory:
+		return icons.History
+	case railItemMockServer:
+		return icons.Radio
+	// Activity already means WebSocket (timeline, netlog, connect), so the two
+	// test pages need their own glyphs or the rail shows the same icon twice.
+	case railItemFunctional:
+		return icons.ListChecks
+	case railItemLoadStudio:
+		return icons.Rocket
+	case railItemGlobalParameters:
+		return icons.Globe
+	default:
+		return icons.Settings
+	}
+}
+
+func (id railItemID) experimental() bool {
+	switch id {
+	case railItemMockServer, railItemFunctional:
+		return true
+	case railItemLoadStudio:
+		return false
+	default:
+		return false
+	}
+}
+
+func (id railItemID) hidden(h model.RailHidden) bool {
+	switch id {
+	case railItemEnvironments:
+		return h.Environments
+	case railItemHistory:
+		return h.History
+	case railItemMockServer:
+		return !h.ShowMockServer
+	case railItemFunctional:
+		return !h.ShowFunctional
+	case railItemLoadStudio:
+		return h.HideLoadStudio
+	case railItemGlobalParameters:
+		return h.GlobalParameters
+	default:
+		return false
+	}
+}
+
+func (id railItemID) setHidden(h *model.RailHidden, hidden bool) {
+	switch id {
+	case railItemEnvironments:
+		h.Environments = hidden
+	case railItemHistory:
+		h.History = hidden
+	case railItemMockServer:
+		h.ShowMockServer = !hidden
+	case railItemFunctional:
+		h.ShowFunctional = !hidden
+	case railItemLoadStudio:
+		h.HideLoadStudio = hidden
+	case railItemGlobalParameters:
+		h.GlobalParameters = hidden
+	}
+}
+
+func (id railItemID) selected(a *App) bool {
+	if a.settings.open {
+		return false
+	}
+	switch id {
+	case railItemEnvironments:
+		return a.Main == PageWorkbench && a.Section == SectionEnvironments
+	case railItemHistory:
+		return a.Main == PageHistory
+	case railItemMockServer:
+		return a.Main == PageMockServer
+	case railItemFunctional:
+		return a.Main == PageFunctional
+	case railItemLoadStudio:
+		return a.Main == PageLoadStudio
+	case railItemGlobalParameters:
+		return a.Main == PageGlobalParameters
+	default:
+		return false
+	}
+}
+
+func (id railItemID) open(a *App) {
+	switch id {
+	case railItemEnvironments:
+		a.openEnvironments()
+	case railItemHistory:
+		a.Main = PageHistory
+	case railItemMockServer:
+		a.Main = PageMockServer
+	case railItemFunctional:
+		a.Main = PageFunctional
+	case railItemLoadStudio:
+		a.Main = PageLoadStudio
+	case railItemGlobalParameters:
+		a.openGlobalParameters()
+	}
+}
+
+func (a *App) ensureVisibleMain() {
+	for id := range railItemCount {
+		if id.hidden(a.hiddenRail) && id.selected(a) {
+			a.SelectSection(SectionAPIs)
+			return
+		}
+	}
+}
+
+func (a *App) setRailItemHidden(c ui.C, id railItemID, hidden bool) {
+	current := a.Svc.Settings.Get()
+	id.setHidden(&current.HiddenRail, hidden)
+	a.saveSettingsAfter(c, current)
+}
+
+func (a *App) resetRailVisibility(c ui.C) {
+	current := a.Svc.Settings.Get()
+	current.HiddenRail = model.RailHidden{}
+	a.saveSettingsAfter(c, current)
+}
+
+func (a *App) studioRailContextMenu(c ui.C, menu *ui.MenuItems) {
+	for id := range railItemCount {
+		visible := !id.hidden(a.hiddenRail)
+		item := menu.Item(id.label(a.S))
+		if visible {
+			item.Icon(icons.Check)
+		}
+		if item.Clicked() {
+			a.setRailItemHidden(c, id, visible)
+		}
+	}
+	menu.Separator()
+	if menu.Item(a.S.Settings.ResetRail).Disabled(!a.hiddenRail.AnyHidden()).Clicked() {
+		a.resetRailVisibility(c)
+	}
+	if menu.Item(a.S.Settings.CustomizeRail).Icon(icons.Settings).Clicked() {
+		c.After(func() {
+			a.settings.section = studioAppearance
+			a.openSettings()
+		})
+	}
+}
+
+func (a *App) studioRail(c ui.C) {
+	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space3).
+		Gap(Space2).Items(ui.Center).FocusGroup(ui.FocusVertical).
+		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
+	rail.Children(func() {
+		a.studioRailButton(c.Key("requests"), a.S.Shell.APIs, a.S.Shell.APIs, icons.Send, !a.settings.open && a.Main == PageWorkbench && a.Section == SectionAPIs, false, func() { a.SelectSection(SectionAPIs) })
+		for id := range railItemCount {
+			if id.hidden(a.hiddenRail) {
+				continue
+			}
+			itemID := id
+			label := itemID.label(a.S)
+			experimental := itemID.experimental()
+			tooltip := label + " · " + a.S.Shell.RailHint
+			if experimental {
+				tooltip += " (" + a.S.Settings.Experimental + ")"
+			}
+			a.studioRailButton(c.Key(itemID.key()), label, tooltip, itemID.icon(), itemID.selected(a), experimental, func() { itemID.open(a) })
+		}
+		if ui.Shortcut(c, ui.Primary, ",") {
+			c.After(a.openSettings)
+		}
+		ui.Spacer(c)
+		a.studioRailButton(c.Key("settings"), a.S.Settings.Title, a.S.Settings.Title, icons.Settings, a.settings.open, false, a.openSettings)
+	})
+	ui.ContextMenu(c, rail, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
+}
+
+func (a *App) studioRailButton(c ui.C, label, tooltip string, icon gfx.Icon, selected, experimental bool, action func()) {
+	theme := c.Theme()
+	color := theme.MutedForeground
+	hover := ui.Look{}.Background(theme.Hover).Border(theme.Border.WithAlpha(0.7))
+	pressed := ui.Look{}.Background(theme.Secondary)
+	if selected {
+		color = theme.Primary
+		hover = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.10))
+		pressed = ui.Look{}.Background(theme.Accent.Mix(theme.Primary, 0.18))
+	}
+	button := ui.Row(c).Size(railButtonSize, railButtonSize).Center().Radius(themes.RadiusControl).
+		HitWith(ui.ID(c), label, gfx.HitOptions{Role: gfx.RoleButton, Selected: selected}).Tooltip(tooltip).
+		Hover(hover).Pressed(pressed).Focus(ui.Look{}.Ring(2, theme.Ring)).Transition()
+	if selected {
+		button.Background(theme.Accent)
+	}
+	button.Children(func() {
+		glyph := ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(color)
+		if !selected {
+			glyph.StateFrom(button).Hover(ui.Look{}.Color(theme.Foreground)).Focus(ui.Look{}.Color(theme.Foreground))
+		}
+		if experimental {
+			ui.Slot(c).Size(Space2, Space2).Radius(gfx.RadiusFull).Background(a.palette.Warning).
+				Absolute().Top(Space1).Right(Space1)
+		}
+	})
+	if button.Clicked() {
+		c.After(func() {
+			a.commitVariableEditor()
+			action()
+		})
+	}
+	ui.ContextMenu(c, button, func(menu *ui.MenuItems) { a.studioRailContextMenu(c, menu) })
+}
+
+// studioSidePanel is the open right-rail sheet: one width, one border, one header row.
+func studioSidePanel(c ui.C, body func()) {
+	theme := c.Theme()
+	ui.Column(c).Width(studioInspectorWidth).Shrink(0).FillHeight().Background(theme.Card).
+		Pad(Space2).Gap(Space2).Children(func() {
+		ui.Slot(c).Absolute().Left(0).Top(0).Bottom(0).Width(1).Background(theme.Border)
+		body()
+	})
+}
+
+// studioSidebarHeader is the one sidebar title row: rail icon, one title size, optional trailing action.
+func (a *App) studioSidebarHeader(c ui.C, icon gfx.Icon, title string, trailing func()) {
+	theme := c.Theme()
+	ui.Row(c).FillWidth().Height(theme.Metrics.ControlHeight).Items(ui.Center).Gap(Space2).Children(func() {
+		ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(theme.Foreground).Shrink(0)
+		ui.Text(c, title).Weight(themes.WeightSemibold).FontSize(theme.Metrics.FontSizeL).Grow(1).MinWidth(0).Ellipsis()
+		if trailing != nil {
+			trailing()
+		}
+	})
+}
+
+// studioSearchField is the shared sidebar search: muted fill and a hairline border.
+func studioSearchField(c ui.C, value *string, label, placeholder string) ui.Box {
+	theme := c.Theme()
+	return ui.TextField(c, value, label, placeholder).Icon(icons.Search).FillWidth().Background(theme.Muted).Border(1, theme.Border)
+}
+
+func studioCard(c ui.C, title string, icon gfx.Icon, body func()) {
+	studioCardWithAction(c, title, icon, nil, body)
+}
+
+func studioCardWithAction(c ui.C, title string, icon gfx.Icon, action, body func()) {
+	theme := c.Theme()
+	ui.Column(c).FillWidth().Shrink(0).Pad(Space4).Gap(Space2).Background(theme.Card).
+		Border(1, theme.Border.WithAlpha(0.5)).Radius(themes.RadiusCard).Shadow(themes.ShadowCard).Children(func() {
+		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
+			ui.Icon(c, icon).Size(compactIconSize, compactIconSize).Color(theme.Foreground)
+			ui.Text(c, title).Weight(themes.WeightSemibold).FontSize(themes.FontSection(theme.Metrics)).Grow(1).Ellipsis()
+			if action != nil {
+				action()
+			}
+		})
+		ui.Divider(c)
+		body()
+	})
+}
+
+func studioDetail(c ui.C, label, value string) {
+	ui.Row(c).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+		ui.Text(c, label).Width(Space6 * 4).Shrink(0).Muted().Ellipsis()
+		ui.Text(c, value).Grow(1).MinWidth(0).Ellipsis()
+	})
+}
+
+func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
+	theme, labels := c.Theme(), a.S.Request
+	studioSidePanel(c, func() {
+		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
+			ui.Text(c, labels.Details).Bold().Grow(1).Ellipsis()
+			if ui.Button(c, labels.HideDetails).Icon(icons.X).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(labels.HideDetails).Shrink(0).Clicked() {
+				current := a.Svc.Settings.Get()
+				a.inspectorOverlay = false
+				current.ShowRequestInspector = false
+				a.saveSettingsAfter(c, current)
+			}
+		})
+		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Scrollbars().Children(func() {
+			ui.Column(c).FillWidth().Gap(Space2).Children(func() {
+				ui.Row(c).FillWidth().Items(ui.Center).Gap(Space1).Children(func() {
+					a.MethodBadge(c, tab.Request.Method)
+					ui.Text(c, a.requestTabTitle(tab)).Bold().Grow(1).Ellipsis()
+				})
+				if collection, found := a.Svc.Collections.Get(tab.CollectionID); found {
+					studioDetail(c, a.S.Collections.Collection, collection.Name)
+				}
+				if env, found := a.activeEnvironment(); found {
+					studioDetail(c, a.S.Env.Title, env.Name)
+				}
+				studioDetail(c, labels.Params, strconv.Itoa(len(tab.Request.Params)))
+				studioDetail(c, labels.Headers, strconv.Itoa(len(tab.Request.Headers)))
+				response := a.response.views[tab.ID]
+				if tab.Response == nil || response == nil || response.source != tab.Response || tab.Sending || tab.Err != "" {
+					return
+				}
+				ui.Divider(c)
+				ui.Text(c, a.S.Response.Title).Bold().FontSize(theme.Metrics.FontSizeS)
+				statusColor := a.palette.StatusColor(theme, tab.Response.StatusCode)
+				ui.Text(c, tab.Response.Status).Bold().Color(statusColor).Ellipsis()
+				studioDetail(c, a.S.Response.Duration, response.duration)
+				studioDetail(c, a.S.Response.Size, response.size)
+				if response.json && response.pretty != "" {
+					ui.Paragraph(c, studioResponseExcerpt(response.pretty), 10).Mono().FillWidth().Pad(Space2).
+						FontSize(theme.Metrics.FontSizeS).Background(theme.Muted).Radius(theme.Metrics.RadiusControl)
+				}
+			})
+		})
+	})
+}
+
+func studioResponseExcerpt(value string) string {
+	lines := 0
+	for index, char := range value {
+		if char == '\n' {
+			lines++
+		}
+		if lines >= 8 || index >= 480 {
+			return strings.TrimSpace(value[:index]) + "…"
+		}
+	}
+	return value
+}
+
+func sidebarFilter(c ui.C, value *string, label, clear string) {
+	field := studioSearchField(c, value, label, label)
+	if *value != "" && field.Action(icons.X, clear).ActionClicked() {
+		*value = ""
+	}
+}
