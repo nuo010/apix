@@ -1,13 +1,22 @@
 {
-  "version": "1.0.36",
+  "version": "1.0.37",
   "date": "2026-12-24",
-  "title": "修复二进制响应的显示",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.36/",
+  "title": "支持响应正文自动解压与编码切换",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.37/",
   "releaseNotes": [
-    "修复 Windows 上预览含空字节的响应时出现的文本渲染问题。",
-    "正文预览可显示包含无效 UTF-8 的响应，十六进制和 Base64 视图仍按原始字节生成。"
+    "自动识别并解压受支持的压缩响应正文。",
+    "在响应正文中可手动切换字符编码，也可使用自动识别。"
   ],
   "history": [
+    {
+      "version": "1.0.36",
+      "date": "2026-12-24",
+      "title": "修复二进制响应的显示",
+      "releaseNotes": [
+        "修复 Windows 上预览含空字节的响应时出现的文本渲染问题。",
+        "正文预览可显示包含无效 UTF-8 的响应，十六进制和 Base64 视图仍按原始字节生成。"
+      ]
+    },
     {
       "version": "1.0.35",
       "date": "2026-12-24",
@@ -329,13 +338,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.36-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.36-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.36-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.36-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.36-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.36-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.36-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.36-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.37-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.37-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.37-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.37-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.37-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.37-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.37-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.37-linux-arm64.tar.gz"
   }
 }
