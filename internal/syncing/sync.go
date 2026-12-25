@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 
-	"github.com/apix/apix/internal/cloudsync"
 	"github.com/apix/apix/internal/globals"
 	"github.com/apix/apix/internal/model"
 	"github.com/apix/apix/internal/service"
@@ -213,7 +212,7 @@ type Remote interface {
 // ErrNotExist, which the caller reports as a failed restore.
 func Download(ctx context.Context, remote Remote, password string) (Snapshot, error) {
 	data, _, err := remote.Get(ctx)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, cloudsync.ErrNotFound) {
+	if errors.Is(err, os.ErrNotExist) {
 		return Snapshot{}, os.ErrNotExist
 	}
 	if err != nil {

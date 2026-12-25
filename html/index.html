@@ -129,7 +129,7 @@
     <div class="section-heading"><p class="eyebrow">开始之前</p><h2 id="guide-title">一些你可能想知道的事。</h2></div>
     <div class="guide-list">
       <details><summary>需要注册账号或联网才能使用吗？</summary><p>不需要注册账号，打开即可整理本地文件夹、编辑请求与查看已有数据。发送请求需要能够连接到目标服务，目标可以是本机、内网或互联网；远端备份由你自行配置。</p></details>
-      <details><summary>数据放在哪里？本地凭据会加密吗？</summary><p>文件夹、环境、历史与草稿保存在本机，可通过 <code>APIX_HOME</code> 指定数据目录。本地请求凭据、同步密钥和备份密码以明文保存，apix 不是凭据保险库；上传到备份服务的备份内容会加密。支持 S3 兼容存储、WebDAV、GitHub / Gitee Gist。</p></details>
+      <details><summary>数据放在哪里？本地凭据会加密吗？</summary><p>文件夹、环境、历史与草稿保存在本机，可通过 <code>APIX_HOME</code> 指定数据目录。本地请求凭据、同步密钥和备份密码以明文保存，apix 不是凭据保险库；上传到备份服务的备份内容会加密。支持 WebDAV 加密同步与本地备份恢复。</p></details>
       <details><summary>可以从其他 API 工具迁移吗？</summary><p>支持 apix 原生格式、Postman 集合与环境、Swagger / OpenAPI JSON、HAR 和单条 cURL。导入前展示审查结果；Apifox / ApiPost 可先导出 Postman 格式。暂不支持 OpenAPI YAML。</p></details>
       <details><summary>各类协议与高级功能有哪些边界？</summary><p>gRPC 目前支持 Unary 与十六进制 Protobuf 消息，不支持流式调用或反射；SOAP 暂不支持 WSDL 导入。Mock、功能测试与压测导航可在设置中开启。CLI 与 MCP 工具需从源码单独构建。</p></details>
       <details><summary>安装时遇到系统安全提示怎么办？</summary><p>当前安装包尚未进行代码签名，macOS Gatekeeper 或 Windows SmartScreen 可能提示风险。请先确认下载来源，核实安装包后再通过系统提供的选项允许运行，不要全局关闭系统安全保护。</p></details>

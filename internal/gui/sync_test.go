@@ -466,6 +466,65 @@ func readSyncBackup(t *testing.T, path string) syncing.Snapshot {
 	return snapshot
 }
 
+func TestSettingsSyncOnlyOffersWebDAV(t *testing.T) {
+	for _, lang := range []string{"zh", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			t.Setenv("APIX_HOME", t.TempDir())
+			h := newHarness(t)
+			h.App.ApplySettings(model.Settings{Language: lang})
+			settingsRepaint(t, h)
+			labels := h.App.S.Settings
+			h.click(labels.Title)
+			h.click(labels.Data)
+			if !slices.Contains(h.hitLabels(), labels.WebDAV) {
+				t.Fatal("WebDAV configuration is missing")
+			}
+			for _, label := range []string{"S3", "GitHub Gist", "Gitee"} {
+				if slices.Contains(h.hitLabels(), label) {
+					t.Fatalf("removed sync provider is still available: %s", label)
+				}
+			}
+			h.click(labels.WebDAV)
+			for _, label := range []string{labels.ConfigureWebDAV, labels.WebDAVAddress, labels.WebDAVRemotePath, labels.Username, labels.ServerPassword, labels.TestConnection} {
+				if !h.shows(label) {
+					t.Fatalf("WebDAV dialog is missing %q", label)
+				}
+			}
+		})
+	}
+}
+
+func TestSyncIgnoresRemovedProviderConfiguration(t *testing.T) {
+	for _, provider := range []string{"s3", "github", "gitee"} {
+		t.Run(provider, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("APIX_HOME", dir)
+			path := filepath.Join(dir, "sync-config.json")
+			config := syncConfig{Provider: provider, URL: "https://example.test", User: "example-user", File: "backup.apixbak",
+				ServerSecret: "example-secret", BackupPassword: "example-password", Scheduled: true}
+			if err := storage.WriteJSON(path, config); err != nil {
+				t.Fatal(err)
+			}
+			h := newHarness(t)
+			s := &h.App.settings.sync
+			if s.config.Provider != "" || s.config.URL != "" || s.config.Scheduled || s.serverPassword != "" || s.backupPassword != config.BackupPassword {
+				t.Fatal("removed provider configuration was reused or backup password was lost")
+			}
+			h.App.startSync("upload", "")
+			if s.running || s.errorText != h.App.S.Settings.NotConfigured {
+				t.Fatal("removed provider must not start a remote upload")
+			}
+			var saved syncConfig
+			if err := storage.ReadJSON(path, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved != config {
+				t.Fatal("loading removed provider configuration modified the user's data file")
+			}
+		})
+	}
+}
+
 func TestSettingsWebDAVTestsUnsavedConnectionWithoutSyncing(t *testing.T) {
 	t.Setenv("APIX_HOME", t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -788,7 +847,7 @@ func TestScheduledUploadResumesAfterRestartWithSavedCredentials(t *testing.T) {
 
 	h := newHarness(t, svc)
 	s := &h.App.settings.sync
-	s.editProvider, s.editURL, s.editUser, s.editFile = "webdav", server.URL, "alice", "apix/backup.apixbak"
+	s.editURL, s.editUser, s.editFile = server.URL, "alice", "apix/backup.apixbak"
 	s.editBackupPassword = "backup-pass"
 	h.App.saveBackupPassword()
 	if s.errorText != "" {

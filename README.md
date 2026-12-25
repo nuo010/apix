@@ -18,7 +18,7 @@
 - **压测**：JMeter 式压测工作台（GUI＋`apix-load`，支持分布式 worker）。
 - **功能测试**：跨集合功能测试套件（GUI＋`apix-functional`，JSON / JUnit 报告）。
 - **MCP 服务**：`apix-mcp` 以 STDIO JSON-RPC 2.0 向 AI 客户端暴露 apix 能力。
-- **同步与备份**：S3 兼容对象存储 / GitHub Gist 加密同步，加密备份信封 `apix-backup-v1`。
+- **同步与备份**：WebDAV 加密同步与本地备份恢复，加密备份信封 `apix-backup-v1`。
 - **代理**：全局代理支持 `http://`、`https://`、`socks5://`、`socks5h://`，留空或 `direct` 直连；绕过规则支持主机名、后缀与 CIDR。
 - **Cookie 与证书**：按域名持久化的 Cookie 管理器、手动发送的临时 Cookie 会话、按主机匹配的 mTLS 客户端证书（入口均在 设置 > 请求）。
 - **历史与统计**：全宽历史页、响应统计面板；历史默认保留 200 条。
@@ -173,7 +173,7 @@ JSON 报告示例：
 
 ## 同步与安全
 
-- **同步 / 备份**：设置 > 数据 中配置 S3 兼容存储（endpoint / bucket / key / AK/SK）、WebDAV、GitHub / Gitee Gist；内容以 `apix-backup-v1` 加密信封上传，恢复时校验格式与尺寸上限。
+- **同步 / 备份**：设置 > 数据 中配置 WebDAV 地址、远端文件路径、用户名和密码；内容以 `apix-backup-v1` 加密信封上传，恢复时校验格式与尺寸上限。也可导出和恢复本地加密备份文件。
 - **同步凭据**：服务器密钥与备份密码和同步设置一起保存在本机 `sync-config.json`（原子写入、文件权限 0600、明文存储），因此开启定时上传后重启应用仍会继续；关闭定时上传只会停止自动备份，凭据仍保留在该文件中。
 - **Cookie 管理器**（设置 > 请求）：按域名持久化查看 / 新增 / 编辑 / 删除；「启用持久化 Cookie 存储」开关开启后跨请求按域名自动发送和保存 Cookie。手动发送的临时会话独立于运行会话，仅存内存，可一键清空。
 - **mTLS**（设置 > 请求）：导入客户端证书与私钥，按目标主机 / 端口匹配启用双向 TLS，可逐条启停。
@@ -227,7 +227,7 @@ internal/
   mockserver/ loadtest/ functional/  Mock、压测、功能测试
   mcp/                MCP JSON-RPC 实现
   workspace/          MCP 的已有工作区目录读取
-  syncing/ s3/ gist/ cloudsync/  加密同步与远端
+  syncing/            加密备份与 WebDAV 同步
   update/             更新检查与安装助手
   singleinstance/     单实例锁
 scripts/              build.sh（macOS）/ build.ps1（Windows）/ build-linux.sh / install-nsis.ps1

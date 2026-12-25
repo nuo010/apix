@@ -50,8 +50,6 @@ type Settings struct {
 	BackupPasswordSet, BackupPasswordUnset, BackupPasswordHint              string
 	SetBackupPassword, ChangeBackupPassword, NewBackupPassword              string
 	SyncError, FileType, FileError, ShortPassword                           string
-	S3, GitHub, Gitee, Endpoint, Region, Bucket, ObjectKey                  string
-	AccessKey, SecretKey, SnippetID, SnippetFile, APIAddress, PathStyle     string
 	ConfigureWebDAV, WebDAVAddress, WebDAVRemotePath, LastSync, NeverSynced string
 	TestConnection, TestingConnection, ConnectionOK, ConnectionFailed       string
 	ShowPassword, HidePassword                                              string
@@ -112,8 +110,6 @@ var settingsZh = Settings{
 	ScheduledPaused: "定时上传已暂停：请重新配置服务器密钥和备份密码。",
 	UploadInterval:  "上传间隔", UploadIntervalDescription: "默认每 60 分钟上传一次。", Minutes: "分钟",
 
-	S3: "S3", GitHub: "GitHub Gist", Gitee: "Gitee", Endpoint: "端点", Region: "区域", Bucket: "存储桶", ObjectKey: "对象路径",
-	AccessKey: "访问密钥 ID", SecretKey: "访问密钥", SnippetID: "代码片段 ID", SnippetFile: "代码片段文件", APIAddress: "API 地址", PathStyle: "路径式存储桶",
 	ConfigureWebDAV: "配置 WebDAV", WebDAVAddress: "WebDAV 地址", WebDAVRemotePath: "远端文件路径", LastSync: "最近成功同步", NeverSynced: "尚未同步",
 	TestConnection: "测试连接", TestingConnection: "正在测试 WebDAV 连接…", ConnectionOK: "WebDAV 连接成功。",
 	ConnectionFailed: "WebDAV 连接失败，请检查服务器地址、远端路径、用户名和密码。",
@@ -175,8 +171,6 @@ var settingsEn = Settings{
 	ScheduledPaused: "Scheduled upload is paused: re-enter the server secret and backup password.",
 	UploadInterval:  "Upload interval", UploadIntervalDescription: "Defaults to every 60 minutes.", Minutes: "min",
 
-	S3: "S3", GitHub: "GitHub Gist", Gitee: "Gitee", Endpoint: "Endpoint", Region: "Region", Bucket: "Bucket", ObjectKey: "Object key",
-	AccessKey: "Access key ID", SecretKey: "Secret key", SnippetID: "Snippet ID", SnippetFile: "Snippet file", APIAddress: "API address", PathStyle: "Path-style bucket",
 	ConfigureWebDAV: "Configure WebDAV", WebDAVAddress: "WebDAV address", WebDAVRemotePath: "Remote file path", LastSync: "Last successful sync", NeverSynced: "Never synced",
 	TestConnection: "Test connection", TestingConnection: "Testing WebDAV connection…", ConnectionOK: "WebDAV connection successful.",
 	ConnectionFailed: "WebDAV connection failed. Check the server address, remote path, username and password.",

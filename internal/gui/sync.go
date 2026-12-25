@@ -13,10 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apix/apix/internal/gist"
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/model"
-	"github.com/apix/apix/internal/s3"
 	"github.com/apix/apix/internal/storage"
 	"github.com/apix/apix/internal/syncing"
 	"github.com/vivaui/viva/app"
@@ -24,16 +22,10 @@ import (
 )
 
 type syncConfig struct {
-	Provider   string `json:"provider"`
-	URL        string `json:"url,omitempty"`
-	User       string `json:"user,omitempty"`
-	File       string `json:"file,omitempty"`
-	Region     string `json:"region,omitempty"`
-	Bucket     string `json:"bucket,omitempty"`
-	AccessKey  string `json:"accessKey,omitempty"`
-	SnippetID  string `json:"snippetId,omitempty"`
-	APIAddress string `json:"apiAddress,omitempty"`
-	PathStyle  bool   `json:"pathStyle,omitempty"`
+	Provider string `json:"provider"`
+	URL      string `json:"url,omitempty"`
+	User     string `json:"user,omitempty"`
+	File     string `json:"file,omitempty"`
 	// ServerSecret and BackupPassword are kept next to the other sync settings so
 	// a scheduled upload still has the credentials it needs after a restart.
 	ServerSecret   string `json:"serverSecret,omitempty"`
@@ -52,36 +44,32 @@ const maxUploadIntervalMinutes = 24 * 60
 var uploadIntervalChoices = []int{5, 15, 30, 60, 120, 240, 480, 1440}
 
 type syncState struct {
-	config                                                                             syncConfig
-	serverPassword, backupPassword                                                     string
-	editURL, editUser, editFile, editServerPassword, editBackupPassword                string
-	editProvider, editRegion, editBucket, editAccessKey, editSnippetID, editAPIAddress string
-	editPathStyle                                                                      bool
-	showServerPassword, showBackupPassword                                             bool
-	open, passwordOpen, restoreOpen                                                    bool
-	errorText                                                                          string
-	running                                                                            bool
-	job                                                                                *syncJob
-	effect                                                                             *ui.EffectState[syncResult, *syncJob]
-	webDAVTest                                                                         *ui.EffectState[struct{}, syncing.WebDAVConfig]
-	testConfig                                                                         syncing.WebDAVConfig
-	testDone                                                                           bool
-	testError                                                                          error
-	nextUpload                                                                         time.Time
-	loaded                                                                             bool
+	config                                                              syncConfig
+	serverPassword, backupPassword                                      string
+	editURL, editUser, editFile, editServerPassword, editBackupPassword string
+	showServerPassword, showBackupPassword                              bool
+	open, passwordOpen, restoreOpen                                     bool
+	errorText                                                           string
+	running                                                             bool
+	job                                                                 *syncJob
+	effect                                                              *ui.EffectState[syncResult, *syncJob]
+	webDAVTest                                                          *ui.EffectState[struct{}, syncing.WebDAVConfig]
+	testConfig                                                          syncing.WebDAVConfig
+	testDone                                                            bool
+	testError                                                           error
+	nextUpload                                                          time.Time
+	loaded                                                              bool
 }
 
 type syncJob struct {
 	action, file, password string
 	server                 syncing.WebDAVConfig
-	config                 syncConfig
 	local                  syncing.Snapshot
 }
 
 type syncResult struct {
-	action    string
-	snapshot  syncing.Snapshot
-	snippetID string
+	action   string
+	snapshot syncing.Snapshot
 }
 
 func (a *App) loadSyncSettings() {
@@ -92,6 +80,9 @@ func (a *App) loadSyncSettings() {
 	}
 	var config syncConfig
 	if err := storage.ReadJSON(filepath.Join(a.settings.dir, "sync-config.json"), &config); err == nil {
+		if config.Provider != "" && config.Provider != "webdav" {
+			config = syncConfig{BackupPassword: config.BackupPassword}
+		}
 		s.config = config
 		s.serverPassword, s.backupPassword = config.ServerSecret, config.BackupPassword
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -140,26 +131,12 @@ func (a *App) syncSettings(c ui.C) {
 		if s.config.URL != "" {
 			server = s.config.URL
 		}
-		if s.config.Provider == "github" {
-			server = labels.GitHub + " " + s.config.SnippetID
-		}
-		if s.config.Provider == "gitee" {
-			server = labels.Gitee + " " + s.config.SnippetID
-		}
 		settingsRow(c, labels.Server, server, func() {
-			for _, provider := range []struct{ id, name string }{{"webdav", labels.WebDAV}, {"s3", labels.S3}, {"github", labels.GitHub}, {"gitee", labels.Gitee}} {
-				if ui.Button(c.Key(provider.id), provider.name).Outline().Disabled(s.running).Clicked() {
-					s.editProvider = provider.id
-					s.editURL, s.editUser, s.editFile = s.config.URL, s.config.User, s.config.File
-					s.editRegion, s.editBucket, s.editAccessKey = s.config.Region, s.config.Bucket, s.config.AccessKey
-					s.editSnippetID, s.editAPIAddress, s.editPathStyle = s.config.SnippetID, s.config.APIAddress, s.config.PathStyle
-					s.editServerPassword, s.showServerPassword = "", false
-					if provider.id == "webdav" && s.config.Provider == provider.id {
-						s.editServerPassword = s.serverPassword
-					}
-					s.webDAVTest, s.testDone, s.testError = nil, false, nil
-					s.open, s.errorText = true, ""
-				}
+			if ui.Button(c.Key("webdav"), labels.WebDAV).Outline().Disabled(s.running).Clicked() {
+				s.editURL, s.editUser, s.editFile = s.config.URL, s.config.User, s.config.File
+				s.editServerPassword, s.showServerPassword = s.serverPassword, false
+				s.webDAVTest, s.testDone, s.testError = nil, false, nil
+				s.open, s.errorText = true, ""
 			}
 		})
 		if s.config.Provider == "webdav" {
@@ -188,13 +165,13 @@ func (a *App) syncSettings(c ui.C) {
 					c.After(func() { a.saveSyncConfig() })
 				}
 			})
-			if s.config.Provider == "" || len(s.backupPassword) < 8 {
+			if s.config.Provider != "webdav" || len(s.backupPassword) < 8 {
 				ui.Wrap(c, labels.ScheduledPaused).FillWidth().Color(c.Theme().Danger)
 			}
 		}
 		ui.Divider(c)
 		settingsRow(c, labels.UploadToServer, labels.ServerDescription, func() {
-			ready := s.config.Provider != "" && hasPassword && !s.running
+			ready := s.config.Provider == "webdav" && hasPassword && !s.running
 			if ui.Button(c, labels.UploadToServer).Icon(icons.Upload).Outline().Disabled(!ready).Clicked() {
 				c.After(func() { a.startSync("upload", "") })
 			}
@@ -226,59 +203,39 @@ func (a *App) syncDialog(c ui.C) {
 	s := &a.settings.sync
 	labels := &a.S.Settings
 	if s.open {
-		title := labels.Configure
-		if s.editProvider == "webdav" {
-			title = labels.ConfigureWebDAV
-		}
-		ui.ModalWith(c, &s.open, title, ui.ModalSpec{Width: 560}, func() {
+		ui.ModalWith(c, &s.open, labels.ConfigureWebDAV, ui.ModalSpec{Width: 560}, func() {
 			ui.Column(c).FillWidth().Gap(Space3).Children(func() {
-				switch s.editProvider {
-				case "s3":
-					ui.TextField(c, &s.editURL, labels.Endpoint, "https://s3.example.com").FillWidth()
-					ui.TextField(c, &s.editRegion, labels.Region, "us-east-1").FillWidth()
-					ui.TextField(c, &s.editBucket, labels.Bucket, "").FillWidth()
-					ui.TextField(c, &s.editFile, labels.ObjectKey, s3.DefaultKey).FillWidth()
-					ui.TextField(c, &s.editAccessKey, labels.AccessKey, "").FillWidth()
-					ui.TextField(c, &s.editServerPassword, labels.SecretKey, "").FillWidth().Secure()
-					settingsSwitch(c, &s.editPathStyle, "").Label(labels.PathStyle)
-				case "github", "gitee":
-					ui.TextField(c, &s.editSnippetID, labels.SnippetID, "").FillWidth()
-					ui.TextField(c, &s.editFile, labels.SnippetFile, gist.DefaultFile).FillWidth()
-					ui.TextField(c, &s.editAPIAddress, labels.APIAddress, "").FillWidth()
-					ui.TextField(c, &s.editServerPassword, labels.ServerPassword, "").FillWidth().Secure()
-				default:
-					for _, field := range []struct {
-						label, placeholder string
-						value              *string
-						visible            *bool
-					}{
-						{labels.WebDAVAddress, "https://example.com/dav/", &s.editURL, nil},
-						{labels.WebDAVRemotePath, "apix/backup.apixbak", &s.editFile, nil},
-						{labels.Username, "", &s.editUser, nil},
-						{labels.ServerPassword, "", &s.editServerPassword, &s.showServerPassword},
-					} {
-						ui.Row(c.Key(field.label)).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
-							ui.Wrap(c, field.label).Width(Space6 * 6).Shrink(0)
-							input := ui.TextField(c, field.value, field.label, field.placeholder).Grow(1).MinWidth(0)
-							if field.visible != nil {
-								action := func() ui.Box {
-									if *field.visible {
-										return input.Action(icons.EyeOff, labels.HidePassword+": "+field.label)
-									}
-									return input.Action(icons.Eye, labels.ShowPassword+": "+field.label)
+				for _, field := range []struct {
+					label, placeholder string
+					value              *string
+					visible            *bool
+				}{
+					{labels.WebDAVAddress, "https://example.com/dav/", &s.editURL, nil},
+					{labels.WebDAVRemotePath, "apix/backup.apixbak", &s.editFile, nil},
+					{labels.Username, "", &s.editUser, nil},
+					{labels.ServerPassword, "", &s.editServerPassword, &s.showServerPassword},
+				} {
+					ui.Row(c.Key(field.label)).FillWidth().Gap(Space2).Items(ui.Center).Children(func() {
+						ui.Wrap(c, field.label).Width(Space6 * 6).Shrink(0)
+						input := ui.TextField(c, field.value, field.label, field.placeholder).Grow(1).MinWidth(0)
+						if field.visible != nil {
+							action := func() ui.Box {
+								if *field.visible {
+									return input.Action(icons.EyeOff, labels.HidePassword+": "+field.label)
 								}
-								if action().ActionClicked() {
-									*field.visible = !*field.visible
-									action()
-								}
-								if !*field.visible {
-									input.Secure()
-								}
+								return input.Action(icons.Eye, labels.ShowPassword+": "+field.label)
 							}
-						})
-					}
+							if action().ActionClicked() {
+								*field.visible = !*field.visible
+								action()
+							}
+							if !*field.visible {
+								input.Secure()
+							}
+						}
+					})
 				}
-				if s.editProvider == "webdav" && s.testConfig == s.webDAVDraft() {
+				if s.testConfig == s.webDAVDraft() {
 					switch {
 					case s.webDAVTest != nil:
 						ui.Text(c, labels.TestingConnection).Muted()
@@ -293,7 +250,7 @@ func (a *App) syncDialog(c ui.C) {
 				}
 			})
 		}, func() {
-			if s.editProvider == "webdav" && ui.Button(c, labels.TestConnection).Outline().Disabled(s.webDAVTest != nil).Clicked() {
+			if ui.Button(c, labels.TestConnection).Outline().Disabled(s.webDAVTest != nil).Clicked() {
 				s.testConfig, s.testDone, s.testError = s.webDAVDraft(), false, nil
 				s.webDAVTest = ui.NewEffectKeyed(testWebDAV)
 			}
@@ -354,7 +311,7 @@ func (s *syncState) webDAVDraft() syncing.WebDAVConfig {
 }
 
 func (s *syncState) editedServerSecret() string {
-	if s.editServerPassword == "" && s.editProvider == s.config.Provider {
+	if s.editServerPassword == "" {
 		return s.serverPassword
 	}
 	return s.editServerPassword
@@ -374,15 +331,14 @@ func (a *App) configureSync() {
 	s := &a.settings.sync
 	s.errorText = ""
 	secret := s.editedServerSecret()
-	config := syncConfig{Provider: s.editProvider, URL: s.editURL, User: s.editUser, File: s.editFile,
-		Region: s.editRegion, Bucket: s.editBucket, AccessKey: s.editAccessKey, PathStyle: s.editPathStyle,
-		SnippetID: s.editSnippetID, APIAddress: s.editAPIAddress, Scheduled: s.config.Scheduled, IntervalMinutes: s.config.IntervalMinutes,
+	config := syncConfig{Provider: "webdav", URL: s.editURL, User: s.editUser, File: s.editFile,
+		Scheduled: s.config.Scheduled, IntervalMinutes: s.config.IntervalMinutes,
 		ServerSecret: secret, BackupPassword: s.backupPassword}
-	if _, _, err := makeRemote(config, secret); err != nil {
+	if _, err := syncing.NewWebDAV(s.webDAVDraft()); err != nil {
 		s.errorText = err.Error()
 		return
 	}
-	if config.Provider == "webdav" && s.config.Provider == "webdav" &&
+	if s.config.Provider == "webdav" &&
 		strings.TrimRight(strings.TrimSpace(config.URL), "/") == strings.TrimRight(strings.TrimSpace(s.config.URL), "/") &&
 		config.User == s.config.User && defaultSyncFile(config.File, "apix/backup.apixbak") == defaultSyncFile(s.config.File, "apix/backup.apixbak") {
 		config.LastSync = s.config.LastSync
@@ -447,7 +403,7 @@ func (a *App) startSync(action, file string) {
 		s.errorText = a.S.Settings.FileError
 		return
 	}
-	if (action == "upload" || action == "remote-restore") && s.config.Provider == "" {
+	if (action == "upload" || action == "remote-restore") && s.config.Provider != "webdav" {
 		s.errorText = a.S.Settings.NotConfigured
 		return
 	}
@@ -466,7 +422,6 @@ func (a *App) startSync(action, file string) {
 		}
 	}
 	s.job = &syncJob{action: action, file: file, password: password,
-		config: s.config,
 		server: syncing.WebDAVConfig{URL: s.config.URL, User: s.config.User, File: s.config.File, Password: s.serverPassword},
 		local:  local}
 	s.effect = ui.NewEffectKeyed(runSyncJob)
@@ -490,7 +445,7 @@ func runSyncJob(ctx context.Context, job *syncJob) (syncResult, error) {
 		result.snapshot, err = syncing.Open(data, job.password)
 		return result, err
 	}
-	server, snippet, err := makeRemote(job.config, job.server.Password)
+	server, err := syncing.NewWebDAV(job.server)
 	if err != nil {
 		return result, err
 	}
@@ -501,9 +456,6 @@ func runSyncJob(ctx context.Context, job *syncJob) (syncResult, error) {
 		if err := syncing.Replace(ctx, server, job.local, job.password); err != nil {
 			return result, err
 		}
-		if snippet != nil {
-			result.snippetID = snippet.ID()
-		}
 		return result, nil
 	}
 	remote, err := syncing.Download(ctx, server, job.password)
@@ -511,32 +463,7 @@ func runSyncJob(ctx context.Context, job *syncJob) (syncResult, error) {
 		return result, err
 	}
 	result.snapshot = remote
-	if snippet != nil {
-		result.snippetID = snippet.ID()
-	}
 	return result, nil
-}
-
-func makeRemote(config syncConfig, secret string) (syncing.Remote, *gist.Client, error) {
-	switch config.Provider {
-	case "s3":
-		store, err := s3.New(s3.Config{Endpoint: config.URL, Region: config.Region, Bucket: config.Bucket,
-			Key: defaultSyncFile(config.File, s3.DefaultKey), AccessKey: config.AccessKey, Secret: secret, PathStyle: config.PathStyle}, nil)
-		return store, nil, err
-	case "github", "gitee":
-		provider := gist.GitHub
-		if config.Provider == "gitee" {
-			provider = gist.Gitee
-		}
-		store, err := gist.New(gist.Config{Provider: provider, Token: secret, ID: config.SnippetID,
-			File: defaultSyncFile(config.File, gist.DefaultFile), APIBase: config.APIAddress}, nil)
-		return store, store, err
-	case "webdav":
-		store, err := syncing.NewWebDAV(syncing.WebDAVConfig{URL: config.URL, User: config.User, File: config.File, Password: secret})
-		return store, nil, err
-	default:
-		return nil, nil, errors.New("unsupported sync provider")
-	}
 }
 
 func defaultSyncFile(file, fallback string) string {
@@ -605,7 +532,7 @@ func (a *App) declareSync(c ui.C) {
 // outside the declaration.
 func (a *App) scheduleUpload(c ui.C) {
 	s := &a.settings.sync
-	if !s.config.Scheduled || s.running || s.open || s.restoreOpen || s.passwordOpen || s.config.Provider == "" || len(s.backupPassword) < 8 {
+	if !s.config.Scheduled || s.running || s.open || s.restoreOpen || s.passwordOpen || s.config.Provider != "webdav" || len(s.backupPassword) < 8 {
 		return
 	}
 	wait := time.Until(s.nextUpload)
@@ -658,10 +585,6 @@ func (a *App) finishSync(result syncResult) error {
 	}
 	p := a.ensureP1()
 	if result.action == "upload" {
-		if result.snippetID != "" && s.config.SnippetID == "" {
-			s.config.SnippetID = result.snippetID
-			a.saveSyncConfig()
-		}
 		return nil
 	}
 	previous, err := a.captureSyncSnapshot(false)
@@ -732,10 +655,6 @@ func (a *App) finishSync(result syncResult) error {
 			a.loadStudio.sceneMenus = nil
 			a.loadStudio.resetStudioPicker()
 		}
-	}
-	if remote && result.snippetID != "" && s.config.SnippetID == "" {
-		s.config.SnippetID = result.snippetID
-		a.saveSyncConfig()
 	}
 	if !slices.Equal(previous.Globals, toApply.Globals) {
 		g := &p.globalsUI

@@ -221,6 +221,33 @@ func TestStudioRequestInspectorHidePersistsAndReopensInSettings(t *testing.T) {
 	}
 }
 
+func TestStudioRailNavigationOrder(t *testing.T) {
+	for _, variant := range []struct{ lang, mode string }{{"zh", "light"}, {"en", "dark"}} {
+		t.Run(variant.lang+"/"+variant.mode, func(t *testing.T) {
+			t.Setenv(storage.EnvHome, t.TempDir())
+			h := studioFixture(t, variant.lang, variant.mode)
+			labels := h.App.S
+			previousY := float32(-1)
+			for _, label := range []string{labels.Shell.APIs, labels.Shell.Environments, labels.GlobalParameters.Title, labels.LoadTestPro.Title, labels.Shell.History, labels.Settings.Title} {
+				found := false
+				for _, hit := range h.D.Snapshot().Hits {
+					if hit.Label != label || hit.Bounds.X >= RailWidth || hit.Bounds.Y < TitlebarHeight {
+						continue
+					}
+					if hit.Bounds.Y <= previousY {
+						t.Fatalf("rail item %q is out of order: y=%v, previous=%v", label, hit.Bounds.Y, previousY)
+					}
+					previousY, found = hit.Bounds.Y, true
+					break
+				}
+				if !found {
+					t.Fatalf("rail item %q is missing", label)
+				}
+			}
+		})
+	}
+}
+
 func TestStudioRailVisibilitySettingsPersistAndReset(t *testing.T) {
 	for _, lang := range []string{"zh", "en"} {
 		t.Run(lang, func(t *testing.T) {

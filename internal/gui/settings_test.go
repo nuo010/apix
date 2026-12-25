@@ -1446,7 +1446,7 @@ func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
 							{s.General, []string{s.ResetRail}},
 							{s.Requests, []string{p.CookiesManager, p.CertsAdd, s.Save}},
 							{h.App.S.Response.Title, []string{s.Save}},
-							{s.Data, []string{s.OpenFolder, s.SetBackupPassword, s.Export, s.Restore, s.WebDAV, s.S3, s.GitHub, s.Gitee, s.UploadToServer, s.RestoreRemote}},
+							{s.Data, []string{s.OpenFolder, s.SetBackupPassword, s.Export, s.Restore, s.WebDAV, s.UploadToServer, s.RestoreRemote}},
 							{s.About, []string{s.CopyDiagnostics, s.CheckUpdates}},
 						} {
 							h.click(page.label)
@@ -1482,7 +1482,7 @@ func TestSettingsActionSpacingAndHierarchy(t *testing.T) {
 								if !found {
 									t.Fatal("backup description is not visible")
 								}
-								for _, pair := range [][2]string{{s.Export, s.Restore}, {s.WebDAV, s.S3}, {s.S3, s.GitHub}, {s.GitHub, s.Gitee}, {s.UploadToServer, s.RestoreRemote}} {
+								for _, pair := range [][2]string{{s.Export, s.Restore}, {s.UploadToServer, s.RestoreRemote}} {
 									settingsReveal(t, h, pair[0])
 									left, right := collectionLayoutHit(t, h, pair[0]).Bounds, collectionLayoutHit(t, h, pair[1]).Bounds
 									if gap := right.X - left.X - left.Width; gap < Space1 || left.Y != right.Y {

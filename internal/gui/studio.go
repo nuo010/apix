@@ -16,11 +16,11 @@ type railItemID int
 
 const (
 	railItemEnvironments railItemID = iota
+	railItemGlobalParameters
+	railItemLoadStudio
 	railItemHistory
 	railItemMockServer
 	railItemFunctional
-	railItemLoadStudio
-	railItemGlobalParameters
 	railItemCount
 )
 
