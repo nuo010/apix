@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/apix/apix/internal/format"
+	"github.com/apix/apix/internal/gui/icons"
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
@@ -101,29 +102,70 @@ func (v *responseCodeView) declare(c ui.C, label string, palette Palette, wrap b
 	}
 	if v.json && v.jsonMenu {
 		ui.ContextMenuAt(c, b, &v.jsonMenu, v.jsonMenuAt, func(menu *ui.MenuItems) {
+			var width, trim float32
+			var rowIcons = make(map[string]gfx.Icon, 7)
+			item := func(label string, icon gfx.Icon) bool {
+				rowIcons[label] = icon
+				width = max(width, components.ContextMenuItemWidth(c.Canvas(), *c.Theme(), components.ContextMenuItem{Label: label, Icon: icon})+Space1)
+				return menu.Item(label).Icon(icon).Clicked()
+			}
 			hit := v.jsonHit
-			if hit.hasKey && menu.Item(v.jsonCopyKey).Clicked() && v.copyText != nil {
+			if hit.hasKey && item(v.jsonCopyKey, icons.Hash) && v.copyText != nil {
 				v.copyText(hit.key)
 				v.selectSource(hit.keySpan)
 			}
-			if hit.hasValue && menu.Item(v.jsonCopyValue).Clicked() && v.copyText != nil {
+			if hit.hasValue && item(v.jsonCopyValue, icons.Variable) && v.copyText != nil {
 				v.copyText(hit.value)
 				v.selectSource(hit.valueSpan)
 			}
-			if hit.hasObject && menu.Item(v.jsonCopyObject).Clicked() && v.copyText != nil {
+			if hit.hasObject && item(v.jsonCopyObject, icons.Braces) && v.copyText != nil {
 				v.copyText(hit.object)
 				v.selectSource(hit.objectSpan)
 			}
-			if hit.hasArray && menu.Item(v.jsonCopyArray).Clicked() && v.copyText != nil {
+			if hit.hasArray && item(v.jsonCopyArray, icons.ListChecks) && v.copyText != nil {
 				v.copyText(hit.array)
 				v.selectSource(hit.arraySpan)
 			}
-			v.jsonFoldItem(menu, hit.objectSpan, v.jsonFoldObject, v.jsonUnfoldObject)
-			v.jsonFoldItem(menu, hit.arraySpan, v.jsonFoldArray, v.jsonUnfoldArray)
-			if v.jsonCopyAll != "" && menu.Item(v.jsonCopyAll).Clicked() && v.copyText != nil {
+			v.jsonFoldItem(item, hit.objectSpan, v.jsonFoldObject, v.jsonUnfoldObject)
+			v.jsonFoldItem(item, hit.arraySpan, v.jsonFoldArray, v.jsonUnfoldArray)
+			if v.jsonCopyAll != "" && item(v.jsonCopyAll, icons.Copy) && v.copyText != nil {
 				v.copyText(v.snapshot.Value)
 				v.selectSource(text.Span{Start: 0, End: len(v.snapshot.Value)})
 			}
+			menu.WidthRange(width, width)
+			menu.Unpainted().DrawPanel(func(canvas *gfx.Canvas, bounds gfx.Rect, theme gfx.Theme) {
+				// Viva reapplies its minimum during painting, after placement.
+				trim = max(0, bounds.Width-width)
+				bounds.Width -= trim
+				hits := canvas.Hits()
+				for i := len(hits) - 1; i >= 0; i-- {
+					if hits[i].Role == gfx.RoleMenu || hits[i].BlockSurface {
+						hits[i].Bounds.Width = bounds.Width
+					}
+					if hits[i].BlockSurface {
+						break
+					}
+				}
+				radius := theme.Metrics.RadiusSurface
+				canvas.Elevate(bounds, radius, gfx.ShadowSM)
+				canvas.RoundedBorder(bounds, radius, 1, theme.Border, theme.Popover)
+			}).DrawItem(func(parts ui.MenuItemParts) {
+				row := parts.Rect
+				row.Width -= trim
+				hits := parts.Canvas.Hits()
+				if len(hits) != 0 && hits[len(hits)-1].Role == gfx.RoleMenuItem {
+					hits[len(hits)-1].Bounds.Width = row.Width
+				}
+				if parts.Active {
+					parts.Canvas.Rounded(row, parts.Theme.Metrics.RadiusControl, parts.Theme.Accent)
+				}
+				icon := gfx.Rect{X: row.X + Space2, Y: row.Y + (row.Height-Space4)/2, Width: Space4, Height: Space4}
+				parts.Canvas.DrawIcon(rowIcons[parts.Label], icon, parts.Foreground)
+				x := icon.Right() + Space2
+				parts.Canvas.Label(parts.Label, gfx.Rect{X: x, Y: row.Y, Width: max(0, row.Right()-x-Space2), Height: row.Height}, gfx.TextStyle{
+					Size: parts.Theme.Metrics.FontSizeM, Color: parts.Foreground,
+				})
+			})
 		})
 	}
 }
@@ -351,16 +393,16 @@ func (v *responseCodeView) pointer(event gfx.PointerEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-func (v *responseCodeView) jsonFoldItem(menu *ui.MenuItems, span text.Span, foldLabel, unfoldLabel string) {
+func (v *responseCodeView) jsonFoldItem(item func(string, gfx.Icon) bool, span text.Span, foldLabel, unfoldLabel string) {
 	_, collapsed, ok := v.structure.regionAt(span)
 	if !ok {
 		return
 	}
-	label := foldLabel
+	label, icon := foldLabel, icons.ChevronUp
 	if collapsed {
-		label = unfoldLabel
+		label, icon = unfoldLabel, icons.ChevronDown
 	}
-	if label == "" || !menu.Item(label).Clicked() {
+	if label == "" || !item(label, icon) {
 		return
 	}
 	offset, ok := v.structure.setCollapsed(span, !collapsed)

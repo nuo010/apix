@@ -146,7 +146,7 @@ func TestCollectionOverviewCountsReuseAndDisclosure(t *testing.T) {
 	settingsAssertWorkbench(h)
 }
 
-func TestCollectionOverviewFolderActionsAndSavedExport(t *testing.T) {
+func TestCollectionOverviewFolderCountsAndSavedExport(t *testing.T) {
 	h, col := collectionLayoutFixture(t)
 	var sends atomic.Int32
 	h.Svc.Requests.(*fake.Requests).Fn = func(context.Context, model.Request) (model.Response, error) {
@@ -155,37 +155,8 @@ func TestCollectionOverviewFolderActionsAndSavedExport(t *testing.T) {
 	}
 	s := h.App.S.Collections
 	collectionsContext(h, "Invoices", s.FolderSettings)
-	folderTab, folderDraft := h.App.Active(), settingsDraft(h)
 	collectionLayoutText(t, h, fmt.Sprintf(s.RequestCount, 2), true)
 	collectionLayoutText(t, h, fmt.Sprintf(s.RequestCount, 1), true)
-	for _, action := range []string{s.NewRequest, s.NewWebSocket} {
-		h.App.active = h.App.requestTabIndex(folderTab.ID)
-		requestRepaint(h)
-		h.click(action)
-		created := h.App.Active()
-		stored, _ := h.Svc.Collections.Get(col.ID)
-		folder := model.FindItem(stored.Items, "folder")
-		if created.Kind != requestTabKind || model.FindItem(folder.Items, created.Request.ID) == nil || created.CollectionID != col.ID {
-			t.Fatal("overview action did not create a real request in the selected folder")
-		}
-		if (action == s.NewWebSocket) != isWebSocket(created.Request) || h.App.collections.settings[folderTab.ID] != folderDraft {
-			t.Fatal("creation lost settings draft or chose wrong protocol")
-		}
-	}
-	h.App.active = h.App.requestTabIndex(folderTab.ID)
-	requestRepaint(h)
-	h.click(s.NewFolder)
-	if !h.App.collections.dialogOpen || h.App.collections.target.id != "folder" {
-		t.Fatal("new-folder action ignored overview target")
-	}
-	collectionsOption(h, s.Name)
-	authMust(t, h.D.Type("Created child"))
-	h.click(s.Create)
-	stored, _ := h.Svc.Collections.Get(col.ID)
-	folder := model.FindItem(stored.Items, "folder")
-	if len(folder.Items) != 7 || folder.Items[6].Name != "Created child" || folder.Items[6].Type != model.ItemFolder {
-		t.Fatal("folder action did not persist inside the configured folder")
-	}
 	collectionsContext(h, col.Name, s.Settings)
 	collectionsReplace(h, s.Name, "Unsaved export name")
 	path := filepath.Join(t.TempDir(), "collection.json")
@@ -195,7 +166,7 @@ func TestCollectionOverviewFolderActionsAndSavedExport(t *testing.T) {
 	authMust(t, err)
 	var exported model.Collection
 	authMust(t, json.Unmarshal(data, &exported))
-	stored, _ = h.Svc.Collections.Get(col.ID)
+	stored, _ := h.Svc.Collections.Get(col.ID)
 	if !reflect.DeepEqual(exported, stored) || exported.Name != col.Name || !h.App.Active().Dirty {
 		t.Fatal("native export did not use the saved collection or persisted the draft")
 	}

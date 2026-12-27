@@ -660,14 +660,9 @@ func (a *App) Page(c ui.C) {
 	a.persistSession()
 	a.declareWebSockets(c)
 	a.declareGRPC(c.Key("grpc"))
-	a.declareCollectionRunner(c)
 	a.declareMockServer(c)
 	a.declareFunctional(c)
 	a.declareLoadStudio(c)
-	if a.collections.runner.open {
-		a.collectionRunnerPage(c)
-		return
-	}
 	height := c.Bounds().Height - TitlebarHeight
 	ui.Column(c).Fill().Background(a.palette.Surface).Children(func() {
 		a.titlebarStrip(c)

@@ -70,27 +70,7 @@ func TestGRPCCreationAndPersistence(t *testing.T) {
 			if h.App.Active().Request.ID != request.ID || h.App.Active().Request.Body.Text != "082a" || !h.shows(labels.Response) {
 				t.Fatal("stored gRPC request did not reopen in its editor")
 			}
-			collectionsContext(h, "Echo", h.App.S.Collections.FolderSettings)
-			if h.App.Active().Kind != collectionSettingsTabKind {
-				t.Fatal("folder settings did not open")
-			}
-			found := false
-			for _, hit := range h.D.Snapshot().Hits {
-				if hit.Label == labels.NewRequest && hit.Bounds.X > RailWidth+h.App.sideSplit.Pos && hit.Bounds.Width <= 2*Space6 {
-					bounds := hit.Bounds
-					if err := h.D.Click(bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2); err != nil {
-						t.Fatal(err)
-					}
-					found = true
-					break
-				}
-			}
-			if !found {
-				t.Fatal("folder settings had no gRPC creation action")
-			}
-			if tab := h.App.Active(); tab.Request.Method != model.MethodGRPC || tab.Request.ID == request.ID || tab.CollectionID != col.ID {
-				t.Fatalf("folder settings did not create a separate gRPC request: kind %v, method %v, same ID %t", tab.Kind, tab.Request.Method, tab.Request.ID == request.ID)
-			}
+
 		})
 	}
 }

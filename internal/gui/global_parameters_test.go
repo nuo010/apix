@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/apix/apix/internal/model"
@@ -31,6 +32,12 @@ func TestGlobalParametersEditorAndRequestOptOut(t *testing.T) {
 	}
 	fill(h.App.S.Common.Key, "shared")
 	fill(h.App.S.Common.Value, "global")
+	h.click(labels.BulkEdit)
+	requestType(h, labels.BulkContent, "shared: changed", true)
+	if got := svc.Settings.Get().GlobalParameters; got == nil || len(got.Params) != 1 || got.Params[0].Value != "global" {
+		t.Fatalf("unapplied bulk edit altered saved parameters: %+v", got)
+	}
+	h.click(labels.BulkApply)
 	h.click(labels.Headers)
 	fill(h.App.S.Common.Key, "X-Global")
 	fill(h.App.S.Common.Value, "present")
@@ -38,14 +45,13 @@ func TestGlobalParametersEditorAndRequestOptOut(t *testing.T) {
 	h.click(labels.BodyMode)
 	h.click("JSON")
 	fill(labels.BodyText, `{"own":"global","source":"shared"}`)
-	if svc.Settings.Get().GlobalParameters != nil {
-		t.Fatal("unsaved defaults were applied")
+	if slices.Contains(h.hitLabels(), labels.Save) {
+		t.Fatal("global parameters still has a save button")
 	}
-	h.click(labels.Save)
 	reopened, err := store.Open(dir)
 	authMust(t, err)
 	want := &model.GlobalParameters{
-		Params:  []model.KV{{Key: "shared", Value: "global"}},
+		Params:  []model.KV{{Key: "shared", Value: "changed"}},
 		Headers: []model.KV{{Key: "X-Global", Value: "present"}},
 		Body:    model.Body{Mode: model.BodyJSON, Text: `{"own":"global","source":"shared"}`},
 	}
@@ -132,7 +138,6 @@ func TestGlobalParametersGhostRowToggle(t *testing.T) {
 	h.click(labels.Headers)
 	fill(common.Key, "X-Global")
 	fill(common.Value, "present")
-	h.click(labels.Save)
 
 	col, err := svc.Collections.Create("Ghost rows")
 	authMust(t, err)

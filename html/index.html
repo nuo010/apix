@@ -35,7 +35,7 @@
         <a class="button button-secondary" href="#preview">探索工作台 <span aria-hidden="true">↗</span></a>
       </div>
       <p class="platforms">macOS / Windows / Linux<span>·</span>x64 &amp; ARM64<span>·</span>无需账号</p>
-      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.38</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
+      <a class="release-badge" href="changelog.html"><span>v<span data-version>1.0.39</span></span><span class="badge-divider">/</span>每一次更新，让调试更顺手<span aria-hidden="true">→</span></a>
     </div>
     <div class="wrap preview-stage">
       <figure class="preview" id="preview">
@@ -89,7 +89,7 @@
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg></span><h3>不止于 HTTP</h3><p>WebSocket、SSE、GraphQL、gRPC Unary 与 SOAP，在同一个工作台处理不同协议。</p></article>
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Zm-4 9 3 3 5-6"/></svg></span><h3>你的数据，你做主</h3><p>请求、环境和草稿保存在本机，无需账号。远端加密备份按需配置，不强制上云。</p></article>
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11H3ZM9 11l-2 2 2 2m6-4 2 2-2 2"/></svg></span><h3>少配置，多复用</h3><p>文件夹层层嵌套，公共请求头、认证逐级继承。环境变量让本地与线上切换更省心。</p></article>
-      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 15h10"/></svg></span><h3>测试，不止点发送</h3><p>前置脚本、响应断言、一键「运行文件夹」，再到 Mock、功能测试和压测，按工作需要开启。</p></article>
+      <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 9V3M7 15h10"/></svg></span><h3>测试，不止点发送</h3><p>用前置脚本准备请求，用响应断言检查结果；也可按需开启 Mock、功能测试和压测。</p></article>
       <article class="feature"><span class="feature-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5M4 5h3m10 0h3"/></svg></span><h3>带上已有的接口</h3><p>导入 Postman、OpenAPI JSON、HAR 和 cURL。先审查再保存，不必从头整理。</p></article>
     </div>
     <p class="feature-footnote">还有：多标签草稿、查找替换与动态变量 <span>·</span> 导出格式与离线接口文档 <span>·</span> ⌘K 搜索与系统托盘 <span>·</span> 代理、Cookie 与 mTLS <span>·</span> 中文 / English <span>·</span> 深浅主题 <span>·</span> 响应统计与时间线 <span>·</span> 启动参数与退出码 <span>·</span> GitHub 开源</p>
@@ -116,13 +116,13 @@
     --stop-on-failure \
     --report-format junit</code></pre><div class="terminal-footer"><span>本地运行</span><span>JSON / JUnit 报告</span></div></div>
       </div>
-      <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给「运行文件夹」，把自动化测试和 Mock 服务接入 CI。通过 MCP，让 AI 客户端使用已保存的文件夹与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动，JSON / JUnit 报告</li><li>独立 CLI 与无头 Mock / 压测 / 功能测试</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建；发布包和源码地址见页脚。</p></div>
+      <div class="showcase-copy"><p class="eyebrow">从桌面，走进你的工作流</p><h2>手动调试之外，<br>再多走一步。</h2><p>把重复请求交给命令行工具 apix-run，把自动化测试和 Mock 服务接入 CI。通过 MCP，让 AI 客户端使用已保存的文件夹与请求。</p><ul class="check-list"><li>CSV / JSON 数据驱动，JSON / JUnit 报告</li><li>独立 CLI 与无头 Mock / 压测 / 功能测试</li><li>STDIO MCP 服务，连接 AI 工具</li></ul><p class="small-note">CLI 工具需从源码单独构建；发布包和源码地址见页脚。</p></div>
     </div>
   </section>
   <section class="wrap release-section" id="release" aria-labelledby="release-title">
     <div class="release-card">
-      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.38</span></span><time data-release-date datetime="2026-12-25">2026.12.25</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
-      <div><h3 data-release-title>简化云同步设置，调整左侧导航</h3><ul class="release-notes" data-release-notes><li>云同步统一使用 WebDAV。</li><li>调整左侧导航顺序。</li></ul></div>
+      <div><p class="eyebrow">持续打磨</p><h2 id="release-title">小更新，也很重要。</h2><p class="release-meta"><span class="version-tag">v<span data-version>1.0.39</span></span><time data-release-date datetime="2026-12-27">2026.12.27</time></p><a class="inline-link" href="changelog.html">查看全部更新日志 <span aria-hidden="true">→</span></a></div>
+      <div><h3 data-release-title>全局参数自动保存，优化 JSON 菜单</h3><ul class="release-notes" data-release-notes><li>全局参数的更改会自动保存。</li><li>响应正文的 JSON 右键菜单增加图标，并按内容调整宽度。</li><li>移除图形界面中的文件夹运行器，仍可通过 apix-run 命令批量运行请求。</li></ul></div>
     </div>
   </section>
   <section class="wrap section faq-section" id="guide" aria-labelledby="guide-title">
@@ -138,23 +138,23 @@
   </section>
   <section class="download section" id="download" aria-labelledby="download-title">
     <div class="wrap">
-      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.38</span></strong> · 无需账号，安装即用。</p></div>
+      <div class="section-heading"><img class="download-logo" src="icon.svg" alt="" width="52" height="52"><h2 id="download-title">下一条请求，从这里开始。</h2><p class="section-intro">选你的系统，下载你的工作台。<br>当前稳定版 <strong>v<span data-version>1.0.39</span></strong> · 无需账号，安装即用。</p></div>
       <div class="download-grid">
         <article class="download-card" id="download-macos">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/></svg><div><h3>macOS</h3><p>原生桌面应用 · DMG</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-darwin-arm64.dmg" data-download="darwin-arm64-dmg" aria-label="下载 macOS Apple Silicon 版">Apple Silicon <span class="arch-note">M 系列</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-darwin-amd64.dmg" data-download="darwin-amd64-dmg" aria-label="下载 macOS Intel 版">Intel <span class="arch-note">x64</span><span aria-hidden="true">↓</span></a>
         </article>
         <article class="download-card" id="download-windows">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z"/></svg><div><h3>Windows</h3><p>便携版 · 解压即用 · ZIP</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
-          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-windows-amd64-setup.exe" data-download="windows-amd64-setup" aria-label="下载 Windows x64 安装版">x64 安装版 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-windows-arm64-setup.exe" data-download="windows-arm64-setup" aria-label="下载 Windows ARM64 安装版">ARM64 安装版 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <div class="download-fallbacks"><a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-windows-amd64.zip" data-download="windows-amd64-zip" aria-label="下载 Windows x64 便携版">x64 便携版</a><span>·</span><a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-windows-arm64.zip" data-download="windows-arm64-zip" aria-label="下载 Windows ARM64 便携版">ARM64 便携版</a></div>
         </article>
         <article class="download-card" id="download-linux">
           <div class="download-card-heading"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><div><h3>Linux</h3><p>原生二进制 · TAR.GZ</p></div></div>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
-          <a href="https://r2.aaxxs.com/apix/1.0.38/apix-1.0.38-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-linux-amd64.tar.gz" data-download="linux-amd64-tar" aria-label="下载 Linux x64 版">x64 <span class="arch-note">Intel / AMD</span><span aria-hidden="true">↓</span></a>
+          <a href="https://r2.aaxxs.com/apix/1.0.39/apix-1.0.39-linux-arm64.tar.gz" data-download="linux-arm64-tar" aria-label="下载 Linux ARM64 版">ARM64 <span class="arch-note">ARM 设备</span><span aria-hidden="true">↓</span></a>
         </article>
       </div>
       <p class="download-note">安装包尚未进行代码签名，首次运行可能出现系统安全提示。请确认下载来源后再安装。</p>

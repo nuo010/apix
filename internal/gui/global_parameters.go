@@ -9,11 +9,11 @@ import (
 )
 
 type globalParametersState struct {
-	loaded bool
-	tab    Tab
-	editor requestTabState
-	saved  *model.GlobalParameters
-	err    string
+	loaded           bool
+	tab              Tab
+	editor           requestTabState
+	saved, attempted *model.GlobalParameters
+	err              string
 }
 
 func (a *App) openGlobalParameters() {
@@ -29,7 +29,7 @@ func (a *App) openGlobalParameters() {
 		g.editor.params = kvTableState{requestStyle: true, highlightVars: true}
 		g.editor.headers = kvTableState{requestStyle: true, highlightVars: true, headers: true}
 		g.editor.encoded = kvTableState{requestStyle: true, highlightVars: true}
-		g.loaded, g.err = true, ""
+		g.loaded, g.attempted, g.err = true, nil, ""
 	}
 	a.Main = PageGlobalParameters
 }
@@ -45,18 +45,24 @@ func (a *App) saveGlobalParameters() {
 	g.editor.headers.syncRows(&g.tab.Request.Headers)
 	g.editor.encoded.syncRows(&g.tab.Request.Body.URLEncoded)
 	g.editor.form.syncForm(&g.tab.Request.Body.Form)
+	draft := g.current()
+	if draft.Equal(g.attempted) {
+		return
+	}
+	g.attempted = draft.Clone()
 	current := a.Svc.Settings.Get()
 	if !current.GlobalParameters.Equal(g.saved) {
 		g.err = a.S.GlobalParameters.Conflict
 		return
 	}
-	current.GlobalParameters = g.current().Clone()
-	if err := a.Svc.Settings.Save(current); err != nil {
-		g.err = err.Error()
-		return
+	if !draft.Equal(g.saved) {
+		current.GlobalParameters = g.attempted
+		if err := a.Svc.Settings.Save(current); err != nil {
+			g.err = err.Error()
+			return
+		}
 	}
-	g.saved, g.tab.Dirty, g.err = current.GlobalParameters.Clone(), false, ""
-	a.Toast(a.S.GlobalParameters.Saved, "", ui.ToastSuccess)
+	g.saved, g.tab.Dirty, g.err = g.attempted, false, ""
 }
 
 func (a *App) globalParametersPage(c ui.C) {
@@ -69,9 +75,7 @@ func (a *App) globalParametersPage(c ui.C) {
 		ui.Row(c).FillWidth().Items(ui.Center).Gap(Space2).Children(func() {
 			ui.Icon(c, icons.Globe).Size(Space4, Space4).Color(c.Theme().Primary)
 			ui.Text(c, labels.Title).Weight(themes.WeightSemibold).FontSize(c.Theme().Metrics.FontSizeL).Grow(1)
-			if ui.Button(c, a.S.Request.Save).Icon(icons.Save).Clicked() {
-				c.After(a.saveGlobalParameters)
-			}
+
 		})
 		ui.Wrap(c, labels.Description).FillWidth().Muted()
 		ui.Wrap(c, labels.ScopeHelp).FillWidth().Muted().FontSize(c.Theme().Metrics.FontSizeS)
@@ -95,8 +99,15 @@ func (a *App) globalParametersPage(c ui.C) {
 			ui.Wrap(c, g.err).FillWidth().Color(c.Theme().Danger)
 		}
 	})
-	if ui.Shortcut(c, ui.Primary, "s") {
-		c.After(a.saveGlobalParameters)
+	if _, clicked := c.Canvas().ClickTarget(); clicked {
+		// Table actions defer their row changes until the click pass ends.
+		c.After(func() {
+			if t.Dirty {
+				a.saveGlobalParameters()
+			}
+		})
+	} else if t.Dirty {
+		a.saveGlobalParameters()
 	}
 }
 

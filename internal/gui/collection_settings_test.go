@@ -525,6 +525,18 @@ func TestCollectionSettingsLanguagesThemesAndMinimumLayout(t *testing.T) {
 							d.auth = authBenchmarkConfig(model.AuthBasic)
 							authMust(t, h.D.Resize(size[0], size[1]))
 							settingsAssertWorkbench(h)
+							if section == collectionSettingsGeneral {
+								labels := h.App.S.Collections
+								hits := h.hitLabels()
+								for _, action := range []string{"运行文件夹", "Run folder", labels.NewRequest, labels.NewWebSocket, h.App.S.GRPC.NewRequest, labels.NewFolder} {
+									if slices.Contains(hits, action) {
+										t.Errorf("folder overview still offers %q", action)
+									}
+								}
+								if !h.shows("HTTP") || !h.shows("WebSocket") || h.shows("gRPC") {
+									t.Error("folder overview should show only HTTP and WebSocket counts")
+								}
+							}
 							for _, label := range []string{h.App.S.Collections.Save, h.App.S.Collections.DiscardReload, h.App.S.Collections.General, h.App.S.Collections.Authentication} {
 								hit := tabsHit(t, h, label)
 								if hit.Bounds.X < RailWidth+220 || hit.Bounds.Y < TitlebarHeight+TabBarHeight || hit.Bounds.X+hit.Bounds.Width > float32(size[0])+1 || hit.Bounds.Y+hit.Bounds.Height > float32(size[1])+1 || hit.Bounds.Width <= 0 || hit.Bounds.Height <= 0 {

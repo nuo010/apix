@@ -13,7 +13,7 @@
 - **代码片段**：一键生成 cURL、Go、Python、JavaScript 可运行代码（变量按发送管线解析）。
 - **导入**：apix 原生、Postman Collection v2.0/v2.1、Postman 环境、Swagger 2.0 / OpenAPI 3.0/3.1 JSON（含 URL 导入）、HAR 1.2、单条 curl；全部走「审查 → 确认」流程。
 - **导出与分享**：原生集合 / 环境导出；分享模板支持 apix 模板、Postman v2.1、Hurl、k6 单流程脚本（自动替换凭据为占位变量）。
-- **集合运行器**：串行深度优先运行，CSV/JSON 数据驱动、Cookie 会话、失败即停；配套无头 CLI `apix-run`，输出 JSON / JUnit 报告。
+- **命令行运行器**：`apix-run` 按目录顺序逐条运行，支持 CSV/JSON 数据驱动、Cookie 会话、失败即停及 JSON / JUnit 报告。
 - **Mock 服务器**：内置自托管 Mock 服务（GUI 配置＋`apix-mock` 无头运行）。
 - **压测**：JMeter 式压测工作台（GUI＋`apix-load`，支持分布式 worker）。
 - **功能测试**：跨集合功能测试套件（GUI＋`apix-functional`，JSON / JUnit 报告）。
@@ -123,11 +123,7 @@ Apifox / ApiPost 用户请先在其产品内导出 Postman 格式（或复制单
 
 导出：集合设置 > 概览 > 导出分享模板（apix / Postman v2.1 / Hurl / k6），或原生导出（含集合私有环境与共享认证）。
 
-## 集合运行器与 apix-run
-
-GUI「运行集合」对话框支持：选择环境、文件夹范围、CSV/JSON 数据文件（每行一轮）、本次运行 Cookie 会话、失败即停。
-
-无头 CLI：
+## 命令行运行器 apix-run
 
 ```sh
 go run ./cmd/apix-run --data-dir ./apix-data --collection 0123456789abcdef
@@ -212,7 +208,7 @@ internal/
   importer/           有界导入（原生 / Postman / Swagger / HAR / curl）
   shareexport/        分享模板导出
   script/             otto ES5 脚本沙箱与本地模块
-  runner/             集合运行器（GUI 与 CLI 共用）
+  runner/             请求批量运行器（CLI 与 MCP）
   execution/          不依赖 GUI / 落盘的单请求执行核心
   auth/               认证继承与解析
   cookies/ mtls/      Cookie 存储与客户端证书

@@ -374,6 +374,29 @@ func TestResponseExamplePinsWithTheRequest(t *testing.T) {
 	}
 }
 
+func TestResponseJSONContextMenuFitsShortLabels(t *testing.T) {
+	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: []byte(`{"value":"hello"}`)}, nil)
+	settings := h.Svc.Settings.Get()
+	settings.Language = string(i18n.Zh)
+	h.App.ApplySettings(settings)
+	responsePaint(h)
+	for _, label := range h.D.Snapshot().Labels {
+		if !strings.Contains(label.Value, `"hello"`) {
+			continue
+		}
+		at := label.Bounds
+		authMust(t, h.D.ClickButton(at.X+at.Width/2, at.Y+at.Height/2, gfx.PointerButtonSecondary))
+		h.pump()
+		row := titlebarPopupHit(t, h, h.App.S.Response.CopyJSONKey)
+		const defaultWidth = 144
+		if width := titlebarPopupPanelWidth(t, h, row.Layer); width >= defaultWidth || row.Bounds.Width >= defaultWidth-2*Space1 {
+			t.Fatalf("context menu retained default width: panel=%g row=%g", width, row.Bounds.Width)
+		}
+		return
+	}
+	t.Fatal("response value was not rendered")
+}
+
 func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
 	body := []byte(`{"data":{"records":[{"constructionId":"c4ee","inspectStatus":"正常"},"array-entry"],"sibling":true}}`)
 	h := responseHarness(t, model.Response{StatusCode: 200, Status: "200 OK", Body: body}, nil)
@@ -404,6 +427,19 @@ func TestResponseJSONContextMenuCopiesKeyValueObjectAndArray(t *testing.T) {
 		h.pump()
 	}
 	rightClick(`"constructionId"`)
+	snapshot := h.D.Snapshot()
+	row := titlebarPopupHit(t, h, labels.CopyJSONKey)
+	text := titlebarPopupText(t, h, row.Layer, labels.CopyJSONKey)
+	if text.Bounds.X-row.Bounds.X < Space6 {
+		t.Fatal("JSON context menu label did not leave space for its icon")
+	}
+	if !slices.ContainsFunc(snapshot.Primitives, func(p app.Primitive) bool {
+		return p.Layer == row.Layer && p.Kind == app.TrianglePrimitive &&
+			p.Points[0].X > row.Bounds.X && p.Points[0].X < text.Bounds.X &&
+			p.Points[0].Y > row.Bounds.Y && p.Points[0].Y < row.Bounds.Bottom()
+	}) {
+		t.Fatal("JSON context menu did not draw a leading icon")
+	}
 	choose(labels.CopyJSONKey)
 	if h.D.Clipboard() != "constructionId" {
 		t.Fatalf("key clipboard = %q", h.D.Clipboard())

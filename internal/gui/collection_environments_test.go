@@ -115,11 +115,9 @@ func TestGlobalEnvironmentAcrossTabsCollectionsAndSave(t *testing.T) {
 	}
 }
 
-func TestImportedCollectionOnlyEnvironmentAvailableInRunner(t *testing.T) {
+func TestImportedPrivateEnvironmentExcludedFromGlobalPicker(t *testing.T) {
 	h := newHarness(t)
 	owner, err := h.Svc.Collections.Create("Owner")
-	authMust(t, err)
-	other, err := h.Svc.Collections.Create("Other")
 	authMust(t, err)
 	private := model.Environment{ID: "owner-sandbox", Name: "Owner sandbox", Variables: []model.KV{{Key: "scope", Value: "owner-only"}}}
 	owner.EnvironmentScope = &model.CollectionEnvironmentScope{ActiveID: private.ID, Local: []model.Environment{private}}
@@ -132,14 +130,4 @@ func TestImportedCollectionOnlyEnvironmentAvailableInRunner(t *testing.T) {
 			t.Fatal("global picker offered a private environment")
 		}
 	}
-	h.App.openCollectionRunner(other.ID)
-	if slices.Contains(h.App.collections.runner.environmentIDs, private.ID) {
-		t.Fatal("different collection's runner offered a private environment")
-	}
-	h.App.dismissCollectionRunner()
-	h.App.openCollectionRunner(owner.ID)
-	if !slices.Contains(h.App.collections.runner.environmentIDs, private.ID) {
-		t.Fatal("owning collection's runner omitted a private environment")
-	}
-	h.App.dismissCollectionRunner()
 }

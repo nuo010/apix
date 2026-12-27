@@ -1,13 +1,23 @@
 {
-  "version": "1.0.38",
-  "date": "2026-12-25",
-  "title": "简化云同步设置，调整左侧导航",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.38/",
+  "version": "1.0.39",
+  "date": "2026-12-27",
+  "title": "全局参数自动保存，优化 JSON 菜单",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.39/",
   "releaseNotes": [
-    "云同步统一使用 WebDAV。",
-    "调整左侧导航顺序。"
+    "全局参数的更改会自动保存。",
+    "响应正文的 JSON 右键菜单增加图标，并按内容调整宽度。",
+    "移除图形界面中的文件夹运行器，仍可通过 apix-run 命令批量运行请求。"
   ],
   "history": [
+    {
+      "version": "1.0.38",
+      "date": "2026-12-25",
+      "title": "简化云同步设置，调整左侧导航",
+      "releaseNotes": [
+        "云同步统一使用 WebDAV。",
+        "调整左侧导航顺序。"
+      ]
+    },
     {
       "version": "1.0.37",
       "date": "2026-12-24",
@@ -347,13 +357,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.38-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.38-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.38-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.38-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.38-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.38-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.38-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.38-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.39-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.39-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.39-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.39-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.39-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.39-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.39-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.39-linux-arm64.tar.gz"
   }
 }

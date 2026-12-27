@@ -61,24 +61,6 @@ func (a *App) activeEnvironment() (model.Environment, bool) {
 	return a.Svc.Environments.Get(a.Svc.Settings.Get().ActiveEnvID)
 }
 
-func (a *App) availableEnvironments(col model.Collection) []model.Environment {
-	envs := a.Svc.Environments.List()
-	if scope := col.EnvironmentScope; scope != nil {
-		envs = slices.DeleteFunc(slices.Clone(envs), func(env model.Environment) bool {
-			_, local := scope.FindLocal(env.ID)
-			return local
-		})
-		envs = append(envs, scope.Local...)
-	}
-	return envs
-}
-
-func (a *App) visibleEnvironments(col model.Collection) []model.Environment {
-	return slices.DeleteFunc(a.availableEnvironments(col), func(env model.Environment) bool {
-		return !col.EnvironmentScope.Shows(env.ID)
-	})
-}
-
 // UnresolvedVars lists distinct missing names in URL then enabled-header order.
 func (a *App) UnresolvedVars() []string {
 	req, vs := &a.Active().Request, a.Vars()

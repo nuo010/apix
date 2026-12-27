@@ -6,16 +6,10 @@ type Collections struct {
 	General, DiscardReload, Unsaved, SettingsSaved, SettingsSaveFailed                                    string
 	SettingsMissing, SettingsHelp, SettingsNavigation, SettingsContent                                    string
 	DiscardHelp, SettingsFor, SettingsForTarget, RequestCount, SidebarCount                               string
-	APISection, OrganizeSection, ExportSection, NativeJSON, NativeJSONHelp                                string
+	APISection, ExportSection, NativeJSON, NativeJSONHelp                                                 string
 	GuideSection, GuideIntro, GuideScopeTitle, GuideScope, GuideFolderScope                               string
 	GuideVariablesTitle, GuideVariables, GuideHeadersTitle, GuideHeaders, GuideAuthTitle, GuideAuth       string
 	GuideEditingTitle, GuideEditing                                                                       string
-	RunCollection, RunStart, RunCancel, RunClose, RunSetup                                                string
-	RunEnvironment, RunNoEnvironment, RunStopOnFailure, RunUseCookieSession                               string
-	RunRunning, RunCancelling, RunMissingCollection, RunMissingEnvironment                                string
-	RunPassed, RunFailed, RunCancelled, RunSkipped, RunCounts, RunAssertions                              string
-	RunRows, RunOrdinal, RunStatus, RunOutcome, RunAssertionColumn                                        string
-	RunNoStatus, RunEmpty                                                                                 string
 	ShareExport, ShareFormat, ShareNative, SharePostman, ShareHurl, ShareK6                               string
 	SharePrivacy, ShareNativeHelp, SharePostmanHelp, ShareHurlHelp, ShareK6Help                           string
 	ShareCounts, ShareRequest, ShareSkipped, ShareNotices, ShareFilePreview, ShareConfirm, ShareSave      string
@@ -43,7 +37,7 @@ var collectionsZh = Collections{
 	Settings: "文件夹设置", FolderSettings: "文件夹设置", SettingsTitle: "%s · 文件夹设置", FolderSettingsTitle: "%s · 文件夹设置",
 	General: "概览", DiscardReload: "放弃", DiscardHelp: "放弃更改并重新加载", Unsaved: "有未保存的更改", SettingsSaved: "设置已保存", SettingsSaveFailed: "无法保存设置，请重试。",
 	SettingsFor: "%s 的设置", SettingsForTarget: "%s 的设置（%s）", RequestCount: "共 %d 个请求", SidebarCount: "(%d)",
-	APISection: "API", OrganizeSection: "组织", ExportSection: "导出", NativeJSON: "apix JSON 文件", NativeJSONHelp: "导出已保存的文件夹，包含变量、共享认证和请求。",
+	APISection: "API", ExportSection: "导出", NativeJSON: "apix JSON 文件", NativeJSONHelp: "导出已保存的文件夹，包含变量、共享认证和请求。",
 	ShareExport: "导出分享模板", ShareFormat: "模板格式", ShareNative: "apix 分享模板", SharePostman: "Postman Collection v2.1", ShareHurl: "Hurl HTTP 模板", ShareK6: "k6 单流程脚本",
 	SharePrivacy:     "使用已保存的文件夹。名称和字段键可能含有私密信息，分享前请检查完整预览。",
 	ShareNativeHelp:  "可导回 apix。填写生成的变量，URL 应包含协议、主机和路径，查询参数单独填写。",
@@ -58,21 +52,13 @@ var collectionsZh = Collections{
 	ShareBodyMode: "此格式不支持该正文类型。", ShareMethod: "此格式不支持该 HTTP 方法。", ShareRowName: "省略空白、动态或不兼容的字段名及其值。", ShareDisabled: "省略禁用的行。", ShareFolders: "文件夹展开为按深度优先顺序排列的请求。", ShareAuthOverride: "认证与显式字段同名。请检查目标客户端的优先级；文本模板按 apix 的优先级处理。",
 	ShareUnsupportedAuth: "无法转换此认证设置。", ShareDuplicateHeader: "k6 此模板无法表示重复请求头。", ShareManagedHeader: "此模板无法安全转换传输层控制的请求头。",
 	GuideSection: "文件夹指南", GuideIntro: "在同一文件夹中组织 API，集中维护变量、请求头和认证。下面说明每项配置的作用范围与保存方式。",
-	GuideScopeTitle: "请求统计", GuideScope: "左侧统计包含当前文件夹及其所有子文件夹中已保存的请求。HTTP 包含 GraphQL 和 SOAP 请求，gRPC 与 WebSocket 单独计数；空文件夹不计入请求总数。点击加号可在当前文件夹创建请求。",
+	GuideScopeTitle: "请求统计", GuideScope: "左侧统计包含当前文件夹及其所有子文件夹中已保存的请求。HTTP 包含 GraphQL 和 SOAP 请求，WebSocket 单独计数；空文件夹不计入请求总数。",
 	GuideFolderScope:    "左侧统计包含当前文件夹及其子文件夹中已保存的请求。",
 	GuideVariablesTitle: "变量", GuideVariables: "在“变量”中维护键值。请求可通过 {{变量名}} 引用，启用的环境变量会覆盖同名变量。子文件夹使用所属文件夹的变量。",
 	GuideHeadersTitle: "请求头", GuideHeaders: "在“请求头”中设置当前文件夹下所有请求共用的请求头。按顶层文件夹、外层文件夹、内层文件夹、请求的顺序合并；后设置的值覆盖同名请求头。禁用项不会发送。",
 	GuideAuthTitle: "身份认证", GuideAuth: "文件夹可以配置共享认证。设为继承的 HTTP 请求使用最近文件夹的认证；“无认证”会停止继承。WebSocket 使用手动请求头。",
 	GuideEditingTitle: "编辑与保存", GuideEditing: "名称、变量、请求头和认证的修改会保留在当前标签页草稿中。切换分区不会丢失草稿；点击“保存”后才对请求生效。“放弃”会重新加载已保存的值。导出使用已保存的数据，可能包含凭据。",
 	SettingsMissing: "文件夹已不存在。无法保存，请关闭此标签页。", SettingsHelp: "在此管理文件夹名称、变量、请求头和共享认证。更改仅在保存后生效。", SettingsNavigation: "设置导航", SettingsContent: "配置内容",
-	RunCollection: "运行文件夹", RunStart: "开始运行", RunCancel: "取消运行", RunClose: "关闭",
-	RunSetup:       "按文件夹中的顺序逐个运行已保存的请求。未保存的更改不会参与运行。",
-	RunEnvironment: "运行环境", RunNoEnvironment: "不使用环境", RunStopOnFailure: "遇到失败时停止", RunUseCookieSession: "在本次运行中使用 Cookie 会话",
-	RunRunning: "正在运行文件夹…", RunCancelling: "正在取消运行…",
-	RunMissingCollection: "此文件夹已不存在。", RunMissingEnvironment: "所选环境已不存在，请选择其他环境或不使用环境。",
-	RunPassed: "通过", RunFailed: "失败", RunCancelled: "已取消", RunSkipped: "已跳过",
-	RunCounts: "请求共 %d 项 · 通过 %d · 失败 %d · 取消 %d · 跳过 %d", RunAssertions: "断言：通过 %d · 失败 %d",
-	RunRows: "请求结果（按文件夹顺序）", RunOrdinal: "序号", RunStatus: "HTTP 状态", RunOutcome: "结果", RunAssertionColumn: "断言", RunNoStatus: "—", RunEmpty: "文件夹中没有已保存的请求。",
 
 	Authentication: "身份认证", AuthSaved: "认证已保存", AuthSaveFailed: "无法保存认证，请重试。", AuthTargetMissing: "该文件夹已不存在，无法保存认证。",
 	Scripts: "脚本", ScriptsHelp: "顶层文件夹与各级文件夹的前置脚本按由外到内执行，请求自身的脚本最后执行；测试脚本按请求、最近文件夹、顶层文件夹的顺序运行。保存后对其中所有请求生效。",
@@ -94,7 +80,7 @@ var collectionsEn = Collections{
 	Settings: "Folder settings", FolderSettings: "Folder settings", SettingsTitle: "%s · Folder settings", FolderSettingsTitle: "%s · Folder settings",
 	General: "Overview", DiscardReload: "Discard", DiscardHelp: "Discard changes and reload", Unsaved: "Unsaved changes", SettingsSaved: "Settings saved", SettingsSaveFailed: "Could not save settings. Please try again.",
 	SettingsFor: "Settings for %s", SettingsForTarget: "Settings for %s (%s)", RequestCount: "%d requests", SidebarCount: "(%d)",
-	APISection: "API", OrganizeSection: "Organize", ExportSection: "Export", NativeJSON: "apix JSON file", NativeJSONHelp: "Export the saved folder, including variables, shared authentication and requests.",
+	APISection: "API", ExportSection: "Export", NativeJSON: "apix JSON file", NativeJSONHelp: "Export the saved folder, including variables, shared authentication and requests.",
 	ShareExport: "Export share template", ShareFormat: "Template format", ShareNative: "apix share template", SharePostman: "Postman Collection v2.1", ShareHurl: "Hurl HTTP template", ShareK6: "k6 single-flow script",
 	SharePrivacy:     "Uses the saved folder. Names and keys can contain private information. Review the full file before sharing.",
 	ShareNativeHelp:  "Import into apix and fill the generated variables. Provide scheme, host and path in the URL variable. Set query values separately.",
@@ -109,21 +95,13 @@ var collectionsEn = Collections{
 	ShareBodyMode: "This format does not support this body mode.", ShareMethod: "This format does not support this HTTP method.", ShareRowName: "Blank, dynamic or incompatible field names and their values are omitted.", ShareDisabled: "Disabled rows are omitted.", ShareFolders: "Folders are flattened in depth-first request order.", ShareAuthOverride: "Auth and an explicit field use the same name. Check target client precedence. Text templates apply apix precedence.",
 	ShareUnsupportedAuth: "This auth configuration could not be converted.", ShareDuplicateHeader: "This k6 template cannot represent repeated headers.", ShareManagedHeader: "This template cannot safely convert a transport-managed header.",
 	GuideSection: "Folder guide", GuideIntro: "Organize APIs in one folder and maintain shared variables, headers and authentication. This guide explains each scope and how changes are saved.",
-	GuideScopeTitle: "Request counts", GuideScope: "The API counts include saved requests in this folder and all its descendants. HTTP includes GraphQL and SOAP requests; gRPC and WebSocket are counted separately. Empty folders do not count as requests. Use the plus buttons to create requests here.",
+	GuideScopeTitle: "Request counts", GuideScope: "The API counts include saved requests in this folder and all its descendants. HTTP includes GraphQL and SOAP requests; WebSocket is counted separately. Empty folders do not count as requests.",
 	GuideFolderScope:    "The API counts include saved requests in this folder and its descendants only.",
 	GuideVariablesTitle: "Variables", GuideVariables: "Maintain key/value pairs in Variables. Requests can reference them with {{name}}; enabled environment variables override values with the same name. Child folders use their folder's variables.",
 	GuideHeadersTitle: "Headers", GuideHeaders: "Headers apply to every request below this folder. They are merged from the top-level folder through outer and inner folders to the request; later values replace the same header name. Disabled rows are not sent.",
 	GuideAuthTitle: "Authentication", GuideAuth: "Folders can configure shared authentication. HTTP requests set to inherit use the nearest folder's configuration; None stops inheritance. WebSocket uses manual headers.",
 	GuideEditingTitle: "Editing and saving", GuideEditing: "Name, variable, header and authentication edits stay in this tab's draft when you switch sections. Save applies them to requests; Discard reloads saved values. Export uses saved data and can include credentials.",
 	SettingsMissing: "This folder no longer exists. Close this tab; its changes cannot be saved.", SettingsHelp: "Manage the folder name, variables, headers and shared authentication here. Changes take effect only when saved.", SettingsNavigation: "Settings navigation", SettingsContent: "Configuration content",
-	RunCollection: "Run folder", RunStart: "Start run", RunCancel: "Cancel run", RunClose: "Close",
-	RunSetup:       "Run the saved requests one at a time in folder order. Unsaved changes are excluded.",
-	RunEnvironment: "Run environment", RunNoEnvironment: "No environment", RunStopOnFailure: "Stop on failure", RunUseCookieSession: "Use cookie session for this run",
-	RunRunning: "Running folder…", RunCancelling: "Cancelling run…",
-	RunMissingCollection: "This folder is no longer available.", RunMissingEnvironment: "The selected environment is no longer available. Choose another or select No environment.",
-	RunPassed: "Passed", RunFailed: "Failed", RunCancelled: "Cancelled", RunSkipped: "Skipped",
-	RunCounts: "%d requests · %d passed · %d failed · %d cancelled · %d skipped", RunAssertions: "Assertions: %d passed · %d failed",
-	RunRows: "Request results in folder order", RunOrdinal: "Ordinal", RunStatus: "HTTP status", RunOutcome: "Outcome", RunAssertionColumn: "Assertions", RunNoStatus: "—", RunEmpty: "The folder has no saved requests.",
 
 	Authentication: "Authentication", AuthSaved: "Authentication saved", AuthSaveFailed: "Could not save authentication. Please try again.", AuthTargetMissing: "This folder no longer exists. Authentication could not be saved.",
 	Scripts: "Scripts", ScriptsHelp: "Pre-request scripts run outermost first and the request's own script last. Test scripts run for the request, then the nearest folder, then the top-level folder. Saved scripts apply to every request inside.",

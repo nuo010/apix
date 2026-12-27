@@ -7,6 +7,7 @@ import (
 
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/model"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -342,51 +343,23 @@ func (a *App) collectionOverviewActions(c ui.C, t *Tab, col model.Collection, it
 	if item != nil {
 		items = item.Items
 	}
-	http, ws, grpc := collectionRequestCounts(items)
-	n := collectionNode{collectionID: t.CollectionID, id: t.TargetID, branch: true}
+	http, ws, _ := collectionRequestCounts(items)
 	ui.Column(c).FillWidth().Gap(Space2).PadBottom(Space4).Children(func() {
 		ui.Text(c, s.APISection).Muted().FontSize(theme.Metrics.FontSizeS)
 		ui.Divider(c)
-		if t.TargetID == "" && ui.Button(c, s.RunCollection).Small().Outline().Icon(icons.Play).Self(ui.Start).Disabled(!exists).Clicked() {
-			c.After(func() { a.openCollectionRunner(t.CollectionID) })
-		}
-		for i, count := range []int{http, ws, grpc} {
+		for i, stat := range [...]struct {
+			protocol string
+			icon     gfx.Icon
+			count    int
+		}{{"HTTP", icons.Send, http}, {"WebSocket", icons.Activity, ws}} {
 			ui.Row(c.KeyInt(i)).FillWidth().PadY(Space2).Gap(Space3).Items(ui.Center).Children(func() {
-				icon, protocol, action := icons.Send, "HTTP", s.NewRequest
-				switch i {
-				case 1:
-					icon, protocol, action = icons.Activity, "WebSocket", s.NewWebSocket
-				case 2:
-					icon, protocol, action = icons.Binary, "gRPC", a.S.GRPC.NewRequest
-				}
-				ui.Icon(c, icon).Size(Space6, Space6).Color(theme.MutedForeground)
+				ui.Icon(c, stat.icon).Size(Space6, Space6).Color(theme.MutedForeground)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
-					ui.Text(c, protocol)
-					ui.Text(c, fmt.Sprintf(s.RequestCount, count)).Muted().FontSize(theme.Metrics.FontSizeS)
+					ui.Text(c, stat.protocol)
+					ui.Text(c, fmt.Sprintf(s.RequestCount, stat.count)).Muted().FontSize(theme.Metrics.FontSizeS)
 				})
-				if ui.Button(c, action).Icon(icons.Plus).IconOnly().Ghost().Disabled(!exists).Clicked() {
-					c.After(func() {
-						switch i {
-						case 1:
-							a.newWebSocket(n)
-						case 2:
-							a.newGRPCRequest(n)
-						default:
-							a.newCollectionRequest(n)
-						}
-					})
-				}
 			})
 		}
-		ui.Text(c, s.OrganizeSection).Muted().FontSize(theme.Metrics.FontSizeS).PadTop(Space4)
-		ui.Divider(c)
-		ui.Row(c).FillWidth().PadY(Space2).Gap(Space3).Items(ui.Center).Children(func() {
-			ui.Icon(c, icons.Folder).Size(Space6, Space6).Color(theme.MutedForeground)
-			ui.Text(c, s.NewFolder).Grow(1)
-			if ui.Button(c, s.NewFolder).Icon(icons.Plus).IconOnly().Ghost().Disabled(!exists).Clicked() {
-				c.After(func() { a.collectionNameDialog(collectionFolder, n) })
-			}
-		})
 		if t.TargetID == "" {
 			a.collectionShareExportEntry(c, t, exists)
 			ui.Divider(c)
