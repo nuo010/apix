@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/apix/apix/internal/format"
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/importer"
 	"github.com/apix/apix/internal/model"
@@ -331,9 +332,20 @@ func (a *App) importClipboardCurlIntoNewTab() {
 		s.clipLastSeen = normalized
 		return
 	}
+	request := result.Request.Clone()
+	formatImportedCurlJSON(&request)
 	a.SelectSection(SectionAPIs)
-	a.OpenRequest(result.Request.Clone(), "")
+	a.OpenRequest(request, "")
 	a.Toast(a.S.Import.RequestSuccess, "", ui.ToastSuccess)
+}
+
+func formatImportedCurlJSON(req *model.Request) {
+	if req == nil || req.Body.Mode != model.BodyJSON || req.Body.ContentType == graphQLBodyTag {
+		return
+	}
+	if pretty, err := format.PrettyJSON([]byte(req.Body.Text), "  "); err == nil {
+		req.Body.Text = pretty
+	}
 }
 
 func (a *App) importCurlFromClipboard() {
@@ -831,6 +843,7 @@ func (a *App) performImport() {
 		title, name = a.S.Import.EnvironmentSuccess, env.Name
 	case r.Request != nil:
 		request, collectionID := r.Request.Clone(), ""
+		formatImportedCurlJSON(&request)
 		if s.appendToCollection {
 			collectionID = s.collectionID
 			request.ID = ""

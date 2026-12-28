@@ -59,7 +59,7 @@ func TestImportCurlOpensRequest(t *testing.T) {
 			reviewImportForTest(h)
 			h.click(h.App.S.Import.Submit)
 			r := h.App.Active().Request
-			if r.URL != "https://example.test/users?q=active" || r.Method != model.MethodPost || r.Body.Mode != model.BodyJSON || r.Body.Text != `{"name":"你好"}` || len(r.Params) != 1 || r.Params[0] != (model.KV{Key: "q", Value: "active"}) || len(r.Headers) != 1 || r.Headers[0].Key != "Authorization" {
+			if r.URL != "https://example.test/users?q=active" || r.Method != model.MethodPost || r.Body.Mode != model.BodyJSON || r.Body.Text != "{\n  \"name\": \"你好\"\n}" || len(r.Params) != 1 || r.Params[0] != (model.KV{Key: "q", Value: "active"}) || len(r.Headers) != 1 || r.Headers[0].Key != "Authorization" {
 				t.Fatalf("imported request = %#v", r)
 			}
 			if h.App.importer.open || h.App.Active().CollectionID != "" {

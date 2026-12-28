@@ -45,7 +45,7 @@ func TestImportCurlFromClipboard(t *testing.T) {
 			if r.Options.VerifyTLS != model.ToggleOff || r.Options.FollowRedirects != model.ToggleOn {
 				t.Fatalf("imported request options = %+v", r.Options)
 			}
-			if r.URL != "https://example.test/orders?status=open" || r.Method != model.MethodPost || r.Body.Mode != model.BodyJSON || r.Body.Text != `{"item":"book"}` || len(r.Params) != 1 || r.Params[0] != (model.KV{Key: "status", Value: "open"}) || len(r.Headers) != 1 || r.Headers[0].Key != "Authorization" {
+			if r.URL != "https://example.test/orders?status=open" || r.Method != model.MethodPost || r.Body.Mode != model.BodyJSON || r.Body.Text != "{\n  \"item\": \"book\"\n}" || len(r.Params) != 1 || r.Params[0] != (model.KV{Key: "status", Value: "open"}) || len(r.Headers) != 1 || r.Headers[0].Key != "Authorization" {
 				t.Fatalf("imported request = %#v", r)
 			}
 			if h.App.importer.open || h.App.Active().CollectionID != "" {
@@ -301,8 +301,9 @@ func TestNewTabImportsChromeCurlWithCookieAndJSONBody(t *testing.T) {
 	clickClipboardNewTab(h)
 	h.pump()
 	r := h.App.Active().Request
-	if h.App.importer.open || r.Method != model.MethodPost || r.URL != "https://example.test/sections" || r.Body.Mode != model.BodyJSON || !strings.Contains(r.Body.Text, `"departCode":"example-department"`) {
-		t.Fatalf("new tab did not import chrome curl: open=%t req=%#v", h.App.importer.open, r)
+	wantBody := "{\n  \"orgCode\": \"example-org\",\n  \"departCode\": \"example-department\"\n}"
+	if h.App.importer.open || r.Method != model.MethodPost || r.URL != "https://example.test/sections" || r.Body.Mode != model.BodyJSON || r.Body.Text != wantBody {
+		t.Fatalf("new tab did not import chrome curl with formatted json: open=%t req=%#v", h.App.importer.open, r)
 	}
 	found := false
 	for _, header := range r.Headers {
@@ -450,4 +451,48 @@ func TestClipboardReadOnlyOnUserNewTab(t *testing.T) {
 	if reads != 1 || h.App.Active().Request.URL != "https://example.test/request" {
 		t.Fatalf("new-tab shortcut: reads=%d, url=%q", reads, h.App.Active().Request.URL)
 	}
+}
+
+func TestNewTabCurlAutoFormatsRawJSONAndKeepsNonJSONRaw(t *testing.T) {
+	t.Run("raw json formatted", func(t *testing.T) {
+		h := newClipboardMonitorHarness(t, i18n.Zh)
+		h.D.SetClipboard(`curl -X POST 'https://example.test/page' -H 'Content-Type: application/json' --data-raw '{"pageNo":1,"pageSize":200}'`)
+		clickClipboardNewTab(h)
+		h.pump()
+
+		tab := h.App.Active()
+		want := "{\n  \"pageNo\": 1,\n  \"pageSize\": 200\n}"
+		if tab.Request.Body.Mode != model.BodyJSON || tab.Request.Body.Text != want || tab.Dirty {
+			t.Fatalf("body=%#v dirty=%t want=%q", tab.Request.Body, tab.Dirty, want)
+		}
+	})
+
+	t.Run("non json raw unchanged", func(t *testing.T) {
+		h := newClipboardMonitorHarness(t, i18n.Zh)
+		h.D.SetClipboard(`curl -X POST 'https://example.test/xml' -H 'Content-Type: application/xml' --data-raw '<root><a>1</a></root>'`)
+		clickClipboardNewTab(h)
+		h.pump()
+
+		body := h.App.Active().Request.Body
+		if body.Mode != model.BodyRaw || body.Text != "<root><a>1</a></root>" {
+			t.Fatalf("non-json raw body changed: %#v", body)
+		}
+	})
+
+	t.Run("warned curl json formatted after review", func(t *testing.T) {
+		h := newClipboardMonitorHarness(t, i18n.Zh)
+		h.D.SetClipboard(`curl --compressed -H 'Accept-Encoding: br' -H 'Content-Type: application/json' 'https://example.test/warn' --data-raw '{"pageNo":1,"pageSize":200}'`)
+		clickClipboardNewTab(h)
+		h.waitFor("warned curl review", func() bool { return !h.App.importer.parsing && h.App.importer.preview != nil })
+		h.pump()
+		h.click(h.App.S.Import.Acknowledge)
+		h.click(h.App.S.Import.Submit)
+		h.pump()
+
+		body := h.App.Active().Request.Body
+		want := "{\n  \"pageNo\": 1,\n  \"pageSize\": 200\n}"
+		if body.Mode != model.BodyJSON || body.Text != want {
+			t.Fatalf("warned curl body = %#v, want %q", body, want)
+		}
+	})
 }
