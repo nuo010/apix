@@ -13,53 +13,52 @@ func TestRightRailButtonsSitBesideTheTabStrip(t *testing.T) {
 	studioResize(t, h, 1440, 900)
 	var top float32 = -1
 	for _, hit := range h.D.Snapshot().Hits {
-		if hit.Label == h.App.S.Snippets.InfoPanel && hit.Bounds.Width == railButtonSize {
+		if hit.Label == h.App.S.Snippets.CodePanel && hit.Bounds.Width == railButtonSize {
 			top = hit.Bounds.Y
 			break
 		}
 	}
 	if top < TitlebarHeight || top > TitlebarHeight+Space2+1 {
-		t.Fatalf("info button starts at %v, want it just below the titlebar (%v)", top, TitlebarHeight+Space2)
+		t.Fatalf("code button starts at %v, want it just below the titlebar (%v)", top, TitlebarHeight+Space2)
 	}
 }
 
-func TestRightRailInspectorTogglePersists(t *testing.T) {
-	h := newHarness(t)
-	studioResize(t, h, 1586, 992)
-	details := h.App.S.Request.Details
-	if h.shows(details) || h.App.showRequestInspector || h.Svc.Settings.Get().ShowRequestInspector {
-		t.Fatal("inspector should start closed on a wide window")
-	}
-	h.click(h.App.S.Snippets.InfoPanel)
-	h.pump()
-	if !h.shows(details) || !h.Svc.Settings.Get().ShowRequestInspector || !h.App.showRequestInspector {
-		t.Fatal("rail toggle did not open and persist the inspector")
-	}
-	h.click(h.App.S.Snippets.InfoPanel)
-	h.pump()
-	if h.shows(details) || h.Svc.Settings.Get().ShowRequestInspector || h.App.showRequestInspector {
-		t.Fatal("rail toggle did not close the inspector")
+func TestRightRailOnlyOffersCodeAndVariables(t *testing.T) {
+	for _, language := range []string{"zh", "en"} {
+		t.Run(language, func(t *testing.T) {
+			h := newHarness(t)
+			h.App.ApplySettings(model.Settings{Language: language})
+			studioResize(t, h, 1586, 992)
+			var labels []string
+			for _, hit := range h.D.Snapshot().Hits {
+				if hit.Bounds.X >= 1586-rightRailWidth && hit.Bounds.Width == railButtonSize {
+					labels = append(labels, hit.Label)
+				}
+			}
+			if len(labels) != 2 || labels[0] != h.App.S.Snippets.CodePanel || labels[1] != h.App.S.VarPanel.Rail {
+				t.Fatalf("right rail buttons = %v, want only code and variables", labels)
+			}
+		})
 	}
 }
 
 func TestRightRailRepeatClickClosesTheOpenPanel(t *testing.T) {
 	h := newHarness(t)
 	studioResize(t, h, 1586, 992)
-	details := h.App.S.Request.Details
-	h.click(h.App.S.Snippets.InfoPanel)
+	h.click(h.App.S.Snippets.CodePanel)
 	h.pump()
-	if !h.shows(details) {
-		t.Fatal("info panel did not open")
+	if !h.App.snippetsOpen || !h.shows(h.App.S.Snippets.Empty) {
+		t.Fatal("code panel did not open")
 	}
 	h.click(h.App.S.VarPanel.Rail)
 	h.pump()
-	if !h.shows(h.App.S.VarPanel.Title) || h.shows(details) {
-		t.Fatal("variables did not replace the info panel")
+	if !h.shows(h.App.S.VarPanel.Title) || h.App.snippetsOpen {
+		t.Fatal("variables did not replace the code panel")
 	}
 	h.click(h.App.S.VarPanel.Rail)
 	h.pump()
-	if h.App.varPanelOpen || h.shows(h.App.S.VarPanel.Title) || h.shows(details) || h.App.showRequestInspector {
-		t.Fatal("clicking the open variables panel restored the info panel")
+	if h.App.varPanelOpen || h.shows(h.App.S.VarPanel.Title) || h.App.snippetsOpen {
+		t.Fatal("clicking the open variables panel did not close all panels")
 	}
 }
 
@@ -130,7 +129,7 @@ func TestWorkbenchPanelsKeepEditorWidthAndDismiss(t *testing.T) {
 					return 0
 				}
 				before := urlWidth()
-				for _, label := range []string{h.App.S.Snippets.CodePanel, h.App.S.VarPanel.Rail, h.App.S.Snippets.InfoPanel} {
+				for _, label := range []string{h.App.S.Snippets.CodePanel, h.App.S.VarPanel.Rail} {
 					h.click(label)
 					if width := urlWidth(); width != before || width < 200 {
 						t.Fatalf("panel %s squeezed URL: %v -> %v", label, before, width)
@@ -138,7 +137,7 @@ func TestWorkbenchPanelsKeepEditorWidthAndDismiss(t *testing.T) {
 					if err := h.D.Key(gfx.KeyEscape, 0); err != nil {
 						t.Fatal(err)
 					}
-					if h.App.snippetsOpen || h.App.varPanelOpen || h.App.inspectorOverlay {
+					if h.App.snippetsOpen || h.App.varPanelOpen {
 						t.Fatalf("Escape did not dismiss %s", label)
 					}
 				}

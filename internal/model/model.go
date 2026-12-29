@@ -750,8 +750,7 @@ type Settings struct {
 	// PersistScriptVars enables persisting pm.environment.set / pm.globals.set back to their scopes.
 	PersistScriptVars bool `json:"persistScriptVars,omitempty"`
 	// PersistentCookies enables the persistent domain cookie jar across sends.
-	PersistentCookies    bool `json:"persistentCookies,omitempty"`
-	ShowRequestInspector bool `json:"showRequestInspector,omitempty"`
+	PersistentCookies bool `json:"persistentCookies,omitempty"`
 	// HiddenRail hides optional icons from the left navigation rail.
 	HiddenRail RailHidden `json:"hiddenRail,omitzero"`
 	// DisableAutoUpdate stops apix from automatically opening the update

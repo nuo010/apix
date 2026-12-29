@@ -10,7 +10,6 @@ type Settings struct {
 	FontSizeSmall, FontSizeMedium, FontSizeLarge                            string
 	JSONIndent, JSONIndentDescription, JSONIndentSpaces                     string
 	Language, LanguageDescription, Chinese, English                         string
-	ShowRequestInspector, ShowRequestInspectorDescription                   string
 	AllowMultipleInstances, AllowMultipleInstancesDescription               string
 	ConfirmCloseUnsaved, ConfirmCloseUnsavedDescription                     string
 	ShowSystemTrayIcon, ShowSystemTrayIconDescription                       string
@@ -63,7 +62,6 @@ var settingsZh = Settings{
 	FontSize: "字体大小", FontSizeDescription: "选择界面文字大小。", FontSizeSmall: "小", FontSizeMedium: "中", FontSizeLarge: "大",
 	JSONIndent: "JSON 缩进", JSONIndentDescription: "设置响应正文格式化时每层的缩进。", JSONIndentSpaces: "%d 个空格",
 	Language: "语言", LanguageDescription: "选择界面显示语言。", Chinese: "中文", English: "English",
-	ShowRequestInspector: "显示接口信息面板", ShowRequestInspectorDescription: "在宽屏工作台右侧显示接口信息与响应摘要面板。",
 	AllowMultipleInstances: "允许多开", AllowMultipleInstancesDescription: "允许同时运行多个 apix 窗口实例；关闭时再次启动将唤起已打开的窗口。",
 	ConfirmCloseUnsaved: "关闭未保存标签时提示", ConfirmCloseUnsavedDescription: "关闭有未保存内容的标签前确认；关闭此开关后直接丢弃未保存内容，不自动保存。",
 	ShowSystemTrayIcon: "显示系统托盘图标", ShowSystemTrayIconDescription: "关闭后，托盘图标将被隐藏；此时关闭窗口将直接退出应用。",
@@ -124,7 +122,6 @@ var settingsEn = Settings{
 	FontSize: "Font size", FontSizeDescription: "Choose the interface text size.", FontSizeSmall: "Small", FontSizeMedium: "Medium", FontSizeLarge: "Large",
 	JSONIndent: "JSON indentation", JSONIndentDescription: "Set the indentation per level in formatted response bodies.", JSONIndentSpaces: "%d spaces",
 	Language: "Language", LanguageDescription: "Choose the interface language.", Chinese: "中文", English: "English",
-	ShowRequestInspector: "Show request details panel", ShowRequestInspectorDescription: "Show the request details and response summary panel on the right side of a wide workbench.",
 	AllowMultipleInstances: "Allow multiple instances", AllowMultipleInstancesDescription: "Allow running multiple apix windows at the same time; when off, launching again focuses the existing window.",
 	ConfirmCloseUnsaved: "Confirm before closing unsaved tabs", ConfirmCloseUnsavedDescription: "Confirm before closing tabs with unsaved content. When off, discard unsaved content directly without saving.",
 	ShowSystemTrayIcon: "Show system tray icon", ShowSystemTrayIconDescription: "When off, the tray icon is hidden and closing the window quits the application.",

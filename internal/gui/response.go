@@ -452,7 +452,6 @@ func (a *App) responsePending(c ui.C, t *Tab) {
 							a.varPanelOpen, a.snippetsOpen = true, false
 							a.varPanel.scope = "used"
 							a.varPanel.refreshSeq++
-							a.closeRequestInspector(c)
 						}
 					}
 					if t.ErrDetail != "" && t.ErrDetail != message {

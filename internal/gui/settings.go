@@ -67,7 +67,6 @@ type settingsState struct {
 	section                                  studioSettingsSection
 	current                                  model.Settings
 	language                                 i18n.Lang
-	showRequestInspector                     bool
 	allowMultipleInstances                   bool
 	confirmCloseUnsaved                      bool
 	showSystemTrayIcon                       bool
@@ -431,7 +430,6 @@ func (a *App) settingsPage(c ui.C) {
 	fontSize := themes.FontSize(state.current.FontSize)
 	jsonIndent := state.current.JSONIndentWidth()
 	state.language = i18n.Lang(state.current.Language)
-	state.showRequestInspector = state.current.ShowRequestInspector
 	state.allowMultipleInstances = state.current.AllowMultipleInstances
 	state.confirmCloseUnsaved = !state.current.DisableCloseConfirmation
 	state.showSystemTrayIcon = !state.current.HideSystemTrayIcon
@@ -484,13 +482,6 @@ func (a *App) settingsPage(c ui.C) {
 			settingsRow(c, s.Language, s.LanguageDescription, func() {
 				if ui.Choice(c, &state.language, i18n.Langs, a.settingsLanguageLabel).Changed() {
 					state.current.Language = string(state.language)
-					a.saveSettingsAfter(c, state.current)
-				}
-			})
-			ui.Divider(c)
-			settingsRow(c, s.ShowRequestInspector, s.ShowRequestInspectorDescription, func() {
-				if settingsSwitch(c, &state.showRequestInspector, "").Label(s.ShowRequestInspector).Changed() {
-					state.current.ShowRequestInspector = state.showRequestInspector
 					a.saveSettingsAfter(c, state.current)
 				}
 			})

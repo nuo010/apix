@@ -50,6 +50,7 @@ type syncState struct {
 	showServerPassword, showBackupPassword                              bool
 	open, passwordOpen, restoreOpen                                     bool
 	errorText                                                           string
+	lastUploadError                                                     string
 	running                                                             bool
 	job                                                                 *syncJob
 	effect                                                              *ui.EffectState[syncResult, *syncJob]
@@ -62,6 +63,7 @@ type syncState struct {
 }
 
 type syncJob struct {
+	scheduled              bool
 	action, file, password string
 	server                 syncing.WebDAVConfig
 	local                  syncing.Snapshot
@@ -493,6 +495,7 @@ func (a *App) declareSync(c ui.C) {
 	}
 	ui.Effect(c, s.effect, s.job)
 	if result, err, ok := s.effect.Take(); ok {
+		scheduled := s.job.scheduled
 		s.running, s.effect = false, nil
 		if err == nil {
 			err = a.finishSync(result)
@@ -509,12 +512,23 @@ func (a *App) declareSync(c ui.C) {
 				message = strings.ReplaceAll(message, url.QueryEscape(s.serverPassword), "***")
 			}
 			s.errorText = message
-			a.Toast(a.S.Settings.SyncError, message, ui.ToastError)
+			if !scheduled || s.lastUploadError != message {
+				a.Toast(a.S.Settings.SyncError, message, ui.ToastError)
+			}
+			if scheduled {
+				s.lastUploadError = message
+			}
 			return
+		}
+		if result.action == "upload" {
+			s.lastUploadError = ""
 		}
 		if s.config.Provider == "webdav" && (result.action == "upload" || result.action == "remote-restore") {
 			s.config.LastSync = time.Now()
 			a.saveSyncConfig()
+		}
+		if scheduled {
+			return
 		}
 		message := a.S.Settings.UploadDone
 		if result.action == "export" {
@@ -543,6 +557,9 @@ func (a *App) scheduleUpload(c ui.C) {
 		return
 	}
 	a.startSync("upload", "")
+	if s.job != nil {
+		s.job.scheduled = true
+	}
 }
 
 func (a *App) captureSyncSnapshot(shared bool) (syncing.Snapshot, error) {

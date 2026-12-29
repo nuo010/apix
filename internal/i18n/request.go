@@ -35,7 +35,7 @@ type Request struct {
 	GraphQLSchemaFilter, GraphQLSchemaNoMatches, GraphQLSchemaEmpty                                                    string
 	GraphQLSchemaFailed, GraphQLSchemaEndpoint, GraphQLSchemaTooLarge, GraphQLSchemaHTTP                               string
 	GraphQLSchemaInvalid, GraphQLSchemaRejected                                                                        string
-	Details, HideDetails, QueryParameters                                                                              string
+	QueryParameters                                                                                                    string
 	VarValue, VarRawValue, VarEmptyValue                                                                               string
 	VarScopeEnv, VarScopeCollection, VarScopeGlobal, VarScopeDynamic, VarScopeUnresolved                               string
 	VarUnresolvedHint, VarUnresolvedNoEnv                                                                              string
@@ -48,8 +48,8 @@ var requestZh = Request{
 	ResponseDisplayKB: "响应正文最大显示大小（KiB）", ResponseDownloadMB: "最大响应下载大小（MiB）", ResponseDisplayDescription: "限制正文编辑器显示的大小，完整下载和复制不受此项影响。", ResponseDownloadDescription: "单个请求未覆盖时使用。输入 0 表示不限制。", ResponseLimitsHelp: "留空继承全局设置。下载大小输入 0 表示不限制。",
 	ConnectionGroup: "连接", SecurityGroup: "安全", CaptureGroup: "记录与诊断", CookiesGroup: "Cookie 会话",
 	CookieSessionEnabled: "使用临时 Cookie 会话", CookieSessionClear: "清空手动 Cookie 会话", CookieSessionHistoryError: "请求失败（未保存错误详情）",
-	Details: "接口信息", HideDetails: "隐藏接口信息面板", QueryParameters: "查询参数",
-	Bearer: "Bearer", AuthInherit: "继承父级认证", AuthMissingContext: "无法继承认证：所属文件夹或请求项已不存在，请重新打开请求或选择独立认证。",
+	QueryParameters: "查询参数",
+	Bearer:          "Bearer", AuthInherit: "继承父级认证", AuthMissingContext: "无法继承认证：所属文件夹或请求项已不存在，请重新打开请求或选择独立认证。",
 	AuthParentNone: "父级已禁用认证，不会自动添加凭据。", AuthFromCollection: "%s · 来自文件夹「%s」", AuthFromFolder: "%s · 来自文件夹「%s」",
 	MissingAtSend: "上次发送时未解析的变量", CheckVariables: "查看请求变量", MissingURLVars: "地址中的变量未定义（%s）。请检查当前环境或补充变量后重试。", HiddenHeaders: "已隐藏 %d 个默认头", VisibleHeaders: "已显示 %d 个默认头",
 	URLRequired: "请输入完整 URL，包括 http:// 或 https://。", ConnectFailed: "无法连接服务器。请检查地址、端口和网络后重试。",
@@ -104,8 +104,8 @@ var requestEn = Request{
 	ResponseDisplayKB: "Response display limit (KiB)", ResponseDownloadMB: "Response download limit (MiB)", ResponseDisplayDescription: "Limits the body editor without changing downloads or clipboard contents.", ResponseDownloadDescription: "Used when the request has no override. Enter 0 for unlimited downloads.", ResponseLimitsHelp: "Leave fields empty to inherit global settings. Enter 0 for unlimited downloads.",
 	ConnectionGroup: "Connection", SecurityGroup: "Security", CaptureGroup: "History and diagnostics", CookiesGroup: "Cookie session",
 	CookieSessionEnabled: "Use temporary cookie sessions", CookieSessionClear: "Clear manual cookie sessions", CookieSessionHistoryError: "Request failed (details not saved)",
-	Details: "Request details", HideDetails: "Hide request details panel", QueryParameters: "Query parameters",
-	Bearer: "Bearer", AuthInherit: "Inherit", AuthMissingContext: "Cannot inherit authentication: the folder or request item is missing. Reopen the request or select its own authentication.",
+	QueryParameters: "Query parameters",
+	Bearer:          "Bearer", AuthInherit: "Inherit", AuthMissingContext: "Cannot inherit authentication: the folder or request item is missing. Reopen the request or select its own authentication.",
 	AuthParentNone: "Authentication is disabled by the parent; no credentials will be generated.", AuthFromCollection: "%s · From folder “%s”", AuthFromFolder: "%s · From folder “%s”",
 	MissingAtSend: "Unresolved at last send", CheckVariables: "View request variables", MissingURLVars: "Undefined URL variables (%s). Check the active environment or define them and retry.", HiddenHeaders: "Hidden defaults (%d)", VisibleHeaders: "Visible defaults (%d)",
 	URLRequired: "Enter a full URL, including http:// or https://.", ConnectFailed: "Cannot connect to the server. Check the address, port, and network, then retry.",

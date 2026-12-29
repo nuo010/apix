@@ -152,13 +152,11 @@ type appTraySwitch func(show bool) bool
 type App struct {
 	Svc service.Services
 	// S is the active string table; replace it to switch language.
-	S                    *i18n.Strings
-	theme                ui.Theme
-	palette              Palette
-	themeMode            string
-	fontSize             string
-	showRequestInspector bool
-	inspectorOverlay     bool
+	S         *i18n.Strings
+	theme     ui.Theme
+	palette   Palette
+	themeMode string
+	fontSize  string
 	snippetsState
 	varPanelOpen bool
 	varPanel     varPanelState
@@ -230,7 +228,6 @@ func (a *App) ApplySettings(s model.Settings) {
 	a.S = i18n.For(i18n.Lang(s.Language))
 	a.themeMode = themes.Mode(s.Theme)
 	a.fontSize = themes.FontSize(s.FontSize)
-	a.showRequestInspector = s.ShowRequestInspector
 	a.hiddenRail = s.HiddenRail
 	a.ensureVisibleMain()
 	a.syncTheme()
@@ -762,9 +759,6 @@ func (a *App) workbench(c ui.C) {
 					return
 				}
 				ui.Column(c).Grow(1).MinWidth(0).FillHeight().Background(c.Theme().Card).Children(func() { a.httpWorkbench(c, t) })
-				if !a.snippetsOpen && !a.varPanelOpen && (a.showRequestInspector || a.inspectorOverlay) && a.workbenchPanelsFit(c) {
-					a.studioRequestInspector(c, t)
-				}
 				if a.workbenchPanelsFit(c) {
 					if a.varPanelOpen {
 						a.varPanelView(c, t)

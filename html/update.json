@@ -1,12 +1,21 @@
 {
-  "version": "1.0.40",
-  "date": "2026-12-28",
-  "title": "导入 cURL 时自动格式化 JSON 请求体",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.40/",
+  "version": "1.0.41",
+  "date": "2026-12-29",
+  "title": "简化请求侧栏，减少自动备份通知",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.41/",
   "releaseNotes": [
-    "通过剪贴板或导入窗口导入 cURL 时，自动缩进有效的 JSON 请求体。"
+    "移除右侧的接口信息面板，保留代码片段和请求变量。",
+    "WebDAV 定时备份成功时不再弹出通知，相同的连续失败只提示一次。"
   ],
   "history": [
+    {
+      "version": "1.0.40",
+      "date": "2026-12-28",
+      "title": "导入 cURL 时自动格式化 JSON 请求体",
+      "releaseNotes": [
+        "通过剪贴板或导入窗口导入 cURL 时，自动缩进有效的 JSON 请求体。"
+      ]
+    },
     {
       "version": "1.0.39",
       "date": "2026-12-27",
@@ -365,13 +374,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.40-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.40-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.40-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.40-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.40-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.40-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.40-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.40-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.41-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.41-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.41-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.41-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.41-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.41-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.41-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.41-linux-arm64.tar.gz"
   }
 }

@@ -30,47 +30,15 @@ func (a *App) studioRightRail(c ui.C) {
 	ui.Divider(c).Vertical().FillHeight()
 	ui.Column(c).Width(rightRailWidth - 1).Shrink(0).FillHeight().Background(a.palette.Sidebar).
 		PadTop(Space2).PadBottom(Space2).Gap(Space1).Items(ui.Center).Children(func() {
-		infoVisible := (a.showRequestInspector || a.inspectorOverlay) && !a.snippetsOpen && !a.varPanelOpen && a.workbenchPanelsFit(c)
-		a.railToggle(c, icons.FileText, a.S.Snippets.InfoPanel, infoVisible || a.inspectorOverlay, func() {
-			if !a.workbenchPanelsFit(c) {
-				a.inspectorOverlay = !a.inspectorOverlay
-				a.snippetsOpen, a.varPanelOpen = false, false
-				return
-			}
-			a.snippetsOpen, a.varPanelOpen, a.inspectorOverlay = false, false, false
-			current := a.Svc.Settings.Get()
-			current.ShowRequestInspector = !infoVisible
-			a.showRequestInspector = current.ShowRequestInspector
-			a.saveSettingsAfter(c, current)
-		})
 		a.railToggle(c, icons.CodeXml, a.S.Snippets.CodePanel, a.snippetsOpen, func() {
 			a.snippetsOpen = !a.snippetsOpen
 			a.varPanelOpen = false
-			if a.snippetsOpen {
-				a.closeRequestInspector(c)
-			}
 		})
 		a.railToggle(c, icons.Variable, a.S.VarPanel.Rail, a.varPanelOpen, func() {
 			a.varPanelOpen = !a.varPanelOpen
 			a.snippetsOpen = false
-			if a.varPanelOpen {
-				a.closeRequestInspector(c)
-			}
 		})
 	})
-}
-
-// closeRequestInspector turns the info panel off. Code and variable panels
-// replace it; closing those must not bring the info panel back.
-func (a *App) closeRequestInspector(c ui.C) {
-	a.inspectorOverlay = false
-	if !a.showRequestInspector {
-		return
-	}
-	current := a.Svc.Settings.Get()
-	current.ShowRequestInspector = false
-	a.showRequestInspector = false
-	a.saveSettingsAfter(c, current)
 }
 
 func (a *App) workbenchPanelsFit(c ui.C) bool {
@@ -81,7 +49,6 @@ func (a *App) workbenchPanelDrawers(c ui.C, t *Tab) {
 	spec := ui.DrawerSpec{Size: studioInspectorWidth, NonModal: true, Inset: gfx.Insets{Top: TitlebarHeight + requestStripHeight, Right: rightRailWidth}}
 	ui.Drawer(c, &a.snippetsOpen, "", spec, func() { a.snippetsPanel(c, t) }, nil)
 	ui.Drawer(c, &a.varPanelOpen, "", spec, func() { a.varPanelView(c, t) }, nil)
-	ui.Drawer(c, &a.inspectorOverlay, "", spec, func() { a.studioRequestInspector(c, t) }, nil)
 }
 
 func (a *App) railToggle(c ui.C, icon gfx.Icon, label string, active bool, flip func()) {

@@ -1,9 +1,6 @@
 package gui
 
 import (
-	"strconv"
-	"strings"
-
 	"github.com/apix/apix/internal/gui/icons"
 	"github.com/apix/apix/internal/gui/themes"
 	"github.com/apix/apix/internal/i18n"
@@ -329,64 +326,6 @@ func studioDetail(c ui.C, label, value string) {
 		ui.Text(c, label).Width(Space6 * 4).Shrink(0).Muted().Ellipsis()
 		ui.Text(c, value).Grow(1).MinWidth(0).Ellipsis()
 	})
-}
-
-func (a *App) studioRequestInspector(c ui.C, tab *Tab) {
-	theme, labels := c.Theme(), a.S.Request
-	studioSidePanel(c, func() {
-		ui.Row(c).FillWidth().Gap(Space1).Items(ui.Center).Children(func() {
-			ui.Text(c, labels.Details).Bold().Grow(1).Ellipsis()
-			if ui.Button(c, labels.HideDetails).Icon(icons.X).IconOnly().Ghost().Height(theme.Metrics.ControlHeight - 4).Tooltip(labels.HideDetails).Shrink(0).Clicked() {
-				current := a.Svc.Settings.Get()
-				a.inspectorOverlay = false
-				current.ShowRequestInspector = false
-				a.saveSettingsAfter(c, current)
-			}
-		})
-		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Scrollbars().Children(func() {
-			ui.Column(c).FillWidth().Gap(Space2).Children(func() {
-				ui.Row(c).FillWidth().Items(ui.Center).Gap(Space1).Children(func() {
-					a.MethodBadge(c, tab.Request.Method)
-					ui.Text(c, a.requestTabTitle(tab)).Bold().Grow(1).Ellipsis()
-				})
-				if collection, found := a.Svc.Collections.Get(tab.CollectionID); found {
-					studioDetail(c, a.S.Collections.Collection, collection.Name)
-				}
-				if env, found := a.activeEnvironment(); found {
-					studioDetail(c, a.S.Env.Title, env.Name)
-				}
-				studioDetail(c, labels.Params, strconv.Itoa(len(tab.Request.Params)))
-				studioDetail(c, labels.Headers, strconv.Itoa(len(tab.Request.Headers)))
-				response := a.response.views[tab.ID]
-				if tab.Response == nil || response == nil || response.source != tab.Response || tab.Sending || tab.Err != "" {
-					return
-				}
-				ui.Divider(c)
-				ui.Text(c, a.S.Response.Title).Bold().FontSize(theme.Metrics.FontSizeS)
-				statusColor := a.palette.StatusColor(theme, tab.Response.StatusCode)
-				ui.Text(c, tab.Response.Status).Bold().Color(statusColor).Ellipsis()
-				studioDetail(c, a.S.Response.Duration, response.duration)
-				studioDetail(c, a.S.Response.Size, response.size)
-				if response.json && response.pretty != "" {
-					ui.Paragraph(c, studioResponseExcerpt(response.pretty), 10).Mono().FillWidth().Pad(Space2).
-						FontSize(theme.Metrics.FontSizeS).Background(theme.Muted).Radius(theme.Metrics.RadiusControl)
-				}
-			})
-		})
-	})
-}
-
-func studioResponseExcerpt(value string) string {
-	lines := 0
-	for index, char := range value {
-		if char == '\n' {
-			lines++
-		}
-		if lines >= 8 || index >= 480 {
-			return strings.TrimSpace(value[:index]) + "…"
-		}
-	}
-	return value
 }
 
 func sidebarFilter(c ui.C, value *string, label, clear string) {

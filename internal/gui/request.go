@@ -328,7 +328,7 @@ func (a *App) editorWidth(c ui.C) float32 {
 		return a.snippetSplit.Pos - 2*Space4
 	}
 	width := c.Bounds().Width - RailWidth - a.sideSplit.Pos - rightRailWidth - Space2 - 2*Space3
-	if a.workbenchPanelsFit(c) && (a.varPanelOpen || a.snippetsOpen || a.showRequestInspector || a.inspectorOverlay) {
+	if a.workbenchPanelsFit(c) && a.varPanelOpen {
 		width -= studioInspectorWidth
 	}
 	return width

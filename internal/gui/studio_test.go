@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,14 +25,13 @@ func TestStudioWorkbenchKeepsControlsAtMinimumWidth(t *testing.T) {
 		t.Run(variant.lang+"/"+variant.mode, func(t *testing.T) {
 			h := studioFixture(t, variant.lang, variant.mode)
 			studioResize(t, h, 1586, 992)
-			h.click(h.App.S.Snippets.InfoPanel)
 			labels := h.App.S
-			if !h.shows(labels.Request.Details) {
-				t.Fatal("wide workbench is missing request details")
+			if !h.shows("12345") {
+				t.Fatal("wide workbench is missing the parameters")
 			}
 			studioResize(t, h, 960, 600)
-			if h.shows(labels.Request.Details) || !h.shows("12345") {
-				t.Fatal("compact layout did not drop the inspector and keep the parameters visible")
+			if !h.shows("12345") {
+				t.Fatal("compact layout did not keep the parameters visible")
 			}
 			for _, label := range []string{labels.Request.URL, labels.Request.Send, labels.Request.Save} {
 				hit := collectionLayoutHit(t, h, label)
@@ -126,98 +126,41 @@ func TestLegacyAppearanceLoadsInStudio(t *testing.T) {
 	if !restarted.App.Dark() || svc.Settings.Get().Theme != "dark" {
 		t.Fatal("appearance change did not persist as a plain mode")
 	}
-	studioResize(t, restarted, 1586, 992)
-	if restarted.shows(restarted.App.S.Request.Details) {
-		t.Fatal("legacy settings unexpectedly opened the request details panel")
-	}
 }
 
-func TestRequestInspectorDefaultsClosedForExistingSettings(t *testing.T) {
-	for _, contents := range []string{`{}`, `{"theme":"dark","language":"en","hideRequestInspector":false}`, `{"showRequestInspector":false}`} {
-		t.Run(contents, func(t *testing.T) {
-			dir := t.TempDir()
-			t.Setenv(storage.EnvHome, dir)
-			authMust(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(contents), 0o600))
-			local, err := store.Open(dir)
-			authMust(t, err)
-			svc := fake.New()
-			svc.Settings = local.Settings()
-			h := newHarness(t, svc)
-			studioResize(t, h, 1586, 992)
-			if h.shows(h.App.S.Request.Details) || h.App.showRequestInspector || svc.Settings.Get().ShowRequestInspector {
-				t.Fatal("loading existing settings opened request details without an explicit choice")
-			}
-		})
-	}
-}
-
-func TestStudioRequestInspectorHidePersistsAndReopensInSettings(t *testing.T) {
-	for _, lang := range []string{"zh", "en"} {
-		t.Run(lang, func(t *testing.T) {
-			dir := t.TempDir()
-			t.Setenv(storage.EnvHome, dir)
-			local, err := store.Open(dir)
-			authMust(t, err)
-			svc := fake.New()
-			svc.Settings = local.Settings()
-			s := svc.Settings.Get()
-			s.Language = lang
-			authMust(t, svc.Settings.Save(s))
-
-			h := newHarness(t, svc)
-			studioResize(t, h, 1586, 992)
-			if h.shows(h.App.S.Request.Details) {
-				t.Fatal("wide workbench should keep request details closed by default")
-			}
-			h.click(h.App.S.Snippets.InfoPanel)
-			if !h.shows(h.App.S.Request.Details) || !svc.Settings.Get().ShowRequestInspector {
-				t.Fatal("explicitly opening request details did not persist")
-			}
-			h.click(h.App.S.Request.HideDetails)
-			if h.shows(h.App.S.Request.Details) {
-				t.Fatal("clicking hide button did not hide request details panel")
-			}
-			if svc.Settings.Get().ShowRequestInspector {
-				t.Fatal("closing request details panel did not persist")
-			}
-
-			// Restart app from disk and confirm the hidden choice is remembered.
-			reloaded, err := store.Open(dir)
-			authMust(t, err)
-			svc2 := fake.New()
-			svc2.Settings = reloaded.Settings()
-			h2 := newHarness(t, svc2)
-			studioResize(t, h2, 1586, 992)
-			if h2.shows(h2.App.S.Request.Details) {
-				t.Fatal("restarted app did not remember hidden request details panel")
-			}
-
-			// Open Settings -> Appearance, verify switch is unchecked, toggle it back on.
-			h2.click(h2.App.S.Settings.Title)
-			settingsAssertChecked(t, h2, h2.App.S.Settings.ShowRequestInspector, false)
-			h2.click(h2.App.S.Settings.ShowRequestInspector)
-			settingsAssertChecked(t, h2, h2.App.S.Settings.ShowRequestInspector, true)
-			if !svc2.Settings.Get().ShowRequestInspector {
-				t.Fatal("enabling request details panel in settings did not persist")
-			}
-
-			// Return to workbench and verify panel is visible again.
-			h2.click(h2.App.S.Shell.APIs)
-			if !h2.shows(h2.App.S.Request.Details) {
-				t.Fatal("workbench did not show request details panel after re-enabling in settings")
-			}
-
-			// Restart again and confirm visible state persists.
-			reloaded2, err := store.Open(dir)
-			authMust(t, err)
-			svc3 := fake.New()
-			svc3.Settings = reloaded2.Settings()
-			h3 := newHarness(t, svc3)
-			studioResize(t, h3, 1586, 992)
-			if !h3.shows(h3.App.S.Request.Details) {
-				t.Fatal("restarted app did not remember re-enabled request details panel")
-			}
-		})
+func TestRemovedRequestInfoDoesNotReturnFromExistingSettings(t *testing.T) {
+	for _, language := range []string{"zh", "en"} {
+		for _, value := range []string{"true", "false"} {
+			t.Run(language+"/"+value, func(t *testing.T) {
+				dir := t.TempDir()
+				t.Setenv(storage.EnvHome, dir)
+				contents := fmt.Sprintf(`{"theme":"dark","language":%q,"showRequestInspector":%s}`, language, value)
+				authMust(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(contents), 0o600))
+				local, err := store.Open(dir)
+				authMust(t, err)
+				svc := fake.New()
+				svc.Settings = local.Settings()
+				h := newHarness(t, svc)
+				studioResize(t, h, 1586, 992)
+				for _, label := range []string{"接口信息", "Request info", "Request details"} {
+					if h.shows(label) {
+						t.Fatalf("removed request info is visible: %s", label)
+					}
+				}
+				h.click(h.App.S.Settings.Title)
+				for _, label := range []string{"显示接口信息面板", "Show request details panel"} {
+					if h.shows(label) {
+						t.Fatalf("removed setting is visible: %s", label)
+					}
+				}
+				authMust(t, svc.Settings.Save(svc.Settings.Get()))
+				data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+				authMust(t, err)
+				if strings.Contains(string(data), "showRequestInspector") {
+					t.Fatal("saved settings retained the removed field")
+				}
+			})
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -664,6 +665,89 @@ func TestSettingsWebDAVUploadOverwritesAndRestoreReplacesLocal(t *testing.T) {
 	}
 	if !slices.Equal(store.List(), replaced) {
 		t.Fatalf("restored globals = %+v", store.List())
+	}
+}
+
+func TestWebDAVUploadNotifications(t *testing.T) {
+	for _, theme := range []string{"light", "dark"} {
+		t.Run(theme, func(t *testing.T) {
+			t.Setenv("APIX_HOME", t.TempDir())
+			var status atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPut {
+					t.Errorf("unexpected method: %s", r.Method)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(int(status.Load()))
+			}))
+			defer server.Close()
+			h := newHarness(t)
+			settings := h.Svc.Settings.Get()
+			settings.Theme = theme
+			h.App.ApplySettings(settings)
+			s := &h.App.settings.sync
+			s.config = syncConfig{Provider: "webdav", URL: server.URL, File: "backup.apixbak", Scheduled: true, IntervalMinutes: 5}
+			s.backupPassword = "abcdefgh"
+			s.nextUpload = time.Now().Add(time.Hour)
+			for _, step := range []struct {
+				name      string
+				scheduled bool
+				status    int
+				toast     bool
+			}{
+				{"scheduled success", true, http.StatusCreated, false},
+				{"manual success with scheduling enabled", false, http.StatusCreated, true},
+				{"first scheduled failure", true, http.StatusInternalServerError, true},
+				{"repeated scheduled failure", true, http.StatusInternalServerError, false},
+				{"manual failure", false, http.StatusInternalServerError, true},
+				{"scheduled failure after manual failure", true, http.StatusInternalServerError, false},
+				{"different scheduled failure", true, http.StatusServiceUnavailable, true},
+				{"repeated different failure", true, http.StatusServiceUnavailable, false},
+				{"scheduled recovery", true, http.StatusCreated, false},
+				{"failure after scheduled recovery", true, http.StatusServiceUnavailable, true},
+				{"manual recovery", false, http.StatusCreated, true},
+				{"failure after manual recovery", true, http.StatusServiceUnavailable, true},
+				{"manual repeated failure", false, http.StatusServiceUnavailable, true},
+				{"manual repeated failure again", false, http.StatusServiceUnavailable, true},
+			} {
+				h.App.toasts = nil
+				status.Store(int32(step.status))
+				lastSync := s.config.LastSync
+				if step.scheduled {
+					s.nextUpload = time.Now().Add(-time.Second)
+				} else {
+					h.App.startSync("upload", "")
+				}
+				settingsRepaint(t, h)
+				h.waitFor(step.name, func() bool { return !s.running })
+				if (len(h.App.toasts) > 0) != step.toast {
+					t.Fatalf("%s: toasts = %+v, want toast = %t", step.name, h.App.toasts, step.toast)
+				}
+				if step.status == http.StatusCreated {
+					if s.errorText != "" || !s.config.LastSync.After(lastSync) {
+						t.Fatalf("%s: success did not clear the error or update last sync: %s", step.name, s.errorText)
+					}
+					var saved syncConfig
+					authMust(t, storage.ReadJSON(filepath.Join(h.App.settings.dir, "sync-config.json"), &saved))
+					if !saved.LastSync.Equal(s.config.LastSync) {
+						t.Fatalf("%s: last sync was not persisted", step.name)
+					}
+					if step.toast && (h.App.toasts[0].title != h.App.S.Settings.UploadDone || h.App.toasts[0].kind != ui.ToastSuccess) {
+						t.Fatalf("%s: manual success notification changed", step.name)
+					}
+				} else {
+					message := fmt.Sprintf("WebDAV PUT: %d %s", step.status, http.StatusText(step.status))
+					if s.errorText != message || !s.config.LastSync.Equal(lastSync) {
+						t.Fatalf("%s: error = %q or failed upload changed last sync", step.name, s.errorText)
+					}
+					if step.toast && (h.App.toasts[0].title != h.App.S.Settings.SyncError || h.App.toasts[0].detail != message || h.App.toasts[0].kind != ui.ToastError) {
+						t.Fatalf("%s: failure notification changed", step.name)
+					}
+				}
+			}
+		})
 	}
 }
 
