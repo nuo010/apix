@@ -211,7 +211,7 @@ func (a *App) studioRailContextMenu(c ui.C, menu *ui.MenuItems) {
 }
 
 func (a *App) studioRail(c ui.C) {
-	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Rail).PadY(Space3).
+	rail := ui.Column(c).Width(RailWidth).FillHeight().Shrink(0).Background(a.palette.Sidebar).PadY(Space3).
 		Gap(Space2).Items(ui.Center).FocusGroup(ui.FocusVertical).
 		Hit(ui.ID(c.Key("rail")), a.S.Shell.RailLabel)
 	rail.Children(func() {

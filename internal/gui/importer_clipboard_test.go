@@ -496,3 +496,66 @@ func TestNewTabCurlAutoFormatsRawJSONAndKeepsNonJSONRaw(t *testing.T) {
 		}
 	})
 }
+
+func TestImportedCurlSelectsBodyOnlyWithoutQueryParameters(t *testing.T) {
+	for _, variant := range []struct {
+		lang  i18n.Lang
+		theme string
+	}{{i18n.Zh, "light"}, {i18n.En, "dark"}} {
+		for _, route := range []string{"new tab", "review"} {
+			for _, tc := range []struct {
+				name, command string
+				section       requestSection
+			}{
+				{"json", `curl 'https://example.test/body' --data-raw '{"pageNo":1}'`, requestBody},
+				{"raw", `curl 'https://example.test/body' --data-raw '<root>value</root>'`, requestBody},
+				{"urlencoded", `curl 'https://example.test/body' -d 'name=book'`, requestBody},
+				{"multipart", `curl 'https://example.test/body' -F 'name=book'`, requestBody},
+				{"binary", `curl 'https://example.test/body' --data-binary '@/never-read/body.bin'`, requestBody},
+				{"query and body", `curl 'https://example.test/body?q=active' --data-raw '{"pageNo":1}'`, requestParams},
+				{"empty query value and body", `curl 'https://example.test/body?q=' --data-raw '{"pageNo":1}'`, requestParams},
+				{"no body", `curl 'https://example.test/body'`, requestParams},
+				{"empty body", `curl 'https://example.test/body' --data-raw ''`, requestParams},
+			} {
+				t.Run(string(variant.lang)+"/"+route+"/"+tc.name, func(t *testing.T) {
+					h := newClipboardMonitorHarness(t, variant.lang)
+					settings := h.Svc.Settings.Get()
+					settings.Theme = variant.theme
+					h.App.ApplySettings(settings)
+					if route == "new tab" {
+						h.D.SetClipboard(tc.command)
+						clickClipboardNewTab(h)
+					} else {
+						h.App.openImportCurl(tc.command)
+						settingsRepaint(t, h)
+					}
+					if h.App.importer.open {
+						h.waitFor("curl review", func() bool { return !h.App.importer.parsing && h.App.importer.preview != nil })
+						if len(h.App.importer.preview.Warnings) > 0 {
+							h.click(h.App.S.Import.Acknowledge)
+						}
+						h.click(h.App.S.Import.Submit)
+					}
+					h.pump()
+					tab := h.App.Active()
+					if h.App.importer.open || tab.Request.URL == "" || h.App.requestTab(tab).section != tc.section {
+						t.Fatalf("imported URL=%q section=%v, want %v", tab.Request.URL, h.App.requestTab(tab).section, tc.section)
+					}
+					label := h.App.requestSectionLabel(tc.section)
+					selected := false
+					for _, hit := range h.D.Snapshot().Hits {
+						selected = selected || (hit.Label == label || strings.HasPrefix(hit.Label, label+" ")) && hit.Selected
+					}
+					if !selected {
+						t.Fatalf("default section %q is not selected in the UI", label)
+					}
+					h.click(h.App.S.Request.Params)
+					h.pump()
+					if h.App.requestTab(tab).section != requestParams {
+						t.Fatal("import default overrode a manual section change")
+					}
+				})
+			}
+		}
+	}
+}

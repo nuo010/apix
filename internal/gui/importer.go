@@ -335,8 +335,30 @@ func (a *App) importClipboardCurlIntoNewTab() {
 	request := result.Request.Clone()
 	formatImportedCurlJSON(&request)
 	a.SelectSection(SectionAPIs)
-	a.OpenRequest(request, "")
+	a.openImportedCurlRequest(request, "")
 	a.Toast(a.S.Import.RequestSuccess, "", ui.ToastSuccess)
+}
+
+func (a *App) openImportedCurlRequest(req model.Request, collectionID string) {
+	a.OpenRequest(req, collectionID)
+	if len(req.Params) != 0 {
+		return
+	}
+	body := req.Body
+	hasBody := false
+	switch body.Mode {
+	case model.BodyJSON, model.BodyRaw:
+		hasBody = body.Text != ""
+	case model.BodyFormData:
+		hasBody = len(body.Form) > 0
+	case model.BodyURLEncoded:
+		hasBody = len(body.URLEncoded) > 0
+	case model.BodyBinary:
+		hasBody = body.FilePath != ""
+	}
+	if hasBody {
+		a.requestTab(a.Active()).section = requestBody
+	}
 }
 
 func formatImportedCurlJSON(req *model.Request) {
@@ -854,7 +876,7 @@ func (a *App) performImport() {
 				return
 			}
 		}
-		a.OpenRequest(request, collectionID)
+		a.openImportedCurlRequest(request, collectionID)
 		title = a.S.Import.RequestSuccess
 	default:
 		return

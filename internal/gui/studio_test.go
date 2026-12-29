@@ -428,6 +428,39 @@ func TestSettingsDialogKeepsNavigationSelectionConsistent(t *testing.T) {
 	}
 }
 
+func TestStudioChromeUsesUnifiedSidebarColor(t *testing.T) {
+	const width, height = 1220, 800
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			h := studioFixture(t, "zh", mode)
+			studioResize(t, h, width, height)
+			want := h.App.palette.Sidebar
+			bodyHeight := float32(height) - TitlebarHeight
+			targets := map[string]gfx.Rect{
+				"titlebar":   {X: 0, Y: 0, Width: width, Height: TitlebarHeight},
+				"left rail":  {X: 0, Y: TitlebarHeight, Width: RailWidth, Height: bodyHeight},
+				"right rail": {X: width - (rightRailWidth - 1), Y: TitlebarHeight, Width: rightRailWidth - 1, Height: bodyHeight},
+			}
+			seen := map[string]bool{}
+			for _, p := range h.D.Snapshot().Primitives {
+				if p.Layer != 0 || p.Kind != app.RectanglePrimitive || p.Color != want {
+					continue
+				}
+				for name, rect := range targets {
+					if p.Bounds == rect {
+						seen[name] = true
+					}
+				}
+			}
+			for name, rect := range targets {
+				if !seen[name] {
+					t.Errorf("%s (%+v) did not paint with palette.Sidebar %+v", name, rect, want)
+				}
+			}
+		})
+	}
+}
+
 func studioFixture(t *testing.T, lang, mode string) *harness {
 	t.Helper()
 	svc := fake.New()

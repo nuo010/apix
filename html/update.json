@@ -1,13 +1,22 @@
 {
-  "version": "1.0.41",
+  "version": "1.0.42",
   "date": "2026-12-29",
-  "title": "简化请求侧栏，减少自动备份通知",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.41/",
+  "title": "改进 cURL 导入和侧栏外观",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.42/",
   "releaseNotes": [
-    "移除右侧的接口信息面板，保留代码片段和请求变量。",
-    "WebDAV 定时备份成功时不再弹出通知，相同的连续失败只提示一次。"
+    "导入含请求体且不含查询参数的 cURL 时，自动打开请求体页签。",
+    "统一左侧导航栏与侧栏的背景色。"
   ],
   "history": [
+    {
+      "version": "1.0.41",
+      "date": "2026-12-29",
+      "title": "简化请求侧栏，减少自动备份通知",
+      "releaseNotes": [
+        "移除右侧的接口信息面板，保留代码片段和请求变量。",
+        "WebDAV 定时备份成功时不再弹出通知，相同的连续失败只提示一次。"
+      ]
+    },
     {
       "version": "1.0.40",
       "date": "2026-12-28",
@@ -374,13 +383,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.41-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.41-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.41-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.41-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.41-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.41-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.41-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.41-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.42-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.42-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.42-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.42-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.42-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.42-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.42-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.42-linux-arm64.tar.gz"
   }
 }
