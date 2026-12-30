@@ -404,19 +404,14 @@ func (a *App) collectionsPane(c ui.C) {
 		}).FillWidth().Grow(1).Scrollbars().DrawOver(a.paintCollectionTreeDrag)
 		if i, ok := s.tree.Toggled(); ok {
 			n := s.visible[i]
-			c.After(func() {
-				s.selected = n
-				k := s.nodeKey(n)
-				s.closed[k] = !s.closed[k]
-				s.flattenVisible()
-				a.persistSession()
-			})
-		}
-		if i, ok := s.tree.Chosen(); ok {
+			c.After(func() { a.toggleCollectionFolder(n) })
+		} else if i, ok := s.tree.Chosen(); ok {
 			n := s.visible[i]
 			c.After(func() {
-				s.selected = n
-				if !n.branch {
+				if n.branch {
+					a.toggleCollectionFolder(n)
+				} else {
+					s.selected = n
 					a.openCollectionRequest(n)
 				}
 			})
@@ -426,6 +421,23 @@ func (a *App) collectionsPane(c ui.C) {
 			c.After(func() { a.moveCollectionItem(from, to, move.Where) })
 		}
 	})
+}
+
+func (a *App) toggleCollectionFolder(n collectionNode) {
+	s := &a.collections
+	s.selected = n
+	key := s.nodeKey(n)
+	s.closed[key] = !s.closed[key]
+	if !s.closed[key] {
+		at := slices.IndexFunc(s.all, func(node collectionNode) bool { return s.nodeKey(node) == key })
+		for i := at + 1; i < len(s.all) && s.all[i].depth > n.depth; i++ {
+			if child := s.all[i]; child.branch {
+				s.closed[s.nodeKey(child)] = true
+			}
+		}
+	}
+	s.flattenVisible()
+	a.persistSession()
 }
 
 func (a *App) paintCollectionTreeDrag(d *ui.DrawContext) {

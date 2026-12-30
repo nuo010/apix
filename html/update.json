@@ -1,13 +1,22 @@
 {
-  "version": "1.0.42",
-  "date": "2026-12-29",
-  "title": "改进 cURL 导入和侧栏外观",
-  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.42/",
+  "version": "1.0.43",
+  "date": "2026-12-30",
+  "title": "优化集合树展开和折叠",
+  "downloadUrl": "https://r2.aaxxs.com/apix/1.0.43/",
   "releaseNotes": [
-    "导入含请求体且不含查询参数的 cURL 时，自动打开请求体页签。",
-    "统一左侧导航栏与侧栏的背景色。"
+    "点击集合或文件夹的名称、图标或所在行即可展开或折叠。",
+    "展开集合或文件夹时仅显示直属子项，不再同时展开多级子文件夹。"
   ],
   "history": [
+    {
+      "version": "1.0.42",
+      "date": "2026-12-29",
+      "title": "改进 cURL 导入和侧栏外观",
+      "releaseNotes": [
+        "导入含请求体且不含查询参数的 cURL 时，自动打开请求体页签。",
+        "统一左侧导航栏与侧栏的背景色。"
+      ]
+    },
     {
       "version": "1.0.41",
       "date": "2026-12-29",
@@ -383,13 +392,13 @@
     }
   ],
   "assets": {
-    "darwin-arm64-dmg": "apix-1.0.42-darwin-arm64.dmg",
-    "darwin-amd64-dmg": "apix-1.0.42-darwin-amd64.dmg",
-    "windows-amd64-setup": "apix-1.0.42-windows-amd64-setup.exe",
-    "windows-amd64-zip": "apix-1.0.42-windows-amd64.zip",
-    "windows-arm64-setup": "apix-1.0.42-windows-arm64-setup.exe",
-    "windows-arm64-zip": "apix-1.0.42-windows-arm64.zip",
-    "linux-amd64-tar": "apix-1.0.42-linux-amd64.tar.gz",
-    "linux-arm64-tar": "apix-1.0.42-linux-arm64.tar.gz"
+    "darwin-arm64-dmg": "apix-1.0.43-darwin-arm64.dmg",
+    "darwin-amd64-dmg": "apix-1.0.43-darwin-amd64.dmg",
+    "windows-amd64-setup": "apix-1.0.43-windows-amd64-setup.exe",
+    "windows-amd64-zip": "apix-1.0.43-windows-amd64.zip",
+    "windows-arm64-setup": "apix-1.0.43-windows-arm64-setup.exe",
+    "windows-arm64-zip": "apix-1.0.43-windows-arm64.zip",
+    "linux-amd64-tar": "apix-1.0.43-linux-amd64.tar.gz",
+    "linux-arm64-tar": "apix-1.0.43-linux-arm64.tar.gz"
   }
 }

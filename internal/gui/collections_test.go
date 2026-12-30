@@ -369,6 +369,103 @@ func TestCollectionsTreeOpensRequestAndTogglesFolders(t *testing.T) {
 	t.Fatal("folder disclosure missing")
 }
 
+func TestCollectionsFolderClickExpandsOnlyOneLevel(t *testing.T) {
+	for _, target := range []string{"name", "icon", "row", "arrow"} {
+		t.Run(target, func(t *testing.T) {
+			svc := fake.New()
+			col, err := svc.Collections.Create("Tree")
+			authMust(t, err)
+			parent, err := svc.Collections.AddFolder(col.ID, "", "Parent")
+			authMust(t, err)
+			child, err := svc.Collections.AddFolder(col.ID, parent.ID, "Child")
+			authMust(t, err)
+			grandchild, err := svc.Collections.AddFolder(col.ID, child.ID, "Grandchild")
+			authMust(t, err)
+			sibling, err := svc.Collections.AddFolder(col.ID, "", "Sibling")
+			authMust(t, err)
+			direct := model.NewRequest("direct")
+			direct.Name = "Direct request"
+			_, err = svc.Collections.SaveRequest(col.ID, parent.ID, direct)
+			authMust(t, err)
+			nested := model.NewRequest("nested")
+			nested.Name = "Nested request"
+			_, err = svc.Collections.SaveRequest(col.ID, grandchild.ID, nested)
+			authMust(t, err)
+			h := newHarness(t, svc)
+			tab := h.App.Active()
+			click := func(id string) {
+				t.Helper()
+				for i, node := range h.App.collections.visible {
+					if node.id != id {
+						continue
+					}
+					hitID := h.App.collections.tree.RowID(i)
+					if target == "arrow" {
+						hitID = h.App.collections.tree.DisclosureID(i)
+					}
+					for _, hit := range h.D.Snapshot().Hits {
+						if hit.ID != hitID {
+							continue
+						}
+						b := hit.Bounds
+						x := b.X + b.Width/2
+						switch target {
+						case "icon":
+							x = b.X + compactIconSize/2
+						case "row":
+							x = b.X + b.Width - Space6
+						case "name":
+							for _, label := range h.D.Snapshot().Labels {
+								if label.Value == node.name {
+									x = label.Bounds.X + label.Bounds.Width/2
+									break
+								}
+							}
+						}
+						authMust(t, h.D.Click(x, b.Y+b.Height/2))
+						h.pump()
+						return
+					}
+				}
+				t.Fatalf("folder %q is not clickable", id)
+			}
+			click("")
+			if len(h.App.collections.visible) != 1 {
+				t.Fatal("clicking root did not collapse it")
+			}
+			click("")
+			if !collectionsTreeHasItem(h, parent.ID) || !collectionsTreeHasItem(h, sibling.ID) || collectionsTreeHasItem(h, child.ID) || collectionsTreeHasItem(h, direct.ID) {
+				t.Fatal("root did not expand only one level")
+			}
+			click(sibling.ID)
+			click(parent.ID)
+			if !collectionsTreeHasItem(h, child.ID) || !collectionsTreeHasItem(h, direct.ID) || collectionsTreeHasItem(h, grandchild.ID) || h.App.collections.closed[col.ID+"/"+sibling.ID] {
+				t.Fatal("parent expanded descendants or changed a sibling")
+			}
+			click(child.ID)
+			if !collectionsTreeHasItem(h, grandchild.ID) || collectionsTreeHasItem(h, nested.ID) {
+				t.Fatal("child did not expand only one level")
+			}
+			click(grandchild.ID)
+			if !collectionsTreeHasItem(h, nested.ID) {
+				t.Fatal("grandchild did not show its request")
+			}
+			click(parent.ID)
+			click(parent.ID)
+			if !collectionsTreeHasItem(h, child.ID) || collectionsTreeHasItem(h, grandchild.ID) || collectionsTreeHasItem(h, nested.ID) {
+				t.Fatal("reopening parent also reopened descendants")
+			}
+			if h.App.Active() != tab || len(h.App.Tabs()) != 1 {
+				t.Fatal("folder clicks changed the active request tab")
+			}
+			h.click(direct.Name)
+			if h.App.Active().Request.ID != direct.ID {
+				t.Fatal("request clicks no longer open requests")
+			}
+		})
+	}
+}
+
 func TestCollectionsRenameAndDeleteTreeNodes(t *testing.T) {
 	h := newHarness(t)
 	col := collectionsCreate(h, "Payments")

@@ -211,8 +211,12 @@ func TestSessionRestoresNestedTreeStateWithoutTabs(t *testing.T) {
 		t.Fatal("relaunch automatically expanded the collection")
 	}
 	sessionToggleTreeNode(t, reopened, col.ID, "")
+	if !collectionsTreeHasItem(reopened, parent.ID) || collectionsTreeHasItem(reopened, child.ID) {
+		t.Fatal("opening root also expanded a nested folder")
+	}
+	sessionToggleTreeNode(t, reopened, col.ID, parent.ID)
 	if !collectionsTreeHasItem(reopened, child.ID) || collectionsTreeHasItem(reopened, r.ID) {
-		t.Fatal("opening parent lost the nested folder's collapsed state")
+		t.Fatal("opening parent also expanded its child folder")
 	}
 	sessionToggleTreeNode(t, reopened, col.ID, child.ID)
 	if !collectionsTreeHasItem(reopened, r.ID) {
